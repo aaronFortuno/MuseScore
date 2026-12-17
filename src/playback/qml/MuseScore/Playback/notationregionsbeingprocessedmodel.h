@@ -67,6 +67,8 @@ class NotationRegionsBeingProcessedModel : public QAbstractListModel, public mus
     Q_PROPERTY(bool manual READ manual WRITE setManual NOTIFY manualChanged)
     Q_PROPERTY(bool rendering READ rendering NOTIFY jobChanged)
     Q_PROPERTY(QStringList pending READ pending NOTIFY jobChanged)
+    Q_PROPERTY(int activeJob READ activeJob NOTIFY jobChanged)
+    Q_PROPERTY(QString activeLabel READ activeLabel NOTIFY jobChanged)
     Q_PROPERTY(QString message READ message NOTIFY jobChanged)
     Q_PROPERTY(QString playingClip READ playingClip NOTIFY playingClipChanged)
 
@@ -112,6 +114,10 @@ public:
     bool offerNoOoh() const { return m_offerNoOoh; }
     QVariantMap outdated() const { return m_outdated; }
     Q_INVOKABLE void removePending(int index);
+    Q_INVOKABLE void promotePending(int index);
+    Q_INVOKABLE void skipActive(int job);
+    int activeJob() const { return m_rendering ? m_jobNumber : -1; }
+    QString activeLabel() const { return m_rendering ? m_jobLabel : QString(); }
     QStringList pending() const;
     Q_INVOKABLE void clearMessage();
     Q_INVOKABLE void assignClip(const QString& code, const QString& id, const QString& stamp);
@@ -266,6 +272,8 @@ private:
     int m_selectTo = 0;
     bool m_rendering = false;
     int m_jobNumber = 0;
+    int m_highestProgress = 0;
+    void updateJobProgress(int progress);
     muse::audio::TrackId m_renderTrack = muse::audio::INVALID_TRACK_ID;
     void notice(const QString& msg);
     void finishJob(const QString& msg, bool success = false);

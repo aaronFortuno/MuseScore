@@ -1,4 +1,4 @@
-# Cantai Manager 0.10 · Windows x64
+# Cantai Manager 0.11 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
 
@@ -13,6 +13,18 @@ Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal loca
 En mode manual, un fragment sense presa vinculada pot quedar mut, també a l'exportació. El llançador desactiva el processament automàtic en segon pla i aquesta preferència es pot conservar al perfil de MuseScore 5. Les versions poden compartir configuració i memòria cau. Treballa amb còpies i evita la neteja per lots fins que hagis comprovat què està vinculat.
 
 El ZIP d'ús personal conté el programa compilat i la prova sintètica. Les veus, les llicències de Cantai, les preses i els vincles locals no es transfereixen. El botó **Download ZIP** del repositori només descarrega codi font i no inicialitza els submòduls.
+
+## Cua de síntesi durant la reproducció
+
+En mode **Manual**, demana una presa i afegeix-ne dues més amb **+ A la cua**. Pots continuar escoltant la partitura. **Cua · 2** indica dues peticions pendents, a banda de la que s'està processant. Desplega la cua per veure el fragment actiu i l'ordre de les peticions.
+
+- **Fes-la primera** situa una petició just després de l'activa. Les altres mantenen l'ordre relatiu.
+- **Salta aquesta** deixa d'esperar la petició activa i passa a la següent. Si el motor ja ha rebut una petició, encara la pot acabar. El botó només apareix si hi ha alguna petició pendent.
+- La **×** d'una fila retira només aquella petició. **Atura tot** buida la cua. Un clic fora del desplegable el tanca i la cua continua.
+
+Si un fragment amb la indicació Ooh no avança en 15 segons, pots reintentar-lo amb **Sense Ooh**. Després de tres minuts sense cap augment del percentatge, el gestor registra la incidència i continua amb la següent petició. Revisa les preses abans de repetir-la. Si edites la partitura, es retiren les peticions pendents per evitar sintetitzar una versió antiga.
+
+Per provar-ho, demana A, B i C durant la reproducció. Mentre A està activa, avança C i comprova que l'ordre sigui A, C, B. Repeteix la prova saltant A. En acabar, torna a iniciar la reproducció per comprovar les preses vinculades.
 
 ## Compilació des del codi
 
@@ -45,6 +57,6 @@ cantai\Compila-Cantai.cmd
 
 ## Seguiment
 
-La versió 0.10 inclou peticions per fragment, cua, escolta de preses, vinculació a la reproducció, indicadors de canvis, protecció i inventari amb neteja per lots. Queda pendent provar la cua durant la reproducció, el reintent sense Ooh, l'escolta de les capes i la protecció de preses compartides entre partitures.
+La versió 0.11 afegeix controls d'ordre i recuperació de la cua a la versió 0.10. Queda pendent validar amb el motor real la cua durant la reproducció, el reintent sense Ooh i l'escolta de les capes.
 
 Codi sota GPLv3. Consulta [LICENSE.txt](../LICENSE.txt).

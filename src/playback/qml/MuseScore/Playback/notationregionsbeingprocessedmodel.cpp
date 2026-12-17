@@ -31,6 +31,7 @@
 #include "cantaistorage.h"
 #include <QPointer>
 #include <QMouseEvent>
+#include <algorithm>
 
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrentRun>
@@ -127,7 +128,9 @@ NotationRegionsBeingProcessedModel::NotationRegionsBeingProcessedModel(QObject* 
     });
     m_jobTimer.setSingleShot(true);
     connect(&m_jobTimer, &QTimer::timeout, this, [this]() {
-        finishJob(QStringLiteral("Sense confirmació del motor. Revisa els WAV abans de repetir."));
+        if (m_rendering) {
+            finishJob(QStringLiteral("3 min sense avenços. Revisa els WAV abans de repetir."));
+        }
     });
     m_clipTimer.setSingleShot(true);
     connect(&m_clipTimer, &QTimer::timeout, this, &NotationRegionsBeingProcessedModel::stopClip);
@@ -962,6 +965,38 @@ void NotationRegionsBeingProcessedModel::removePending(int index)
     }
 }
 
+void NotationRegionsBeingProcessedModel::promotePending(int index)
+{
+    if (index <= 0 || size_t(index) >= m_queue.size()) {
+        return;
+    }
+    std::rotate(m_queue.begin(), m_queue.begin() + index, m_queue.begin() + index + 1);
+    emit jobChanged();
+}
+
+void NotationRegionsBeingProcessedModel::skipActive(int job)
+{
+    // The active job may have changed between mouse press and release.
+    if (!m_rendering || job != m_jobNumber || m_queue.empty()) {
+        return;
+    }
+    finishJob(QStringLiteral("Petició saltada. El motor encara pot acabar-la."));
+}
+
+void NotationRegionsBeingProcessedModel::updateJobProgress(int progress)
+{
+    // Identical progress reports (including a stream of zeroes) are not
+    // evidence of progress. Never extend the watchdog for them.
+    if (progress <= m_highestProgress) {
+        return;
+    }
+    m_highestProgress = progress;
+    m_jobTimer.start(180000);
+    m_responseTimer.stop();
+    m_offerNoOoh = false;
+    notice(m_jobLabel + QStringLiteral(" · %1 %").arg(progress));
+}
+
 void NotationRegionsBeingProcessedModel::retryNoOoh()
 {
     if (!m_offerNoOoh || !m_retry || !m_rendering) {
@@ -1114,6 +1149,7 @@ void NotationRegionsBeingProcessedModel::startNextJob()
     }
     stopClip();
     const int job = ++m_jobNumber;
+    m_highestProgress = 0;
     m_jobTimer.start(180000);
     notice(m_jobLabel + QStringLiteral(" · Preparant %1 notes…").arg(passage.count));
     const auto reject = [this, job](int, const std::string&) {
@@ -1167,12 +1203,7 @@ void NotationRegionsBeingProcessedModel::startNextJob()
                                             : QStringLiteral("Sense cap WAV nou verificat."), count > 0);
                         }
                     } else {
-                        if (progress.current > 0) {
-                            m_responseTimer.stop();
-                            m_offerNoOoh = false;
-                        }
-                        notice(m_jobLabel + QStringLiteral(" · %1 %").arg(progress.current));
-                        m_jobTimer.start(180000);
+                        updateJobProgress(progress.current);
                     }
                 });
                 m_responseTimer.start(15000);

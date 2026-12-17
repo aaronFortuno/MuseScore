@@ -40,9 +40,11 @@ Item {
 
     NotationRegionsBeingProcessedModel {
         id: regionsModel
-        watchWindow: root.visible && (root.audioOpen || root.showStorage) ? root.Window.window : null
+        watchWindow: root.visible && (root.audioOpen || root.showStorage || notice.expanded) ? root.Window.window : null
         onWindowPressed: function(scenePos) {
             const hit = item => item && item.visible && item.contains(item.mapFromItem(null, scenePos.x, scenePos.y))
+            if (notice.expanded && !hit(notice))
+                notice.expanded = false
             if (root.showStorage && !hit(storage) && !hit(storageButton))
                 root.showStorage = false
             const band = markers.itemAt(root.activeIndex)
@@ -225,6 +227,7 @@ Item {
         id: chip
         property alias title: titleText.text
         property bool active: false
+        signal pressStarted()
         signal pressed()
         implicitWidth: titleText.implicitWidth + 22
         implicitHeight: 28
@@ -241,6 +244,7 @@ Item {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
+            onPressed: chip.pressStarted()
             onClicked: chip.pressed()
         }
     }
@@ -441,7 +445,7 @@ Item {
         onWaitingChanged: if (!waiting) expanded = false
         width: Math.min(root.width - 22, 385)
         readonly property real barHeight: Math.max(40, noticeText.implicitHeight + 20)
-        height: barHeight + (queueView.visible ? queueView.height + 5 : 0)
+        height: barHeight + activeRow.height + (queueView.visible ? queueView.height + 5 : 0)
         radius: 8
         color: "#F229253D"
         MouseArea { anchors.fill: parent }
@@ -505,12 +509,38 @@ Item {
                 }
             }
         }
+        Item {
+            id: activeRow
+            visible: queueView.visible && regionsModel.activeJob >= 0
+            x: 8
+            y: notice.barHeight
+            width: parent.width - 16
+            height: visible ? 35 : 0
+            LabelText {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - skipButton.width - 18
+                text: "Ara   " + regionsModel.activeLabel
+                color: "#D5C4FF"
+                font.weight: Font.DemiBold
+            }
+            ControlChip {
+                id: skipButton
+                objectName: "cantaiSkipActive"
+                property int pressedJob: -1
+                anchors.right: parent.right
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                title: "Salta aquesta"
+                onPressStarted: pressedJob = regionsModel.activeJob
+                onPressed: regionsModel.skipActive(pressedJob)
+            }
+        }
         ListView {
             id: queueView
             objectName: "cantaiQueue"
             visible: notice.expanded && !root.selecting && notice.waiting > 0
             x: 8
-            y: notice.barHeight
+            y: notice.barHeight + activeRow.height
             width: parent.width - 16
             height: Math.min(5, count) * 32
             clip: true
@@ -523,14 +553,25 @@ Item {
                 height: 32
                 LabelText {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - 55
+                    width: parent.width - pendingActions.width - 18
                     text: (parent.index + 1) + "   " + parent.modelData
                 }
-                ControlChip {
+                Row {
+                    id: pendingActions
+                    readonly property int position: parent.index
                     anchors.right: parent.right
                     anchors.rightMargin: 10
-                    title: "×"
-                    onPressed: regionsModel.removePending(parent.index)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4
+                    ControlChip {
+                        visible: pendingActions.position > 0
+                        title: "Fes-la primera"
+                        onPressed: regionsModel.promotePending(pendingActions.position)
+                    }
+                    ControlChip {
+                        title: "×"
+                        onPressed: regionsModel.removePending(pendingActions.position)
+                    }
                 }
             }
         }
