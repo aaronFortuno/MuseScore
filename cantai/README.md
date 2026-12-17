@@ -1,4 +1,4 @@
-# Cantai Manager 0.12 · Windows x64
+# Cantai Manager 0.13 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
 
@@ -13,6 +13,20 @@ Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal loca
 En mode manual, un fragment sense presa vinculada pot quedar mut, també a l'exportació. El llançador desactiva el processament automàtic en segon pla i aquesta preferència es pot conservar al perfil de MuseScore 5. Les versions poden compartir configuració i memòria cau. Treballa amb còpies i evita la neteja per lots fins que hagis comprovat què està vinculat.
 
 El ZIP d'ús personal conté el programa compilat i la prova sintètica. Les veus, les llicències de Cantai, les preses i els vincles locals no es transfereixen. El botó **Download ZIP** del repositori només descarrega codi font i no inicialitza els submòduls.
+
+## Controls sobre la partitura
+
+Prem **Cantai** per desplegar la barra. El recompte indica quants fragments tenen àudio vinculat. En una vista estreta, passa el ratolí per les icones per consultar-ne la funció.
+
+| Indicador | Significat |
+|---|---|
+| Cercle buit | El gestor no ha pogut vincular una mostra amb prou confiança. Pot haver-hi àudio al disc. |
+| Cercle ple o càpsula amb codi | Hi ha una mostra vinculada. El color correspon a la veu. |
+| Signe d'admiració | Ha canviat la partitura. Comprova la lletra i les notes abans de regenerar la presa. |
+| Número verd | Aquesta presa sona a la partitura. El detall de la capa indica si està fixada. |
+| Vora turquesa | La presa està protegida. |
+
+Passa el ratolí per damunt d'un fragment per veure'n els controls. Fes clic per mantenir-los oberts. La fletxa circular obre les opcions de síntesi i la paperera demana confirmació. També pots obrir **Llista**, triar un passatge i prémer **Obre el fragment**. Fes clic fora o prem **Esc** per tancar el desplegable.
 
 ## Comparar i conservar preses
 
@@ -66,6 +80,8 @@ cantai\Compila-Cantai.cmd
 
 ## Seguiment
 
-La versió 0.12 afegeix la comparació de preses i capes i la tria amb protecció. Queda pendent validar amb el motor real la cua durant la reproducció, el reintent sense Ooh i el resultat sonor de les capes.
+La versió 0.13 reutilitza els components de MuseScore per als botons, les icones, les llistes i la navegació. Per revisar-la, prova els temes clar i fosc i redueix l'amplada de la vista. Comprova que els menús no tapin els seus propis controls i que una selecció es mantingui mentre obres el fragment. Verifica també que en una partitura sense Cantai no aparegui la barra.
+
+La interfície experimental continua en català. Abans d'enviar una proposta al projecte principal convé separar els textos traduïbles dels estats interns i provar el recorregut amb teclat i lector de pantalla. Queda pendent validar amb el motor real la cua durant la reproducció, el reintent sense Ooh i el resultat sonor de les capes.
 
 Codi sota GPLv3. Consulta [LICENSE.txt](../LICENSE.txt).

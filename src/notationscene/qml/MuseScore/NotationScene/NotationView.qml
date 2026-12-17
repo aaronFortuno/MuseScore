@@ -194,7 +194,7 @@ FocusScope {
                         id: popUpLoader
 
                         notationViewNavigationSection: navSec
-                        navigationOrderStart: notationView.navigationPanel.order + 1
+                        navigationOrderStart: processingView.navigationOrder + 1
 
                         property int popupType: AbstractElementPopupModel.TYPE_UNDEFINED
                         property bool updateShowScheduled: false
@@ -227,6 +227,9 @@ FocusScope {
                     }
 
                     NotationRegionsBeingProcessedView {
+                        id: processingView
+                        navigationSection: navSec
+                        navigationOrder: notationView.navigationPanel.order + 1
                         notationViewRect: Qt.rect(notationView.x, notationView.y, notationView.width, notationView.height)
                         notationViewMatrix: notationView.matrix
                         onMoveRequested: function(dx, dy) { notationView.moveCanvas(dx, dy) }

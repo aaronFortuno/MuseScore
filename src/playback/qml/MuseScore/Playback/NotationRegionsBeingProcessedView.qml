@@ -25,6 +25,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC
 
+import Muse.Ui
+import Muse.UiComponents
+
 import MuseScore.Playback
 
 import "internal"
@@ -37,16 +40,47 @@ Item {
 
     property rect notationViewRect: Qt.rect(0, 0, 0, 0)
     property alias notationViewMatrix: regionsModel.notationViewMatrix
+    property alias navigationSection: cantaiPanel.section
+    property alias navigationOrder: cantaiPanel.order
+
+    NavigationPanel {
+        id: cantaiPanel
+        name: "Cantai"
+        accessible.name: "Cantai"
+        direction: NavigationPanel.Horizontal
+        enabled: root.visible && regionsModel.hasCantai
+
+        // Two controls per pending job precede the currently open panel.
+        readonly property int contentOrder: 20 + 2 * notice.waiting
+    }
+
+    // Use the theme for controls. Keep the four recording states distinct
+    // from both the user's accent colour and the voice colours on the page.
+    readonly property color linkedColor: ui.theme.isDark ? "#73DCC0" : "#07634E"
+    readonly property color warningColor: ui.theme.isDark ? "#FFCA80" : "#944800"
+    readonly property color destructiveColor: ui.theme.isDark ? "#FF9A99" : "#B02030"
+    readonly property color protectedColor: ui.theme.isDark ? "#7CDDF4" : "#006C87"
+    readonly property int smallSize: Math.max(10, ui.theme.bodyFont.pixelSize - 1)
+
+    function tinted(ink, alpha) {
+        return Qt.tint(ui.theme.popupBackgroundColor, Qt.rgba(ink.r, ink.g, ink.b, alpha))
+    }
 
     NotationRegionsBeingProcessedModel {
         id: regionsModel
-        watchWindow: root.visible && (root.audioOpen || root.showStorage || notice.expanded) ? root.Window.window : null
+        watchWindow: root.visible && (root.audioOpen || root.showStorage || root.showList || notice.expanded)
+                     ? root.Window.window : null
         onWindowPressed: function(scenePos) {
             const hit = item => item && item.visible && item.contains(item.mapFromItem(null, scenePos.x, scenePos.y))
             if (notice.expanded && !hit(notice))
                 notice.expanded = false
             if (root.showStorage && !hit(storage) && !hit(storageButton))
                 root.showStorage = false
+            if (root.showList) {
+                if (hit(panel) || hit(listButton))
+                    return
+                root.showList = false
+            }
             const band = markers.itemAt(root.activeIndex)
             if (!hit(clipPanel) && !hit(band && band.markerItem))
                 root.dismiss()
@@ -193,8 +227,9 @@ Item {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: root.visible && root.review && (root.audioOpen || root.showList || root.showStorage || root.selecting)
+        enabled: root.visible && root.review && (root.audioOpen || root.showList || root.showStorage || root.selecting || notice.expanded)
         onActivated: {
+            notice.expanded = false
             root.dismiss()
             root.showList = false
             root.showStorage = false
@@ -203,6 +238,7 @@ Item {
 
     onReviewChanged: {
         dismiss()
+        notice.expanded = false
         showList = false
         showStorage = false
     }
@@ -215,38 +251,24 @@ Item {
             regionsModel.inspectClips(selectedCode)
     }
 
-    component LabelText: Text {
-        color: "#F6F4FC"
-        font.pixelSize: 12
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
+    component LabelText: StyledTextLabel {
+        horizontalAlignment: Text.AlignLeft
         textFormat: Text.PlainText
     }
 
-    component ControlChip: Rectangle {
-        id: chip
-        property alias title: titleText.text
-        property bool active: false
-        signal pressStarted()
-        signal pressed()
-        implicitWidth: titleText.implicitWidth + 22
-        implicitHeight: 28
-        radius: 6
-        color: chip.active ? "#7753C3" : (touch.containsMouse ? "#534975" : "#332E49")
-        border.color: chip.active ? "#BEA4FF" : "#665C85"
-        LabelText {
-            id: titleText
-            anchors.centerIn: parent
-            font.weight: Font.DemiBold
-        }
-        MouseArea {
-            id: touch
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            hoverEnabled: true
-            onPressed: chip.pressStarted()
-            onClicked: chip.pressed()
-        }
+    component CantaiButton: FlatButton {
+        isNarrow: true
+        margins: 9
+        orientation: Qt.Horizontal
+        navigation.panel: cantaiPanel
+        drawFocusBorderInsideRect: true
+    }
+
+    component Surface: Rectangle {
+        color: ui.theme.popupBackgroundColor
+        border.color: ui.theme.strokeColor
+        border.width: Math.max(1, ui.theme.borderWidth)
+        radius: 5
     }
 
     Item {
@@ -269,7 +291,7 @@ Item {
                 readonly property bool outdated: !!entry && !resolved && !!regionsModel.outdated[entry.code]
                 readonly property bool pill: resolved && !root.labels && width >= 64 && !(modelData.slot > 0)
                 readonly property int voice: entry ? entry.voice : 1
-                readonly property color ink: outdated ? "#B94E00" : entry ? entry.ink : "#7855CC"
+                readonly property color ink: outdated ? root.warningColor : entry ? entry.ink : ui.theme.accentColor
                 x: modelData.box.x
                 y: modelData.box.y
                 width: modelData.box.width
@@ -306,7 +328,8 @@ Item {
                         width: band.pill ? 50 : band.chosen || markerHit.containsMouse ? 20 : 17
                         height: band.pill ? 19 : width
                         radius: height / 2
-                        color: band.outdated ? "#FFB739" : band.resolved ? (band.chosen ? Qt.darker(band.ink, 1.24) : band.ink) : "#FAFFFFFF"
+                        color: band.outdated ? root.warningColor : !band.resolved ? "transparent"
+                               : band.chosen ? Qt.darker(band.ink, 1.24) : band.ink
                         border.color: band.ink
                         border.width: band.resolved ? 0 : 1.7
                         LabelText {
@@ -315,14 +338,14 @@ Item {
                             text: "!"
                             font.pixelSize: 14
                             font.weight: Font.Bold
-                            color: "#542600"
+                            color: ui.theme.popupBackgroundColor
                         }
                         LabelText {
                             anchors.centerIn: parent
                             visible: band.pill
                             text: band.entry ? band.entry.code.slice(0,4).toLowerCase() + "…" : ""
                             color: "white"
-                            font.pixelSize: 11
+                            font.pixelSize: root.smallSize
                             font.weight: Font.Bold
                         }
                         Rectangle {
@@ -338,7 +361,8 @@ Item {
                         anchors.left: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         visible: root.labels && band.width > 95
-                        color: "#EA29253A"
+                        color: ui.theme.popupBackgroundColor
+                        border.color: ui.theme.strokeColor
                         width: Math.min(band.width - 22, idText.implicitWidth + 14)
                         height: 18
                         radius: 4
@@ -346,7 +370,7 @@ Item {
                             id: idText
                             anchors.fill: parent
                             anchors.leftMargin: 6
-                            font.pixelSize: 11
+                            font.pixelSize: root.smallSize
                             text: band.entry ? "V" + band.voice + "  " + band.entry.span + "  #" + band.entry.code : ""
                         }
                     }
@@ -364,28 +388,38 @@ Item {
         }
     }
 
+    Surface {
+        visible: buttons.visible
+        anchors.fill: buttons
+        anchors.margins: -4
+    }
+
     Row {
         id: buttons
+        readonly property bool compact: root.width < 220 + 27 * ui.theme.bodyFont.pixelSize
         anchors.right: parent.right
         anchors.rightMargin: 16
         y: 12
-        spacing: 5
+        spacing: 3
         visible: regionsModel.hasCantai
-        ControlChip {
-            title: regionsModel.manual ? "Manual" : "Auto"
-            active: regionsModel.manual
+        CantaiButton {
+            navigation.order: 1
+            text: regionsModel.manual ? "Manual" : "Auto"
+            accentButton: regionsModel.manual
             visible: root.review
             enabled: !regionsModel.rendering
-            onPressed: regionsModel.manual = !regionsModel.manual
-            HoverHandler { id: modeHover }
-            QQC.ToolTip.visible: modeHover.hovered
-            QQC.ToolTip.text: "Manual · Només sonen els WAV vinculats de Cantai, també en exportar. Auto · MuseSampler pot sintetitzar."
+            onClicked: regionsModel.manual = !regionsModel.manual
+            toolTipTitle: regionsModel.manual ? "Síntesi manual" : "Síntesi automàtica"
+            toolTipDescription: "Manual només reprodueix els WAV vinculats, també en exportar. Auto permet que MuseSampler sintetitzi."
         }
-        ControlChip {
-            title: "Selecció"
+        CantaiButton {
+            navigation.order: 2
+            text: buttons.compact ? "" : "Selecció"
+            icon: IconCode.FIT_SELECTION
+            toolTipTitle: "Genera àudio per a la selecció"
             visible: root.review
-            active: root.selecting
-            onPressed: {
+            accentButton: root.selecting
+            onClicked: {
                 const was = root.selecting
                 root.dismiss()
                 root.showList = false
@@ -393,38 +427,54 @@ Item {
                 root.selecting = !was
             }
         }
-        ControlChip {
-            title: "ID"
-            active: root.labels
+        CantaiButton {
+            navigation.order: 3
+            text: "ID"
+            toolTipTitle: "Mostra la veu, els compassos i el codi del fragment"
+            accentButton: root.labels
             visible: root.review
-            onPressed: root.labels = !root.labels
+            onClicked: root.labels = !root.labels
         }
-        ControlChip {
-            title: root.showList ? "Amaga la llista" : "Llista"
+        CantaiButton {
+            id: listButton
+            objectName: "cantaiListButton"
+            navigation.order: 4
+            text: buttons.compact ? "" : "Llista"
+            icon: IconCode.LIST
+            accentButton: root.showList
+            toolTipTitle: "Fragments de Cantai"
             visible: root.review
-            onPressed: {
+            onClicked: {
                 root.dismiss()
+                root.showStorage = false
                 root.showList = !root.showList
             }
         }
-        ControlChip {
+        CantaiButton {
             id: storageButton
+            navigation.order: 5
             objectName: "cantaiStorageButton"
-            title: "Àudios"
-            active: root.showStorage
+            text: buttons.compact ? "" : "Àudios"
+            icon: IconCode.WAVEFORM
+            toolTipTitle: "Revisa les preses de la partitura"
+            accentButton: root.showStorage
             visible: root.review
-            onPressed: {
+            onClicked: {
                 root.dismiss()
                 root.showList = false
                 regionsModel.clearMessage()
                 root.showStorage = !root.showStorage
             }
         }
-        ControlChip {
-            active: root.review
-            title: "Cantai   " + (regionsModel.scanning || regionsModel.preparing ? "…" :
-                                         Object.keys(regionsModel.assignments).length + "/" + root.entries.length)
-            onPressed: {
+        CantaiButton {
+            navigation.order: 6
+            icon: IconCode.AUDIO
+            toolTipTitle: "Cantai"
+            toolTipDescription: "Mostra o amaga els controls. El recompte indica quants fragments tenen àudio vinculat."
+            accentButton: root.review
+            text: "Cantai   " + (regionsModel.scanning || regionsModel.preparing ? "…"
+                                : Object.keys(regionsModel.assignments).length + "/" + root.entries.length)
+            onClicked: {
                 root.review = !root.review
                 if (root.review) {
                     root.showList = root.entries.length === 0
@@ -434,7 +484,7 @@ Item {
         }
     }
 
-    Rectangle {
+    Surface {
         id: notice
         z: 15
         visible: root.review && (root.selecting || regionsModel.rendering || !!regionsModel.message || (root.audioOpen && regionsModel.clipStatus.startsWith("No s’ha")))
@@ -446,14 +496,13 @@ Item {
         width: Math.min(root.width - 22, 385)
         readonly property real barHeight: Math.max(40, noticeText.implicitHeight + 20)
         height: barHeight + activeRow.height + (queueView.visible ? queueView.height + 5 : 0)
-        radius: 8
-        color: "#F229253D"
+
         MouseArea { anchors.fill: parent }
         LabelText {
             id: noticeText
             x: 10
             y: (notice.barHeight - height) / 2
-            width: parent.width - actions.width - 22
+            width: Math.max(50, parent.width - actions.width - 22)
             text: root.selecting ? "Tria la veu de l’interval en un sol pentagrama."
                                  : regionsModel.message || (regionsModel.rendering ? "Preparant la cua…" : regionsModel.clipStatus)
             wrapMode: Text.WordWrap
@@ -467,11 +516,12 @@ Item {
             spacing: 3
             Repeater {
                 model: root.selecting ? 4 : 0
-                delegate: ControlChip {
+                delegate: CantaiButton {
+                    navigation.order: 10 + index
                     required property int index
-                    title: "V" + (index + 1)
+                    text: "V" + (index + 1)
                     width: 31
-                    onPressed: {
+                    onClicked: {
                         const code = regionsModel.selectionFragment(index + 1)
                         if (code) {
                             root.selecting = false
@@ -480,21 +530,26 @@ Item {
                     }
                 }
             }
-            ControlChip {
+            CantaiButton {
+                navigation.order: 14
                 visible: !root.selecting && regionsModel.offerNoOoh
-                title: "Sense Ooh"
-                active: true
-                onPressed: regionsModel.retryNoOoh()
+                text: "Sense Ooh"
+                accentButton: true
+                onClicked: regionsModel.retryNoOoh()
             }
-            ControlChip {
+            CantaiButton {
+                navigation.order: 15
                 visible: !root.selecting && notice.waiting > 0
-                title: "Cua · " + notice.waiting
-                active: notice.expanded
-                onPressed: notice.expanded = !notice.expanded
+                text: "Cua · " + notice.waiting
+                accentButton: notice.expanded
+                onClicked: notice.expanded = !notice.expanded
             }
-            ControlChip {
-                title: root.selecting ? "×" : regionsModel.rendering ? (notice.waiting ? "Atura tot" : "Atura") : "×"
-                onPressed: {
+            CantaiButton {
+                navigation.order: 16
+                icon: root.selecting || !regionsModel.rendering ? IconCode.CROSS : IconCode.STOP
+                text: root.selecting || !regionsModel.rendering ? "" : notice.waiting ? "Atura tot" : "Atura"
+                toolTipTitle: text || "Tanca"
+                onClicked: {
                     if (root.selecting) {
                         root.selecting = false
                         return
@@ -520,19 +575,23 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - skipButton.width - 18
                 text: "Ara   " + regionsModel.activeLabel
-                color: "#D5C4FF"
+
                 font.weight: Font.DemiBold
             }
-            ControlChip {
+            CantaiButton {
                 id: skipButton
+                navigation.order: 17
                 objectName: "cantaiSkipActive"
                 property int pressedJob: -1
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                title: "Salta aquesta"
-                onPressStarted: pressedJob = regionsModel.activeJob
-                onPressed: regionsModel.skipActive(pressedJob)
+                text: "Salta aquesta"
+                mouseArea.onPressed: pressedJob = regionsModel.activeJob
+                onClicked: {
+                    regionsModel.skipActive(pressedJob < 0 ? regionsModel.activeJob : pressedJob)
+                    pressedJob = -1
+                }
             }
         }
         ListView {
@@ -545,7 +604,7 @@ Item {
             height: Math.min(5, count) * 32
             clip: true
             model: regionsModel.pending
-            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            QQC.ScrollBar.vertical: StyledScrollBar {}
             delegate: Item {
                 required property string modelData
                 required property int index
@@ -563,22 +622,26 @@ Item {
                     anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 4
-                    ControlChip {
+                    CantaiButton {
+                        navigation.order: 20 + pendingActions.position * 2
                         visible: pendingActions.position > 0
-                        title: "Fes-la primera"
-                        onPressed: regionsModel.promotePending(pendingActions.position)
+                        text: "Fes-la primera"
+                        onClicked: regionsModel.promotePending(pendingActions.position)
                     }
-                    ControlChip {
-                        title: "×"
-                        onPressed: regionsModel.removePending(pendingActions.position)
+                    CantaiButton {
+                        navigation.order: 21 + pendingActions.position * 2
+                        icon: IconCode.CROSS
+                        toolTipTitle: "Retira la petició de la cua"
+                        onClicked: regionsModel.removePending(pendingActions.position)
                     }
                 }
             }
         }
     }
 
-    Rectangle {
+    Surface {
         id: storage
+        readonly property int footerOrder: cantaiPanel.contentOrder + 5 + 2 * takesView.count
         objectName: "cantaiStorage"
         visible: root.review && root.showStorage && regionsModel.hasCantai
         z: 16
@@ -586,9 +649,7 @@ Item {
         y: buttons.y + buttons.height + 6
         width: Math.min(405, Math.max(0, root.width - 32))
         height: Math.max(0, Math.min(root.height - y - 16, 580, 204 + Math.max(94, takesView.contentHeight)))
-        radius: 10
-        color: "#FC231F33"
-        border.color: "#766896"
+
         clip: true
         property var selected: []
         property bool confirming: false
@@ -632,8 +693,7 @@ Item {
             y: 10
             height: 28
             width: parent.width - 155
-            font.pixelSize: 15
-            font.weight: Font.DemiBold
+            font: ui.theme.largeBodyBoldFont
             text: storage.confirming ? "Revisa la selecció" : "Preses de la partitura"
         }
         Row {
@@ -641,23 +701,26 @@ Item {
             anchors.rightMargin: 10
             y: 10
             spacing: 6
-            ControlChip {
+            CantaiButton {
+                navigation.order: cantaiPanel.contentOrder
                 visible: !storage.confirming
-                title: "Actualitza"
+                text: "Actualitza"
                 enabled: !storage.busy
-                opacity: enabled ? 1 : 0.5
-                onPressed: regionsModel.inspectStorage()
+
+                onClicked: regionsModel.inspectStorage()
             }
-            ControlChip {
-                title: "×"
-                onPressed: root.showStorage = false
+            CantaiButton {
+                navigation.order: cantaiPanel.contentOrder + 1
+                icon: IconCode.CROSS
+                toolTipTitle: "Tanca"
+                onClicked: root.showStorage = false
             }
         }
         LabelText {
             x: 14
             y: 44
             width: parent.width - 28
-            color: "#DCD2F8"
+            color: ui.theme.fontPrimaryColor
             visible: storage.rows.length > 0 || !regionsModel.storageStatus
             text: storage.summary(storage.confirming ? storage.chosen : storage.rows)
         }
@@ -666,20 +729,23 @@ Item {
             y: 69
             visible: !storage.confirming && !storage.busy && storage.rows.length > 0
             spacing: 6
-            ControlChip {
-                title: "Totes"
-                active: !storage.candidatesOnly
-                onPressed: storage.candidatesOnly = false
+            CantaiButton {
+                navigation.order: cantaiPanel.contentOrder + 2
+                text: "Totes"
+                accentButton: !storage.candidatesOnly
+                onClicked: storage.candidatesOnly = false
             }
-            ControlChip {
-                title: "Eliminables · " + storage.eligible.length
-                active: storage.candidatesOnly
-                onPressed: storage.candidatesOnly = true
+            CantaiButton {
+                navigation.order: cantaiPanel.contentOrder + 3
+                text: "Eliminables · " + storage.eligible.length
+                accentButton: storage.candidatesOnly
+                onClicked: storage.candidatesOnly = true
             }
-            ControlChip {
+            CantaiButton {
+                navigation.order: cantaiPanel.contentOrder + 4
                 visible: storage.eligible.length > 0
-                title: storage.chosen.length === storage.eligible.length ? "Desmarca-ho tot" : "Tria-les totes"
-                onPressed: storage.selected = storage.chosen.length === storage.eligible.length ? [] : storage.eligible.map(r => r.take)
+                text: storage.chosen.length === storage.eligible.length ? "Desmarca-ho tot" : "Tria-les totes"
+                onClicked: storage.selected = storage.chosen.length === storage.eligible.length ? [] : storage.eligible.map(r => r.take)
             }
         }
         LabelText {
@@ -687,7 +753,7 @@ Item {
             y: 67
             visible: storage.confirming
             width: parent.width - 28
-            color: "#FFDA92"
+            color: root.warningColor
             text: "S’enviaran a la paperera totes les capes d’aquestes preses."
             wrapMode: Text.WordWrap
         }
@@ -701,27 +767,39 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             spacing: 4
             model: storage.confirming ? storage.chosen : storage.candidatesOnly ? storage.eligible : storage.rows
-            QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AsNeeded }
-            delegate: Rectangle {
+            QQC.ScrollBar.vertical: StyledScrollBar { policy: QQC.ScrollBar.AsNeeded }
+            delegate: ListItemBlank {
                 id: takeRow
+                objectName: "cantaiTake" + index
+                navigation.panel: cantaiPanel
+                navigation.order: cantaiPanel.contentOrder + 5 + index * 2
+                navigation.accessible.name: modelData.title + " " + modelData.take.slice(2, 8) + " " + modelData.reason
+                onNavigationActivated: takesView.positionViewAtIndex(takeRow.index, ListView.Contain)
                 required property var modelData
+                required property int index
+                function toggle() {
+                    if (allowed)
+                        storage.selected = picked ? storage.selected.filter(t => t !== modelData.take)
+                                                  : storage.selected.concat([modelData.take])
+                }
                 readonly property bool picked: storage.selected.includes(modelData.take)
                 readonly property bool allowed: !modelData.reason && !storage.confirming && !storage.busy
                 readonly property int fragment: root.entries.findIndex(e => e.code === modelData.code)
                 width: takesView.width - 8
                 height: 67 + (storage.confirming ? names.implicitHeight + 4 : 0)
-                color: picked ? "#493B70" : chooseTake.containsMouse && allowed ? "#403955" : "#302B43"
+                normalColor: ui.theme.backgroundPrimaryColor
+                isSelected: picked
+                hint: storage.confirming ? "" : modelData.title + " · " + modelData.take + "\n" + names.text
+                onClicked: takeRow.toggle()
                 radius: 6
-                Rectangle {
-                    x: 9
-                    y: 12
-                    radius: 4
-                    width: 17
-                    height: 17
+                CheckBox {
+                    x: 7
+                    y: 10
                     visible: !takeRow.modelData.reason
-                    border.color: "#BCA2F4"
-                    color: takeRow.picked ? "#7753C3" : "transparent"
-                    LabelText { anchors.centerIn: parent; text: takeRow.picked ? "✓" : "" }
+                    checked: takeRow.picked
+                    enabled: takeRow.allowed
+                    navigation.enabled: false
+                    onClicked: takeRow.toggle()
                 }
                 LabelText {
                     x: 35
@@ -740,8 +818,8 @@ Item {
                     x: 35
                     y: 25
                     width: parent.width - 74
-                    font.pixelSize: 11
-                    color: "#CEC2E8"
+                    font.pixelSize: root.smallSize
+                    color: ui.theme.fontPrimaryColor
                     text: "#" + takeRow.modelData.code.slice(0, 4) + " · " + takeRow.modelData.take.slice(2, 8)
                           + " · " + takeRow.modelData.date + (takeRow.modelData.noOoh ? " · Sense Ooh" : "")
                 }
@@ -749,7 +827,7 @@ Item {
                     x: 35
                     y: 43
                     width: parent.width - 74
-                    color: takeRow.modelData.reason ? "#89E4CD" : "#FFD490"
+                    color: takeRow.modelData.reason ? root.linkedColor : root.warningColor
                     text: takeRow.modelData.reason || (takeRow.modelData.stale ? "Versió anterior · Ha canviat la partitura" : "Alternativa sense vincular")
                 }
                 LabelText {
@@ -758,32 +836,19 @@ Item {
                     y: 63
                     visible: storage.confirming
                     width: parent.width - 42
-                    color: "#D9CFFF"
-                    font.family: "Consolas"
-                    font.pixelSize: 11
+                    color: ui.theme.fontPrimaryColor
+                    font.pixelSize: root.smallSize
                     text: takeRow.modelData.files.map(w => w.file + ".wav").join("\n")
                 }
-                MouseArea {
-                    id: chooseTake
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: takeRow.allowed ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: {
-                        if (takeRow.allowed)
-                            storage.selected = takeRow.picked ? storage.selected.filter(t => t !== takeRow.modelData.take)
-                                                             : storage.selected.concat([takeRow.modelData.take])
-                    }
-                    QQC.ToolTip.visible: containsMouse && !storage.confirming
-                    QQC.ToolTip.delay: 650
-                    QQC.ToolTip.text: takeRow.modelData.title + " · " + takeRow.modelData.take + "\n" + names.text
-                }
-                ControlChip {
+                CantaiButton {
+                    navigation.order: cantaiPanel.contentOrder + 6 + takeRow.index * 2
                     visible: !storage.confirming && takeRow.fragment >= 0
                     anchors.right: parent.right
                     anchors.rightMargin: 7
                     y: 30
-                    title: "›"
-                    onPressed: {
+                    icon: IconCode.CHEVRON_RIGHT
+                    toolTipTitle: "Obre el fragment"
+                    onClicked: {
                         root.showStorage = false
                         root.openFromList(takeRow.fragment)
                     }
@@ -804,7 +869,7 @@ Item {
             width: parent.width - 28
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
-            color: "#DCD2F8"
+            color: ui.theme.fontPrimaryColor
             text: storage.confirming ? "Per recuperar espai al disc caldrà buidar la paperera de Windows."
                   : regionsModel.storageStatus && (storage.busy || !storage.chosen.length) ? regionsModel.storageStatus
                   : storage.chosen.length ? storage.summary(storage.chosen)
@@ -816,24 +881,28 @@ Item {
             anchors.rightMargin: 12
             y: parent.height - 40
             spacing: 6
-            ControlChip {
+            CantaiButton {
+                navigation.order: storage.footerOrder
                 visible: storage.confirming
-                title: "Enrere"
-                onPressed: storage.confirming = false
+                text: "Enrere"
+                onClicked: storage.confirming = false
             }
-            ControlChip {
+            CantaiButton {
+                navigation.order: storage.footerOrder + 1
                 objectName: "cantaiReviewBatch"
                 visible: storage.chosen.length > 0 && !storage.confirming
-                title: "Revisa la selecció"
-                active: true
-                onPressed: storage.confirming = true
+                text: "Revisa la selecció"
+                accentButton: true
+                onClicked: storage.confirming = true
             }
-            ControlChip {
+            CantaiButton {
+                navigation.order: storage.footerOrder + 2
                 objectName: "cantaiConfirmBatch"
                 visible: storage.confirming
-                title: "Envia a la paperera"
-                color: "#A81236"
-                onPressed: {
+                text: "Envia a la paperera"
+                icon: IconCode.DELETE_TANK
+                iconColor: root.destructiveColor
+                onClicked: {
                     const ids = storage.chosen.map(r => r.take)
                     storage.confirming = false
                     storage.selected = []
@@ -843,16 +912,14 @@ Item {
         }
     }
 
-    Rectangle {
+    Surface {
         id: panel
         visible: root.review && root.showList && !root.audioOpen && regionsModel.hasCantai
         width: Math.min(328, Math.max(0, root.width - 32))
         height: Math.max(0, Math.min(root.height - y - 18, 535, 112 + Math.max(98, list.contentHeight)))
         y: buttons.y + buttons.height + 6
         anchors.right: buttons.right
-        color: "#FA231F33"
-        radius: 9
-        border.color: "#675A85"
+
         clip: true
         MouseArea {
             anchors.fill: parent
@@ -864,22 +931,22 @@ Item {
             y: 11
             height: 26
             text: "Fragments de Cantai"
-            font.pixelSize: 15
-            font.weight: Font.DemiBold
+            font: ui.theme.largeBodyBoldFont
         }
-        ControlChip {
+        CantaiButton {
+            navigation.order: cantaiPanel.contentOrder
             anchors.right: parent.right
             anchors.rightMargin: 10
             y: 10
-            title: regionsModel.scanning ? "Llegint…" : "Actualitza"
+            text: regionsModel.scanning ? "Llegint…" : "Actualitza"
             enabled: !regionsModel.scanning
-            onPressed: regionsModel.refreshFragments()
+            onClicked: regionsModel.refreshFragments()
         }
         LabelText {
             x: 14
             y: 42
             width: parent.width - 28
-            color: "#CDC3E7"
+            color: ui.theme.fontPrimaryColor
             text: root.entries.length + " passatges   ·   " + regionsModel.inventoryInfo
         }
         LabelText {
@@ -894,6 +961,7 @@ Item {
         }
         ListView {
             id: list
+            objectName: "cantaiList"
             x: 8
             y: 67
             width: parent.width - 16
@@ -902,16 +970,30 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             model: root.entries
             spacing: 3
-            QQC.ScrollBar.vertical: QQC.ScrollBar { policy: QQC.ScrollBar.AsNeeded }
-            delegate: Rectangle {
+            QQC.ScrollBar.vertical: StyledScrollBar { policy: QQC.ScrollBar.AsNeeded }
+            delegate: ListItemBlank {
                 id: line
+                objectName: "cantaiFragment" + index
+                navigation.panel: cantaiPanel
+                navigation.order: cantaiPanel.contentOrder + 1 + index * 2
+                navigation.accessible.name: modelData.name + " " + modelData.span + ", veu " + modelData.voice
+                onNavigationActivated: list.positionViewAtIndex(line.index, ListView.Contain)
                 required property int index
                 required property var modelData
                 readonly property bool chosen: index === root.chosen
                 width: list.width - 7
                 height: chosen ? 122 + details.implicitHeight : 52
                 radius: 5
-                color: chosen ? "#48386B" : lineClick.containsMouse ? "#403955" : "#302B43"
+                isSelected: chosen
+                normalColor: ui.theme.backgroundPrimaryColor
+                onClicked: {
+                    if (chosen) {
+                        root.selectedCode = ""
+                    } else {
+                        root.choose(index, true)
+                        Qt.callLater(function() { list.positionViewAtIndex(root.chosen, ListView.Contain) })
+                    }
+                }
                 Rectangle {
                     x: 5
                     y: 8
@@ -926,45 +1008,30 @@ Item {
                     width: parent.width - 105
                     text: line.modelData.span + "   ·   V" + line.modelData.voice
                     font.weight: Font.DemiBold
-                    font.pixelSize: 13
+                    font.pixelSize: ui.theme.bodyFont.pixelSize
                 }
                 LabelText {
                     anchors.right: parent.right
                     anchors.rightMargin: 11
                     y: 8
-                    color: "#DCCFFF"
+                    color: ui.theme.fontPrimaryColor
                     text: "#" + line.modelData.code
-                    font.family: "Consolas"
                 }
                 LabelText {
                     x: 15
                     y: 28
                     width: parent.width - 23
-                    color: "#D7D1E8"
+                    color: ui.theme.fontPrimaryColor
                     text: line.modelData.name.replace(/\s+/g, " ") + "   ·   " + line.modelData.requests.length
                           + (line.modelData.requests.length === 1 ? " petició" : " peticions")
-                }
-                MouseArea {
-                    id: lineClick
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    hoverEnabled: true
-                    onClicked: {
-                        if (line.chosen) {
-                            root.selectedCode = ""
-                        } else {
-                            root.choose(line.index, true)
-                            Qt.callLater(function() { list.positionViewAtIndex(root.chosen, ListView.Contain) })
-                        }
-                    }
                 }
                 LabelText {
                     x: 15
                     y: 53
                     visible: line.chosen
                     width: parent.width - 24
-                    color: "#C9B6F3"
-                    font.pixelSize: 11
+                    color: ui.theme.fontPrimaryColor
+                    font.pixelSize: root.smallSize
                     text: line.modelData.unlinked ? "Sense petició identificada de manera única" : "ID de petició   ·   inici   ·   idioma   ·   capes"
                 }
                 TextEdit {
@@ -974,21 +1041,23 @@ Item {
                     width: parent.width - 22
                     visible: line.chosen
                     text: line.chosen ? line.modelData.requests.join("\n").replace(/   ·   /g, " · ") : ""
-                    color: "white"
+                    color: ui.theme.fontPrimaryColor
                     readOnly: true
                     selectByMouse: true
-                    font.family: "Consolas"
-                    font.pixelSize: 11
+                    font.pixelSize: root.smallSize
                     wrapMode: TextEdit.WrapAnywhere
                     textFormat: TextEdit.PlainText
                 }
-                ControlChip {
+                CantaiButton {
+                    objectName: "cantaiOpenFragment"
+                    navigation.order: cantaiPanel.contentOrder + 2 + line.index * 2
                     visible: line.chosen
                     x: 14
                     y: 82 + details.implicitHeight
-                    title: "Obre el fragment  ›"
-                    active: true
-                    onPressed: root.openFromList(line.index)
+                    text: "Obre el fragment"
+                    icon: IconCode.CHEVRON_RIGHT
+                    accentButton: true
+                    onClicked: root.openFromList(line.index)
                 }
             }
         }
@@ -996,54 +1065,49 @@ Item {
             x: 14
             y: parent.height - 38
             width: parent.width - 28
-            font.pixelSize: 11
-            color: "#C9C0DB"
+            font.pixelSize: root.smallSize
+            color: ui.theme.fontPrimaryColor
             text: "Vincle per notes i temps. El codi identifica el\npassatge, no confirma quin WAV està actiu."
         }
     }
 
-    component Bubble: Rectangle {
+    component Bubble: CantaiButton {
         id: bubble
-        property string title
-        property string hint
-        property color fill: "#3D49BF"
-        property color foreground: "white"
-        signal pressed()
+
+        property color tone: ui.theme.accentColor
+        property alias border: ring.border
+        property bool allowFavourite: false
         signal secondary()
-        width: 25
-        height: 25
-        radius: height / 2
-        color: area.containsMouse ? Qt.lighter(fill, 1.18) : fill
-        Accessible.role: Accessible.Button
-        Accessible.name: hint
-        Accessible.onPressAction: pressed()
-        QQC.ToolTip.visible: area.containsMouse && hint.length > 0
-        QQC.ToolTip.text: hint
-        QQC.ToolTip.delay: 550
-        LabelText {
-            anchors.centerIn: parent
-            text: bubble.title
-            font.pixelSize: bubble.width > 40 ? 12 : 14
-            font.weight: Font.Bold
-            color: bubble.foreground
-        }
-        MouseArea {
-            id: area
+
+        width: 26
+        height: 26
+        margins: 3
+        backgroundRadius: height / 2
+        normalColor: root.tinted(tone, 0.24)
+        hoverHitColor: root.tinted(tone, 0.42)
+        iconColor: Qt.colorEqual(tone, ui.theme.accentColor) ? ui.theme.fontPrimaryColor : tone
+        textFont: ui.theme.bodyBoldFont
+        navigation.accessible.name: toolTipTitle
+
+        Rectangle {
+            id: ring
             anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: Qt.PointingHandCursor
-            onClicked: function(e) {
-                if (e.button === Qt.RightButton)
-                    bubble.secondary()
-                else
-                    bubble.pressed()
-            }
+            color: "transparent"
+            radius: bubble.backgroundRadius
+            border.width: 0
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: bubble.allowFavourite
+            acceptedButtons: Qt.RightButton
+            onClicked: bubble.secondary()
         }
     }
 
     Rectangle {
         id: clipPanel
+        readonly property int actionOrder: cantaiPanel.contentOrder + 12 + layers.length
         objectName: "cantaiCard"
         z: 12
         readonly property var entry: root.entries[root.chosen] || null
@@ -1076,7 +1140,7 @@ Item {
         function layerName(i) {
             return i < 26 ? String.fromCharCode(65 + i) : String(i + 1)
         }
-        readonly property int perPage: Math.max(1, Math.min(5, Math.floor((root.width - 210) / 29)))
+        readonly property int perPage: Math.max(1, Math.min(5, Math.floor((root.width - 228) / 30)))
         readonly property bool paged: total > perPage
         readonly property var selected: regionsModel.clips.find(w => w.id === chosenId && w.stamp === chosenStamp) || null
         readonly property var reference: referenceStamp ? regionsModel.clips.find(w => w.stamp === referenceStamp) : null
@@ -1155,10 +1219,11 @@ Item {
         y: Math.min(root.height - height - 4, Math.max(4, below ? dotY + 10 : dotY - height - 10))
         width: Math.min(root.width - 8, Math.max(strip.width + 12,
                        inspecting ? Math.max(300, 210 + Math.min(7, layers.length) * 30) : action ? 322 : 0))
-        height: 35 + (action ? extra.height + 5 : 0)
-        radius: 17
-        color: action ? "#F4252541" : "#B9939CE8"
-        border.color: action ? "#949CE8" : "#E8EAFE"
+        height: 36 + (action ? extra.height + 12 : 0)
+        radius: action ? 6 : height / 2
+        color: ui.theme.popupBackgroundColor
+        border.color: ui.theme.strokeColor
+        border.width: Math.max(1, ui.theme.borderWidth)
         HoverHandler {
             id: cardHover
             onHoveredChanged: {
@@ -1178,21 +1243,23 @@ Item {
         }
         Row {
             id: strip
-            y: clipPanel.below ? 5 : parent.height - 30
+            y: clipPanel.below ? 5 : parent.height - 31
             x: 6
             spacing: 4
             Bubble {
-                width: 54
-                title: root.selectedCode.slice(0, 4).toLowerCase() + "…"
-                fill: clipPanel.warning ? "#A54900" : "#3D49BF"
-                hint: clipPanel.info + " · #" + root.selectedCode + "\nClic per veure els detalls"
-                onPressed: clipPanel.show("info")
+                navigation.order: cantaiPanel.contentOrder
+                width: Math.max(54, 4.5 * ui.theme.bodyFont.pixelSize)
+                text: root.selectedCode.slice(0, 4).toLowerCase() + "…"
+                tone: clipPanel.warning ? root.warningColor : ui.theme.accentColor
+                toolTipTitle: clipPanel.info + " · #" + root.selectedCode + "\nClic per veure els detalls"
+                onClicked: clipPanel.show("info")
             }
             Bubble {
+                navigation.order: cantaiPanel.contentOrder + 1
                 visible: clipPanel.paged
-                title: "‹"
-                hint: "Anteriors"
-                onPressed: {
+                icon: IconCode.CHEVRON_LEFT
+                toolTipTitle: "Anteriors"
+                onClicked: {
                     root.pinMenu()
                     clipPanel.page = clipPanel.page > 0 ? clipPanel.page - 1 : Math.ceil(clipPanel.total / clipPanel.perPage) - 1
                 }
@@ -1201,6 +1268,7 @@ Item {
                 model: clipPanel.versions.slice(clipPanel.page * clipPanel.perPage, (clipPanel.page + 1) * clipPanel.perPage)
                 delegate: Bubble {
                     id: take
+                    navigation.order: cantaiPanel.contentOrder + 2 + index
                     required property var modelData
                     required property int index
                     readonly property int num: clipPanel.page * clipPanel.perPage + index + 1
@@ -1208,29 +1276,33 @@ Item {
                     readonly property var chosen: modelData.find(w => w.id === clipPanel.chosenId)
                     readonly property var sample: chosen || linked || modelData[0]
                     readonly property bool playing: modelData.some(w => w.id === regionsModel.playingClip)
-                    title: playing ? "■" : String(num)
+                    allowFavourite: true
+                    text: playing ? "" : String(num)
+                    icon: playing ? IconCode.STOP : IconCode.NONE
                     readonly property bool inScore: !!linked
                     readonly property string warning: regionsModel.outdated[sample.take] || ""
-                    fill: playing ? "#17215F" : warning ? "#A54900" : (inScore ? "#08705D" : "#3D49BF")
+                    tone: warning ? root.warningColor : inScore ? root.linkedColor : ui.theme.accentColor
+                    normalColor: root.tinted(tone, inScore || warning ? 0.38 : 0.16)
                     Rectangle {
                         visible: !!take.chosen
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: parent.height + 1
                         width: 12
                         height: 2
-                        color: "#182167"
+                        color: ui.theme.fontPrimaryColor
                         radius: 1
                     }
                     border.width: sample.locked || modelData.some(w => w.starred) ? 2 : 0
-                    border.color: sample.locked ? "#73F1FF" : "#FFDD52"
-                    hint: (warning ? warning + " " : "") + (inScore ? (clipPanel.link.replace ? "A la partitura · " : "Mode manual · ") : "")
+                    border.color: sample.locked ? root.protectedColor : root.warningColor
+                    toolTipTitle: "Presa " + num + (warning ? " · " + warning : "")
+                    toolTipDescription: (inScore ? (clipPanel.link.replace ? "A la partitura · " : "Mode manual · ") : "")
                           + (inScore && clipPanel.link.partial ? "Només als trams lliures · " : "")
                           + (sample.noOoh ? "Presa sense Ooh" : sample.take ? "Presa aïllada" : "WAV candidat")
                           + (modelData.length > 1 ? " · " + modelData.length + " capes" : "")
                           + (sample.locked ? " · Protegida" : "") + "\n"
                           + (sample.ms / 1000).toFixed(1) + " s · " + sample.date
                           + "\nClic per escoltar o aturar · Botó dret per marcar ★"
-                    onPressed: clipPanel.audition(sample)
+                    onClicked: clipPanel.audition(sample)
                     onSecondary: {
                         const id = sample.id
                         clipPanel.select(sample)
@@ -1239,44 +1311,47 @@ Item {
                 }
             }
             Bubble {
+                navigation.order: cantaiPanel.contentOrder + 7
                 visible: clipPanel.paged
-                title: "›"
-                hint: "Següents"
-                onPressed: {
+                icon: IconCode.CHEVRON_RIGHT
+                toolTipTitle: "Següents"
+                onClicked: {
                     root.pinMenu()
                     clipPanel.page = (clipPanel.page + 1) % Math.ceil(clipPanel.total / clipPanel.perPage)
                 }
             }
             Bubble {
+                navigation.order: cantaiPanel.contentOrder + 8
                 visible: !clipPanel.total
-                title: regionsModel.scanning || regionsModel.clipStatus.startsWith("Comparant") ? "…" : "–"
-                hint: "Sense WAV identificat. Això no confirma que falti àudio."
-                onPressed: clipPanel.show("info")
+                icon: regionsModel.scanning || regionsModel.clipStatus.startsWith("Comparant") ? IconCode.CLOCK : IconCode.QUESTION_MARK
+                toolTipTitle: "Sense WAV identificat. Això no confirma que falti àudio."
+                onClicked: clipPanel.show("info")
             }
             Bubble {
+                navigation.order: cantaiPanel.contentOrder + 9
                 visible: clipPanel.canAssign
-                title: "✓"
-                fill: "#08705D"
-                hint: "Fes servir la mostra seleccionada a la partitura"
-                onPressed: {
+                icon: IconCode.TICK
+                tone: root.linkedColor
+                toolTipTitle: "Fes servir la mostra seleccionada a la partitura"
+                onClicked: {
                     root.pinMenu()
-                        regionsModel.assignClip(root.selectedCode, clipPanel.chosenId, clipPanel.chosenStamp, false)
+                    regionsModel.assignClip(root.selectedCode, clipPanel.chosenId, clipPanel.chosenStamp, false)
                 }
             }
             Bubble {
+                navigation.order: cantaiPanel.contentOrder + 10
                 objectName: "cantaiRender"
-                title: "↻"
-                fill: "#FFD125"
-                foreground: "#533E00"
-                hint: "Processa només aquesta veu i aquest interval"
-                onPressed: clipPanel.show("render")
+                icon: IconCode.UPDATE
+                toolTipTitle: "Processa només aquesta veu i aquest interval"
+                onClicked: clipPanel.show("render")
             }
             Bubble {
+                navigation.order: cantaiPanel.contentOrder + 11
                 objectName: "cantaiTrash"
-                title: "×"
-                fill: "#AE102B"
-                hint: "Envia el WAV seleccionat a la paperera"
-                onPressed: clipPanel.show("trash")
+                icon: IconCode.DELETE_TANK
+                tone: root.destructiveColor
+                toolTipTitle: "Envia el WAV seleccionat a la paperera"
+                onClicked: clipPanel.show("trash")
             }
         }
         Column {
@@ -1284,7 +1359,7 @@ Item {
             visible: clipPanel.action !== ""
             width: parent.width - 24
             x: 12
-            y: clipPanel.below ? 38 : 8
+            y: clipPanel.below ? 41 : 8
             spacing: 6
             Flow {
                 width: parent.width
@@ -1298,14 +1373,17 @@ Item {
                 Repeater {
                     model: clipPanel.inspecting && clipPanel.layers.length > 1 ? clipPanel.layers : []
                     delegate: Bubble {
+                        navigation.order: cantaiPanel.contentOrder + 12 + index
                         required property int index
                         required property var modelData
                         objectName: "cantaiLayer" + index
                         readonly property bool linked: !!clipPanel.link && clipPanel.link.id === modelData.id
-                        title: regionsModel.playingClip === modelData.id ? "■" : clipPanel.layerName(index)
-                        fill: linked ? "#08705D" : "#3D49BF"
+                        allowFavourite: true
+                        text: regionsModel.playingClip === modelData.id ? "" : clipPanel.layerName(index)
+                        icon: regionsModel.playingClip === modelData.id ? IconCode.STOP : IconCode.NONE
+                        tone: linked ? root.linkedColor : ui.theme.accentColor
                         border.width: clipPanel.chosenId === modelData.id ? 2 : 0
-                        border.color: "white"
+                        border.color: ui.theme.fontPrimaryColor
                         Rectangle {
                             visible: modelData.starred
                             anchors.right: parent.right
@@ -1313,37 +1391,42 @@ Item {
                             width: 7
                             height: 7
                             radius: 4
-                            color: "#FFDD52"
+                            color: root.warningColor
                         }
-                        hint: (linked ? "Vinculada · " : "") + (modelData.starred ? "★ " : "") + modelData.file + ".wav"
+                        toolTipTitle: (linked ? "Vinculada · " : "") + (modelData.starred ? "★ " : "") + modelData.file + ".wav"
                               + "\nClic per escoltar · ✓ per vincular · Botó dret per marcar ★"
-                        onPressed: clipPanel.audition(modelData)
+                        onClicked: clipPanel.audition(modelData)
                         onSecondary: regionsModel.toggleFavourite(modelData.id)
                     }
                 }
-                ControlChip {
+                CantaiButton {
+                    navigation.order: clipPanel.actionOrder
                     objectName: "cantaiProtect"
-                    active: !!clipPanel.selected && clipPanel.selected.locked
-                    title: (active ? "Desprotegeix" : "Protegeix") + (clipPanel.selected && clipPanel.selected.take ? " presa" : " WAV")
-                    onPressed: regionsModel.setProtected(clipPanel.chosenId, clipPanel.chosenStamp, !active)
+                    accentButton: !!clipPanel.selected && clipPanel.selected.locked
+                    icon: accentButton ? IconCode.LOCK_CLOSED : IconCode.LOCK_OPEN
+                    text: (accentButton ? "Desprotegeix" : "Protegeix") + (clipPanel.selected && clipPanel.selected.take ? " presa" : " WAV")
+                    onClicked: regionsModel.setProtected(clipPanel.chosenId, clipPanel.chosenStamp, !accentButton)
                 }
             }
             Flow {
                 visible: clipPanel.inspecting
                 width: parent.width
                 spacing: 5
-                ControlChip {
+                CantaiButton {
+                    navigation.order: clipPanel.actionOrder + 1
                     objectName: "cantaiCompare"
                     visible: regionsModel.clips.length > 1
-                    active: clipPanel.comparing
-                    title: active ? "Fi comparació" : "Compara"
-                    onPressed: clipPanel.toggleComparison()
+                    accentButton: clipPanel.comparing
+                    text: accentButton ? "Fi de la comparació" : "Compara"
+                    onClicked: clipPanel.toggleComparison()
                 }
-                ControlChip {
+                CantaiButton {
+                    navigation.order: clipPanel.actionOrder + 2
                     objectName: "cantaiKeep"
                     visible: clipPanel.canAssign && !(clipPanel.fixed && clipPanel.selected.locked)
-                    title: "Fixa i protegeix"
-                    onPressed: regionsModel.assignClip(root.selectedCode, clipPanel.chosenId, clipPanel.chosenStamp, true)
+                    text: "Fixa i protegeix"
+                    toolTipTitle: "Fixa la capa seleccionada i protegeix la presa sencera"
+                    onClicked: regionsModel.assignClip(root.selectedCode, clipPanel.chosenId, clipPanel.chosenStamp, true)
                 }
             }
             Row {
@@ -1351,22 +1434,23 @@ Item {
                 spacing: 6
                 Repeater {
                     model: clipPanel.comparing ? [clipPanel.reference, clipPanel.alternative] : []
-                    delegate: ControlChip {
+                    delegate: CantaiButton {
+                        navigation.order: clipPanel.actionOrder + 3 + index
                         required property int index
                         required property var modelData
                         objectName: "cantaiCompare" + index
                         width: (extra.width - 6) / 2
-                        active: !!modelData && clipPanel.chosenStamp === modelData.stamp
-                        title: (modelData && regionsModel.playingClip === modelData.id ? "■  " : "▶  ")
-                               + (index ? "Prova " : "Referència ") + clipPanel.sampleName(modelData)
-                        onPressed: clipPanel.audition(modelData)
+                        accentButton: !!modelData && clipPanel.chosenStamp === modelData.stamp
+                        icon: modelData && regionsModel.playingClip === modelData.id ? IconCode.STOP : IconCode.PLAY
+                        text: (index ? "Prova " : "Referència ") + clipPanel.sampleName(modelData)
+                        onClicked: clipPanel.audition(modelData)
                     }
                 }
             }
             LabelText {
                 visible: clipPanel.inspecting
                 width: parent.width
-                color: clipPanel.stale ? "#FFC58F" : "#DDD8F8"
+                color: clipPanel.stale ? root.warningColor : ui.theme.fontPrimaryColor
                 text: "Selecció " + clipPanel.sampleName(clipPanel.selected)
                       + (clipPanel.stale ? " · Desactualitzada" : clipPanel.fixed ? " · Fixada"
                          : clipPanel.current ? " · Vinculada" : " · Preescolta")
@@ -1393,7 +1477,7 @@ Item {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
-                color: "#EBEAFF"
+
                 text: {
                     const w = clipPanel.selected
                     if (clipPanel.action === "trash") {
@@ -1412,7 +1496,7 @@ Item {
                              + " Vols enviar-lo a la paperera?"
                     }
                     if (clipPanel.warning)
-                        return clipPanel.warning + " Les mostres taronges només es poden preescoltar. Prem ↻ i tria Presa nova per actualitzar el fragment."
+                        return clipPanel.warning + " Les mostres taronges només es poden preescoltar. Prem el botó de regeneració i tria Presa nova per actualitzar el fragment."
                     if (clipPanel.action === "render")
                         return clipPanel.entry && clipPanel.entry.ooh
                                ? "El fragment inclou o hereta Ooh. Si Cantai no avança, pots provar una presa sense aquesta indicació. La partitura es conserva."
@@ -1423,46 +1507,53 @@ Item {
                             : "Sense WAV vinculat amb prou confiança.") + " Tria un número i prem ✓ per fixar la mostra. Botó dret per marcar ★."
                 }
             }
-            ControlChip {
+            CantaiButton {
+                navigation.order: clipPanel.actionOrder + 10
                 visible: clipPanel.action === "render" && !!clipPanel.entry && clipPanel.entry.ooh
-                title: "Presa nova sense la indicació Ooh"
-                onPressed: clipPanel.render(true, true)
+                text: "Presa nova sense la indicació Ooh"
+                onClicked: clipPanel.render(true, true)
             }
             Row {
                 visible: !clipPanel.inspecting
                 spacing: 5
-                ControlChip {
+                CantaiButton {
+                    navigation.order: clipPanel.actionOrder + 11
                     visible: clipPanel.action === "render"
-                    title: "Reintenta"
-                    onPressed: clipPanel.render(false)
+                    text: "Reintenta"
+                    onClicked: clipPanel.render(false)
                 }
-                ControlChip {
+                CantaiButton {
+                    navigation.order: clipPanel.actionOrder + 12
                     visible: clipPanel.action === "render"
-                    title: regionsModel.rendering ? "+ A la cua" : "Presa nova"
-                    active: true
-                    onPressed: clipPanel.render(true)
+                    text: regionsModel.rendering ? "+ A la cua" : "Presa nova"
+                    accentButton: true
+                    onClicked: clipPanel.render(true)
                 }
-                ControlChip {
+                CantaiButton {
+                    navigation.order: clipPanel.actionOrder + 13
                     visible: clipPanel.action === "info" && !!clipPanel.entry && clipPanel.entry.hasChoice
-                    title: "Desfés la tria"
-                    onPressed: {
+                    text: "Desfés la tria"
+                    onClicked: {
                         clipPanel.action = ""
                         regionsModel.assignClip(root.selectedCode, "", "", false)
                     }
                 }
-                ControlChip {
+                CantaiButton {
+                    navigation.order: clipPanel.actionOrder + 14
                     visible: clipPanel.action === "trash" && !!clipPanel.selected && !clipPanel.selected.starred
                              && !clipPanel.selected.locked && !clipPanel.selected.chosen
-                    title: "Envia a la paperera"
-                    color: "#A81236"
-                    onPressed: {
+                    text: "Envia a la paperera"
+                    icon: IconCode.DELETE_TANK
+                    iconColor: root.destructiveColor
+                    onClicked: {
                         clipPanel.action = ""
                         regionsModel.trashClip(clipPanel.chosenId, clipPanel.chosenStamp)
                     }
                 }
-                ControlChip {
-                    title: "Tanca"
-                    onPressed: clipPanel.action = ""
+                CantaiButton {
+                    navigation.order: clipPanel.actionOrder + 15
+                    text: "Tanca"
+                    onClicked: clipPanel.action = ""
                 }
             }
         }
