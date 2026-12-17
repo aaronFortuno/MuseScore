@@ -1,4 +1,4 @@
-# Cantai Manager 0.11 · Windows x64
+# Cantai Manager 0.12 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
 
@@ -13,6 +13,15 @@ Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal loca
 En mode manual, un fragment sense presa vinculada pot quedar mut, també a l'exportació. El llançador desactiva el processament automàtic en segon pla i aquesta preferència es pot conservar al perfil de MuseScore 5. Les versions poden compartir configuració i memòria cau. Treballa amb còpies i evita la neteja per lots fins que hagis comprovat què està vinculat.
 
 El ZIP d'ús personal conté el programa compilat i la prova sintètica. Les veus, les llicències de Cantai, les preses i els vincles locals no es transfereixen. El botó **Download ZIP** del repositori només descarrega codi font i no inicialitza els submòduls.
+
+## Comparar i conservar preses
+
+1. Atura la reproducció i obre la càpsula del fragment. Tria el número d'una presa i, si té capes, una lletra. Per exemple, **1B** és la segona capa de la primera presa.
+2. Prem **Compara**. La selecció queda com a **Referència**. Tria un altre número o una altra capa per canviar la **Prova**. Pots comparar dues capes de la mateixa presa. Alterna els dos botons per escoltar cada WAV des de l'inici. Tornar a prémer el que sona l'atura.
+3. La preescolta deixa intacta la reproducció de la partitura. **Selecció** indica què tens a punt de triar. En acabar la cua, prem **✓** per fixar només la mostra o **Fixa i protegeix** per fixar-la i protegir també les altres capes de la presa. Quan es tracta d'un WAV estimat, només es protegeix aquell fitxer.
+4. Comprova la marca verda i torna a reproduir la partitura. Després de tancar i reobrir la peça, comprova que es manté la tria. Els números poden canviar quan afegeixes preses. El vincle es desa amb l'identificador del WAV i la data de modificació.
+
+La comparació és temporal. Les preses desactualitzades es poden escoltar, però cal regenerar-les abans de fixar-les. Per recuperar la selecció automàtica, prem el codi del fragment i **Desfés la tria**. Les proteccions es mantenen fins que les retiris expressament. El gestor impedeix eliminar un WAV amb una tria desada encara que el desprotegeixis.
 
 ## Cua de síntesi durant la reproducció
 
@@ -57,6 +66,6 @@ cantai\Compila-Cantai.cmd
 
 ## Seguiment
 
-La versió 0.11 afegeix controls d'ordre i recuperació de la cua a la versió 0.10. Queda pendent validar amb el motor real la cua durant la reproducció, el reintent sense Ooh i l'escolta de les capes.
+La versió 0.12 afegeix la comparació de preses i capes i la tria amb protecció. Queda pendent validar amb el motor real la cua durant la reproducció, el reintent sense Ooh i el resultat sonor de les capes.
 
 Codi sota GPLv3. Consulta [LICENSE.txt](../LICENSE.txt).

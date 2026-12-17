@@ -1053,6 +1053,8 @@ Item {
         property string action: ""
         property string chosenId: ""
         property string chosenStamp: ""
+        property string referenceStamp: ""
+        property string alternativeStamp: ""
         property int page: 0
         readonly property var link: regionsModel.assignments[root.selectedCode] || null
         readonly property string warning: regionsModel.outdated[root.selectedCode] || ""
@@ -1077,11 +1079,52 @@ Item {
         readonly property int perPage: Math.max(1, Math.min(5, Math.floor((root.width - 210) / 29)))
         readonly property bool paged: total > perPage
         readonly property var selected: regionsModel.clips.find(w => w.id === chosenId && w.stamp === chosenStamp) || null
+        readonly property var reference: referenceStamp ? regionsModel.clips.find(w => w.stamp === referenceStamp) : null
+        readonly property var alternative: alternativeStamp ? regionsModel.clips.find(w => w.stamp === alternativeStamp) : null
+        readonly property bool comparing: !!reference && !!alternative
+        readonly property bool current: !!selected && !!link && selected.id === link.id
+        readonly property bool fixed: current && !!link.fixed
+        readonly property bool stale: !!selected && !!regionsModel.outdated[selected.take || root.selectedCode]
+        readonly property bool canAssign: !!selected && !stale && !regionsModel.preparing
+        function sampleName(w) {
+            if (!w)
+                return ""
+            const i = versions.findIndex(group => group[0].groupId === w.groupId)
+            if (i < 0)
+                return ""
+            const group = versions[i]
+            return String(i + 1) + (group.length > 1 ? layerName(group.findIndex(row => row.id === w.id)) : "")
+        }
+        function toggleComparison() {
+            if (comparing) {
+                referenceStamp = alternativeStamp = ""
+                return
+            }
+            if (!selected)
+                return
+            const clips = regionsModel.clips
+            const linked = link && clips.find(w => w.id === link.id)
+            const other = linked && linked.id !== selected.id ? linked
+                          : clips.find(w => w.groupId !== selected.groupId && !regionsModel.outdated[w.take])
+                            || clips.find(w => w.id !== selected.id)
+            if (other) {
+                referenceStamp = selected.stamp
+                alternativeStamp = other.stamp
+            }
+        }
+        function audition(w) {
+            if (w) {
+                const id = w.id
+                select(w)
+                regionsModel.previewClip(id)
+            }
+        }
         readonly property string info: !entry ? "" : entry.name.replace(/\s+/g," ") + " · V" + entry.voice + " · " + entry.span
         function reset() {
             action = ""
             chosenId = ""
             chosenStamp = ""
+            referenceStamp = alternativeStamp = ""
             page = 0
         }
         function show(which) {
@@ -1095,6 +1138,8 @@ Item {
         function select(w) {
             root.pinMenu()
             action = "layers"
+            if (comparing && w.stamp !== referenceStamp)
+                alternativeStamp = w.stamp
             chosenId = w.id
             chosenStamp = w.stamp
         }
@@ -1109,7 +1154,7 @@ Item {
         x: Math.max(4, Math.min(root.width - width - 4, dotX - 7))
         y: Math.min(root.height - height - 4, Math.max(4, below ? dotY + 10 : dotY - height - 10))
         width: Math.min(root.width - 8, Math.max(strip.width + 12,
-                       inspecting ? Math.max(220, 210 + Math.min(7, layers.length) * 30) : action ? 322 : 0))
+                       inspecting ? Math.max(300, 210 + Math.min(7, layers.length) * 30) : action ? 322 : 0))
         height: 35 + (action ? extra.height + 5 : 0)
         radius: 17
         color: action ? "#F4252541" : "#B9939CE8"
@@ -1185,11 +1230,7 @@ Item {
                           + (sample.locked ? " · Protegida" : "") + "\n"
                           + (sample.ms / 1000).toFixed(1) + " s · " + sample.date
                           + "\nClic per escoltar o aturar · Botó dret per marcar ★"
-                    onPressed: {
-                        const id = sample.id
-                        clipPanel.select(sample)
-                        regionsModel.previewClip(id)
-                    }
+                    onPressed: clipPanel.audition(sample)
                     onSecondary: {
                         const id = sample.id
                         clipPanel.select(sample)
@@ -1213,13 +1254,13 @@ Item {
                 onPressed: clipPanel.show("info")
             }
             Bubble {
-                visible: !!clipPanel.selected && !regionsModel.outdated[clipPanel.selected.take] && !regionsModel.preparing
+                visible: clipPanel.canAssign
                 title: "✓"
                 fill: "#08705D"
                 hint: "Fes servir la mostra seleccionada a la partitura"
                 onPressed: {
                     root.pinMenu()
-                    regionsModel.assignClip(root.selectedCode, clipPanel.chosenId, clipPanel.chosenStamp)
+                        regionsModel.assignClip(root.selectedCode, clipPanel.chosenId, clipPanel.chosenStamp, false)
                 }
             }
             Bubble {
@@ -1276,11 +1317,7 @@ Item {
                         }
                         hint: (linked ? "Vinculada · " : "") + (modelData.starred ? "★ " : "") + modelData.file + ".wav"
                               + "\nClic per escoltar · ✓ per vincular · Botó dret per marcar ★"
-                        onPressed: {
-                            const id = modelData.id
-                            clipPanel.select(modelData)
-                            regionsModel.previewClip(id)
-                        }
+                        onPressed: clipPanel.audition(modelData)
                         onSecondary: regionsModel.toggleFavourite(modelData.id)
                     }
                 }
@@ -1290,6 +1327,53 @@ Item {
                     title: (active ? "Desprotegeix" : "Protegeix") + (clipPanel.selected && clipPanel.selected.take ? " presa" : " WAV")
                     onPressed: regionsModel.setProtected(clipPanel.chosenId, clipPanel.chosenStamp, !active)
                 }
+            }
+            Flow {
+                visible: clipPanel.inspecting
+                width: parent.width
+                spacing: 5
+                ControlChip {
+                    objectName: "cantaiCompare"
+                    visible: regionsModel.clips.length > 1
+                    active: clipPanel.comparing
+                    title: active ? "Fi comparació" : "Compara"
+                    onPressed: clipPanel.toggleComparison()
+                }
+                ControlChip {
+                    objectName: "cantaiKeep"
+                    visible: clipPanel.canAssign && !(clipPanel.fixed && clipPanel.selected.locked)
+                    title: "Fixa i protegeix"
+                    onPressed: regionsModel.assignClip(root.selectedCode, clipPanel.chosenId, clipPanel.chosenStamp, true)
+                }
+            }
+            Row {
+                visible: clipPanel.inspecting && clipPanel.comparing
+                spacing: 6
+                Repeater {
+                    model: clipPanel.comparing ? [clipPanel.reference, clipPanel.alternative] : []
+                    delegate: ControlChip {
+                        required property int index
+                        required property var modelData
+                        objectName: "cantaiCompare" + index
+                        width: (extra.width - 6) / 2
+                        active: !!modelData && clipPanel.chosenStamp === modelData.stamp
+                        title: (modelData && regionsModel.playingClip === modelData.id ? "■  " : "▶  ")
+                               + (index ? "Prova " : "Referència ") + clipPanel.sampleName(modelData)
+                        onPressed: clipPanel.audition(modelData)
+                    }
+                }
+            }
+            LabelText {
+                visible: clipPanel.inspecting
+                width: parent.width
+                color: clipPanel.stale ? "#FFC58F" : "#DDD8F8"
+                text: "Selecció " + clipPanel.sampleName(clipPanel.selected)
+                      + (clipPanel.stale ? " · Desactualitzada" : clipPanel.fixed ? " · Fixada"
+                         : clipPanel.current ? " · Vinculada" : " · Preescolta")
+                      + (clipPanel.selected && clipPanel.selected.locked ? " · Protegida" : "")
+                      + (clipPanel.comparing ? "\nTria un altre número o capa per canviar la prova." : "")
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
             LabelText {
                 visible: clipPanel.inspecting && !!regionsModel.clipStatus
@@ -1318,6 +1402,8 @@ Item {
                         if (w.locked)
                             return w.take ? "Presa protegida. Per poder eliminar una capa, desprotegeix la presa des del seu número."
                                           : "WAV protegit. Desprotegeix-lo des del seu número abans d’eliminar-lo."
+                        if (w.chosen)
+                            return "Aquest WAV té una tria desada. Tria una altra mostra o prem el codi del fragment i desfés la tria abans d’eliminar-lo."
                         if (w.starred)
                             return "És una preferida. Treu-li l’estrella amb el botó dret abans d’eliminar-la."
                         return w.file + ".wav · " + (w.bytes / 1000000).toFixed(2) + " MB\n"
@@ -1361,11 +1447,12 @@ Item {
                     title: "Desfés la tria"
                     onPressed: {
                         clipPanel.action = ""
-                        regionsModel.assignClip(root.selectedCode, "", "")
+                        regionsModel.assignClip(root.selectedCode, "", "", false)
                     }
                 }
                 ControlChip {
-                    visible: clipPanel.action === "trash" && !!clipPanel.selected && !clipPanel.selected.starred && !clipPanel.selected.locked
+                    visible: clipPanel.action === "trash" && !!clipPanel.selected && !clipPanel.selected.starred
+                             && !clipPanel.selected.locked && !clipPanel.selected.chosen
                     title: "Envia a la paperera"
                     color: "#A81236"
                     onPressed: {

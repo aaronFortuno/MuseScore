@@ -120,7 +120,7 @@ public:
     QString activeLabel() const { return m_rendering ? m_jobLabel : QString(); }
     QStringList pending() const;
     Q_INVOKABLE void clearMessage();
-    Q_INVOKABLE void assignClip(const QString& code, const QString& id, const QString& stamp);
+    Q_INVOKABLE void assignClip(const QString& code, const QString& id, const QString& stamp, bool protect);
     QVariantMap assignments() const { return m_assignments; }
     bool preparing() const { return m_preparing; }
     bool manual() const;

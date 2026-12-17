@@ -791,10 +791,40 @@ static QString selectedKey(const QString& eid, const QString& code)
     return "play/" + eid + "/" + code;
 }
 
-void NotationRegionsBeingProcessedModel::assignClip(const QString& code, const QString& id, const QString& stamp)
+// An isolated request owns every file in its CM folder. For an estimated
+// candidate only the exact file in the score cache can be protected.
+static QString protectionKey(const QVariantMap& row)
 {
-    if (isPlaying() || rendering() || code.isEmpty() || code != m_clipCode || !m_phraseIndices.count(code)) {
-        notice(QStringLiteral("Atura la reproducció i torna a obrir el fragment."));
+    const auto take = row.value("take").toString();
+    return "protected/" + (take.isEmpty() ? row.value("stamp").toString() : take);
+}
+
+// CM folders can be shared by scores. Ordinary WAV ids are only unique
+// within one score's cache. Also preserve choices temporarily inactive on Undo.
+static QSet<QString> chosenWaves(QSettings& prefs, const QString& eid)
+{
+    QSet<QString> result;
+    const auto prefix = "play/" + eid + "/";
+    const auto keys = prefs.allKeys();
+    for (const auto& key : keys) {
+        if (key.startsWith("play/")) {
+            const auto id = prefs.value(key).toString().section('/', 0, 0);
+            if (id.startsWith("CM") || key.startsWith(prefix)) {
+                result.insert(id);
+            }
+        }
+    }
+    return result;
+}
+
+void NotationRegionsBeingProcessedModel::assignClip(const QString& code, const QString& id, const QString& stamp, bool protect)
+{
+    if (isPlaying() || rendering() || m_storageBusy || m_scanning || m_scanTimer.isActive() || m_preparing) {
+        notice(QStringLiteral("Atura la reproducció i espera que acabi el processament abans de triar."));
+        return;
+    }
+    if (code.isEmpty() || code != m_clipCode || !m_phraseIndices.count(code) || (protect && id.isEmpty())) {
+        notice(QStringLiteral("Torna a obrir el fragment."));
         return;
     }
     QSettings prefs(favouritesPath(), QSettings::IniFormat);
@@ -804,17 +834,24 @@ void NotationRegionsBeingProcessedModel::assignClip(const QString& code, const Q
     } else {
         const auto it = std::find_if(m_clips.cbegin(), m_clips.cend(), [&](const QVariant& item) {
             const auto row = item.toMap();
-            return row["id"].toString() == id && row["stamp"].toString() == stamp && !clipPath(row).isEmpty();
+            return row["id"].toString() == id && row["stamp"].toString() == stamp
+                   && stamp == favouriteKey(cacheId(), row) && !clipPath(row).isEmpty();
         });
         if (it == m_clips.cend()) {
             notice(QStringLiteral("La mostra ha canviat. Torna a obrir el fragment."));
             return;
         }
-        if (m_preparing || m_outdated.contains(it->toMap()["take"].toString())) {
-            notice(QStringLiteral("Espera la comprovació o genera una presa actualitzada."));
+        const auto row = it->toMap();
+        const auto take = row["take"].toString();
+        if (m_outdated.contains(take) || (take.isEmpty() && m_outdated.contains(code))) {
+            notice(QStringLiteral("Genera una presa actualitzada abans de triar."));
             return;
         }
-        prefs.setValue(key, id + "/" + it->toMap()["mtime"].toString());
+        // Persist both changes in one INI sync. A new choice never unlocks the old take.
+        if (protect) {
+            prefs.setValue(protectionKey(row), true);
+        }
+        prefs.setValue(key, id + "/" + row["mtime"].toString());
     }
     prefs.sync();
     if (prefs.status() != QSettings::NoError) {
@@ -822,16 +859,10 @@ void NotationRegionsBeingProcessedModel::assignClip(const QString& code, const Q
         return;
     }
     stopClip();
-    notice(id.isEmpty() ? QStringLiteral("Selecció automàtica de la presa.") : QStringLiteral("Tria desada. Comprova el número marcat abans de reproduir."));
+    notice(id.isEmpty() ? QStringLiteral("Selecció automàtica. Es mantenen les proteccions.")
+           : protect ? QStringLiteral("Tria desada i protegida. El verd indica què sona a la partitura.")
+                     : QStringLiteral("Tria desada. Comprova el número marcat abans de reproduir."));
     rebuildFragments();
-}
-
-// An isolated request owns every file in its CM folder. For an estimated
-// candidate only the exact file in the score cache can be protected.
-static QString protectionKey(const QVariantMap& row)
-{
-    const auto take = row.value("take").toString();
-    return "protected/" + (take.isEmpty() ? row.value("stamp").toString() : take);
 }
 
 void NotationRegionsBeingProcessedModel::setProtected(const QString& id, const QString& stamp, bool protect)
@@ -856,6 +887,7 @@ void NotationRegionsBeingProcessedModel::setProtected(const QString& id, const Q
             notice(QStringLiteral("No s’ha pogut desar la protecció."));
             return;
         }
+        invalidateStorage();
         for (auto& item : m_clips) {
             auto sibling = item.toMap();
             if (protectionKey(sibling) == key) {
@@ -887,6 +919,10 @@ void NotationRegionsBeingProcessedModel::trashClip(const QString& id, const QStr
             notice(QStringLiteral("Protecció activa o no verificable. No s’ha mogut cap WAV."));
             return;
         }
+        if (chosenWaves(prefs, cacheId()).contains(id)) {
+            notice(QStringLiteral("Aquest WAV té una tria desada. Desfés la tria abans d’eliminar-lo."));
+            return;
+        }
         const QFileInfo file(path);
         if (stamp != favouriteKey(cacheId(), row) || path.isEmpty()
             || file.canonicalFilePath().compare(file.absoluteFilePath(), Qt::CaseInsensitive) != 0
@@ -900,10 +936,6 @@ void NotationRegionsBeingProcessedModel::trashClip(const QString& id, const QStr
             return;
         }
         notice(QStringLiteral("WAV enviat a la paperera. El pots restaurar des de Windows."));
-        if (prefs.value(selectedKey(cacheId(), m_clipCode)).toString().startsWith(id + "/")) {
-            prefs.remove(selectedKey(cacheId(), m_clipCode));
-            prefs.sync();
-        }
         rebuildFragments();
         return;
     }
@@ -1271,6 +1303,7 @@ void NotationRegionsBeingProcessedModel::inspectClips(const QString& code)
         }
         QSettings prefs(favouritesPath(), QSettings::IniFormat);
         const QString eid = cacheId();
+        const auto chosen = chosenWaves(prefs, eid);
         for (const auto& w : watcher->result()) {
             QVariantMap row {
                 { "take", w.take }, { "file", w.id }, { "id", w.take.isEmpty() ? w.id : w.take + "-" + w.id }, { "bytes", w.bytes }, { "mtime", w.modified },
@@ -1281,6 +1314,7 @@ void NotationRegionsBeingProcessedModel::inspectClips(const QString& code)
             row["stamp"] = favouriteKey(eid, row);
             row["groupId"] = w.layered ? QVariant(w.take) : row.value("id");
             row["locked"] = prefs.value(protectionKey(row), false).toBool();
+            row["chosen"] = chosen.contains(row["id"].toString());
             row["starred"] = prefs.value(favouriteKey(eid, row), false).toBool();
             m_clips.append(row);
         }
