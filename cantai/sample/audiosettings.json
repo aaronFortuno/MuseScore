@@ -1,0 +1,41 @@
+{
+  "activeSoundProfile": "MuseSounds",
+  "tracks": [
+    {
+      "partId": "1",
+      "instrumentId": "soprano",
+      "in": {
+        "resourceMeta": {
+          "attributes": {
+            "isOnline": "1",
+            "museCategory": "Choir",
+            "museName": "Ottetto: Choir Sopranos",
+            "musePack": "Cantai",
+            "museUID": "50352",
+            "museVendorName": "Cantai",
+            "playbackSetupData": ""
+          },
+          "hasNativeEditorSupport": false,
+          "id": "50352",
+          "type": "muse_sampler_sound_pack",
+          "vendor": "MuseSounds"
+        },
+        "unitConfiguration": {}
+      },
+      "out": {
+        "volumeDb": -6,
+        "balance": 0,
+        "fxChain": {}
+      },
+      "soloMuteState": {
+        "mute": false,
+        "solo": false
+      }
+    }
+  ],
+  "master": {
+    "volumeDb": -3,
+    "balance": 0,
+    "fxChain": {}
+  }
+}

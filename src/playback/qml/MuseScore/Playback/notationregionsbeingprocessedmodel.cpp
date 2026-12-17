@@ -21,6 +21,22 @@
  */
 
 #include "notationregionsbeingprocessedmodel.h"
+#include "cantaifragments.h"
+#include "cantaicontrol.h"
+#include "notation/inotationinteraction.h"
+#include "notation/inotationselection.h"
+#include <QUuid>
+#include "cantaiwaves.h"
+#include "cantaiplayback.h"
+#include "cantaistorage.h"
+#include <QPointer>
+#include <QMouseEvent>
+
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+#include <QCryptographicHash>
+#include "engraving/dom/masterscore.h"
+#include "notation/inotationundostack.h"
 
 #include <QTransform>
 #include <QVariant>
@@ -99,6 +115,31 @@ static const Segment* findSegmentTo(const Score* score, const System* system, co
 NotationRegionsBeingProcessedModel::NotationRegionsBeingProcessedModel(QObject* parent)
     : QAbstractListModel(parent), muse::Contextable(muse::iocCtxForQmlObject(this))
 {
+    m_nextJob.setSingleShot(true);
+    connect(&m_nextJob, &QTimer::timeout, this, &NotationRegionsBeingProcessedModel::startNextJob);
+    m_responseTimer.setSingleShot(true);
+    connect(&m_responseTimer, &QTimer::timeout, this, [this]() {
+        if (!m_rendering || (!m_jobFolder.isEmpty() && !cantai::isolatedWaves({ m_jobFolder }).empty())) {
+            return;
+        }
+        m_offerNoOoh = bool(m_retry);
+        notice(m_jobLabel + QStringLiteral(" · Sense progrés del motor al cap de 15 s."));
+    });
+    m_jobTimer.setSingleShot(true);
+    connect(&m_jobTimer, &QTimer::timeout, this, [this]() {
+        finishJob(QStringLiteral("Sense confirmació del motor. Revisa els WAV abans de repetir."));
+    });
+    m_clipTimer.setSingleShot(true);
+    connect(&m_clipTimer, &QTimer::timeout, this, &NotationRegionsBeingProcessedModel::stopClip);
+}
+
+NotationRegionsBeingProcessedModel::~NotationRegionsBeingProcessedModel()
+{
+    if (m_cancelPlan) {
+        m_cancelPlan->store(true);
+    }
+    releaseTrack();
+    stopClip();
 }
 
 QVariant NotationRegionsBeingProcessedModel::data(const QModelIndex& index, int role) const
@@ -137,9 +178,17 @@ QHash<int, QByteArray> NotationRegionsBeingProcessedModel::roleNames() const
 
 void NotationRegionsBeingProcessedModel::load()
 {
+    audioConfiguration()->autoProcessOnlineSoundsInBackgroundChanged().onReceive(this, [this](bool) {
+        emit manualChanged();
+    });
+    m_scanTimer.setSingleShot(true);
+    m_layoutTimer.setSingleShot(true);
+    connect(&m_scanTimer, &QTimer::timeout, this, &NotationRegionsBeingProcessedModel::refreshFragments);
+    connect(&m_layoutTimer, &QTimer::timeout, this, &NotationRegionsBeingProcessedModel::layoutFragments);
     clear();
     projectSession()->masterNotationChanged().onNotify(this, [this]() {
         clear();
+        scheduleScan();
     });
 
     onOnlineSoundsChanged();
@@ -148,9 +197,12 @@ void NotationRegionsBeingProcessedModel::load()
     });
 
     listenViewModeChanges();
+    scheduleScan();
 
     projectSession()->currentNotationChanged().onNotify(this, [this]() {
         listenViewModeChanges();
+        rebuildFragments();
+        scheduleScan();
         setRegions(calculateRegions(m_tracksBeingProcessed));
     });
 
@@ -192,6 +244,7 @@ void NotationRegionsBeingProcessedModel::setNotationViewMatrix(const QVariant& m
 
     m_notationViewMatrix = matrix.value<QTransform>();
     emit notationViewMatrixChanged();
+    emit fragmentRectsChanged();
 
     onViewMatrixChanged();
 }
@@ -203,7 +256,33 @@ bool NotationRegionsBeingProcessedModel::isPlaying() const
 
 void NotationRegionsBeingProcessedModel::clear()
 {
+    if (m_cancelPlan) {
+        m_cancelPlan->store(true);
+    }
+    invalidateStorage();
+    m_planLifetime.reset();
+    m_assignments.clear();
+    m_outdated.clear();
+    m_preparing = false;
+    emit assignmentsChanged();
+    m_nextJob.stop();
+    m_queue.clear();
+    m_failures.clear();
+    releaseTrack();
+    notice({});
+    m_selectStaff = -1;
+    m_selectionCode.clear();
+    resetClips();
+    m_phraseIndices.clear();
+    ++m_generation;
+    m_inventory.reset();
+    m_locations.clear();
+    m_fragments.clear();
+    m_fragmentRects.clear();
+    m_inventoryInfo.clear();
     m_onlineSounds.clear();
+    emit fragmentsChanged();
+    emit fragmentRectsChanged();
     m_tracksBeingProcessed.clear();
     initShouldShowRegions();
     setRegions({});
@@ -243,10 +322,15 @@ void NotationRegionsBeingProcessedModel::onOnlineSoundsChanged()
     }
 
     m_onlineSounds = newSounds;
+    scheduleScan();
+    emit fragmentsChanged();
 }
 
 void NotationRegionsBeingProcessedModel::onIsPlayingChanged()
 {
+    if (isPlaying()) {
+        stopClip();
+    }
     const OnlineSoundsShowProgressBarMode mode = configuration()->onlineSoundsShowProgressBarMode();
     if (mode != OnlineSoundsShowProgressBarMode::DuringPlayback) {
         return;
@@ -269,8 +353,27 @@ void NotationRegionsBeingProcessedModel::listenViewModeChanges()
     }
 
     notation->viewModeChanged().onNotify(this, [this]() {
+        m_layoutTimer.start(80);
         setRegions(calculateRegions(m_tracksBeingProcessed));
     }, Asyncable::Mode::SetReplace /* FIXME */);
+    notation->notationChanged().onReceive(this, [this](const muse::RectF&) {
+        if (!m_locations.empty() && !m_layoutTimer.isActive()) {
+            m_layoutTimer.start(80);
+        }
+    }, Asyncable::Mode::SetReplace);
+    notation->undoStack()->stackChanged().onNotify(this, [this]() {
+        m_retry.reset();
+        m_offerNoOoh = false;
+        emit jobChanged();
+        if (!m_queue.empty()) {
+            m_nextJob.stop();
+            m_queue.clear();
+            const auto warning = QStringLiteral("Partitura editada. S’han retirat les peticions pendents.");
+            m_failures.push_back(warning);
+            notice(warning);
+        }
+        scheduleScan();
+    }, Asyncable::Mode::SetReplace);
 }
 
 void NotationRegionsBeingProcessedModel::startListeningToProgress(const TrackId trackId)
@@ -397,6 +500,7 @@ void NotationRegionsBeingProcessedModel::onProgressChanged(const InstrumentTrack
 
 void NotationRegionsBeingProcessedModel::onProgressFinished(const InstrumentTrackId& instrumentTrackId)
 {
+    scheduleScan();
     muse::remove(m_tracksBeingProcessed, instrumentTrackId);
 
     const QList<RegionInfo> regionsCopy = m_regions;
@@ -434,6 +538,1244 @@ void NotationRegionsBeingProcessedModel::onViewMatrixChanged()
     }
 
     emit dataChanged(index(0), index(m_regions.size() - 1), { RectRole });
+}
+
+static QPointer<NotationRegionsBeingProcessedModel> clipOwner;
+
+static QString favouritesPath()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/cantai-favourites.ini";
+}
+
+static QString favouriteKey(const QString& eid, const QVariantMap& row)
+{
+    return eid + "/" + row.value("id").toString() + "_" + row.value("bytes").toString()
+           + "_" + row.value("mtime").toString();
+}
+
+QVariantList NotationRegionsBeingProcessedModel::storageRows() const
+{
+    return m_storage ? m_storage->rows : QVariantList{};
+}
+
+void NotationRegionsBeingProcessedModel::invalidateStorage()
+{
+    ++m_storageRevision;
+    if (m_storage || m_storageBusy) {
+        m_storage.reset();
+        m_storageBusy = false;
+        m_storageStatus = QStringLiteral("Han canviat les dades. Actualitza l’inventari.");
+        emit storageChanged();
+    }
+}
+
+bool NotationRegionsBeingProcessedModel::canCleanStorage() const
+{
+    return m_inventory && m_storage && m_storageScore == cacheId() && !isPlaying() && !rendering()
+           && !m_scanning && !m_preparing && !m_scanTimer.isActive() && m_tracksBeingProcessed.empty();
+}
+
+void NotationRegionsBeingProcessedModel::inspectStorage()
+{
+    if (!m_storageBusy) {
+        scanStorage({});
+    }
+}
+
+void NotationRegionsBeingProcessedModel::trashTakes(const QStringList& ids)
+{
+    if (ids.isEmpty() || m_storageBusy) {
+        return;
+    }
+    if (!canCleanStorage()) {
+        m_storageStatus = QStringLiteral("Atura la reproducció, espera que acabi la cua i actualitza.");
+        emit storageChanged();
+        return;
+    }
+    QSet<QString> eligible;
+    for (const auto& value : std::as_const(m_storage->rows)) {
+        const auto row = value.toMap();
+        if (row["reason"].toString().isEmpty()) {
+            eligible.insert(row["take"].toString());
+        }
+    }
+    for (const auto& id : ids) {
+        if (!eligible.remove(id)) {
+            invalidateStorage();
+            return;
+        }
+    }
+    stopClip();
+    scanStorage(ids);
+}
+
+void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, const QString& result)
+{
+    const auto eid = cacheId();
+    if (!m_inventory || eid.isEmpty() || m_scanning || m_preparing || rendering() || !m_tracksBeingProcessed.empty()) {
+        m_storage.reset();
+        m_storageStatus = QStringLiteral("Espera que acabi el processament i prem Actualitza.");
+        emit storageChanged();
+        return;
+    }
+    if (ids.isEmpty()) {
+        m_storage.reset();
+    }
+    m_storageScore = eid;
+    const auto revision = ++m_storageRevision;
+    m_storageBusy = true;
+    m_storageStatus = ids.isEmpty() ? QStringLiteral("Llegint les preses…") : QStringLiteral("Comprovant la selecció…");
+    emit storageChanged();
+    using Scan = QFutureWatcher<cantai::StorageReport>;
+    auto* watcher = new Scan(this);
+    connect(watcher, &Scan::finished, this, [this, watcher, revision, ids, result]() {
+        watcher->deleteLater();
+        if (revision != m_storageRevision) {
+            return;
+        }
+        const auto report = watcher->result();
+        if (!report.valid || m_storageScore != cacheId() || rendering() || m_scanning || m_preparing) {
+            invalidateStorage();
+            return;
+        }
+        if (!ids.isEmpty()) {
+            if (!canCleanStorage() || report.rows != m_storage->rows || report.preferences != m_storage->preferences) {
+                invalidateStorage();
+                return;
+            }
+            moveTakes(ids, 0, revision);
+            return;
+        }
+        m_storage = std::make_shared<cantai::StorageReport>(report);
+        m_storageBusy = false;
+        m_storageStatus = result;
+        emit storageChanged();
+    });
+    watcher->setFuture(QtConcurrent::run([eid, chunks = m_inventory->chunksPath, path = favouritesPath(),
+                                          fragments = m_fragments, links = m_assignments, stale = m_outdated]() {
+        return cantai::storageReport(path, eid, chunks, fragments, links, stale);
+    }));
+}
+
+// Yield between takes. Recheck both the selected files and the surviving
+// linked take, so a change after confirmation can only stop the operation.
+void NotationRegionsBeingProcessedModel::moveTakes(QStringList ids, int moved, int revision)
+{
+    if (revision != m_storageRevision) {
+        return;
+    }
+    bool ok = canCleanStorage() && cantai::storagePreferences(favouritesPath()) == m_storage->preferences;
+    const auto take = ids.takeFirst();
+    QVariantMap selected;
+    if (ok) {
+        const auto check = [this](const QString& id) -> QVariantMap {
+            for (const auto& value : std::as_const(m_storage->rows)) {
+                const auto row = value.toMap();
+                if (row["take"].toString() == id) {
+                    bool verified = false;
+                    const auto files = cantai::storageFiles(id, m_inventory->chunksPath, verified);
+                    if (verified && files == row["files"].toList()) {
+                        return row;
+                    }
+                    break;
+                }
+            }
+            return {};
+        };
+        selected = check(take);
+        const auto link = m_assignments.value(selected["code"].toString()).toMap();
+        const auto kept = link.value("id").toString().section('-', 0, 0);
+        ok = selected.contains("files") && selected["reason"].toString().isEmpty()
+             && kept != take && !check(kept).isEmpty();
+    }
+    if (ok) {
+        const auto files = selected["files"].toList();
+        for (const auto& file : files) {
+            auto row = file.toMap();
+            row["take"] = take;
+            const auto filePath = clipPath(row);
+            if (filePath.isEmpty() || !cantai::directPath(QFileInfo(filePath)) || !QFile::moveToTrash(filePath)) {
+                ok = false;
+                break;
+            }
+            ++moved;
+        }
+    }
+    if (ok && !ids.isEmpty()) {
+        m_storageStatus = QStringLiteral("A la paperera · %1 WAV. Queden %2 preses.").arg(moved).arg(ids.size());
+        emit storageChanged();
+        QTimer::singleShot(0, this, [this, ids, moved, revision]() { moveTakes(ids, moved, revision); });
+        return;
+    }
+    invalidateStorage();
+    const auto message = (ok ? QStringLiteral("Fet. ") : QStringLiteral("Neteja aturada. "))
+                         + QStringLiteral("%1 WAV a la paperera.").arg(moved);
+    if (moved) {
+        rebuildFragments();
+        if (m_preparing) {
+            connect(this, &NotationRegionsBeingProcessedModel::assignmentsChanged, this,
+                    [this, expected = m_storageRevision, message]() {
+                if (expected == m_storageRevision && !m_preparing) {
+                    scanStorage({}, message);
+                }
+            }, Qt::SingleShotConnection);
+        }
+    }
+    m_storageStatus = message + QStringLiteral(" Actualitza per revisar les preses.");
+    emit storageChanged();
+}
+
+static QString takeKey(const QString& eid, const QString& code)
+{
+    return "takes/" + eid + "/" + code;
+}
+
+bool NotationRegionsBeingProcessedModel::manual() const
+{
+    return !audioConfiguration()->autoProcessOnlineSoundsInBackground();
+}
+
+void NotationRegionsBeingProcessedModel::setManual(bool on)
+{
+    if (isPlaying()) {
+        notice(QStringLiteral("Atura la partitura abans de canviar el mode."));
+        return;
+    }
+    if (!rendering()) {
+        audioConfiguration()->setAutoProcessOnlineSoundsInBackground(!on);
+        notice(on ? QStringLiteral("Manual · Cantai només reproduirà els WAV vinculats. Els buits quedaran en silenci, també en exportar.")
+                  : QStringLiteral("Processament automàtic de fons activat a tot MuseScore."));
+    }
+}
+
+void NotationRegionsBeingProcessedModel::notice(const QString& msg)
+{
+    m_message = msg;
+    emit jobChanged();
+}
+
+void NotationRegionsBeingProcessedModel::clearMessage()
+{
+    if (!rendering()) {
+        notice({});
+    }
+}
+
+QString NotationRegionsBeingProcessedModel::selectionFragment(int voice)
+{
+    const auto notation = projectSession()->currentNotation();
+    const auto master = projectSession()->masterNotation();
+    if (!notation || !master || !m_inventory || voice < 1 || voice > 4) {
+        return {};
+    }
+    const auto selection = notation->interaction()->selection();
+    const auto range = selection && selection->isRange() ? selection->range() : nullptr;
+    if (!range || range->endStaffIndex() != range->startStaffIndex() + 1 || notation != master->notation()) {
+        notice(QStringLiteral("Selecciona un interval en un sol pentagrama de la partitura general."));
+        return {};
+    }
+    m_selectStaff = int(range->startStaffIndex());
+    m_selectFrom = range->startTick().ticks();
+    m_selectTo = range->endTick().ticks();
+    m_selectVoice = voice - 1;
+    rebuildFragments();
+    notice(m_selectionCode.isEmpty() ? QStringLiteral("No hi ha notes de Cantai en aquesta veu i selecció.") : QString());
+    return m_selectionCode;
+}
+
+static QString selectedKey(const QString& eid, const QString& code)
+{
+    return "play/" + eid + "/" + code;
+}
+
+void NotationRegionsBeingProcessedModel::assignClip(const QString& code, const QString& id, const QString& stamp)
+{
+    if (isPlaying() || rendering() || code.isEmpty() || code != m_clipCode || !m_phraseIndices.count(code)) {
+        notice(QStringLiteral("Atura la reproducció i torna a obrir el fragment."));
+        return;
+    }
+    QSettings prefs(favouritesPath(), QSettings::IniFormat);
+    const auto key = selectedKey(cacheId(), code);
+    if (id.isEmpty()) {
+        prefs.remove(key);
+    } else {
+        const auto it = std::find_if(m_clips.cbegin(), m_clips.cend(), [&](const QVariant& item) {
+            const auto row = item.toMap();
+            return row["id"].toString() == id && row["stamp"].toString() == stamp && !clipPath(row).isEmpty();
+        });
+        if (it == m_clips.cend()) {
+            notice(QStringLiteral("La mostra ha canviat. Torna a obrir el fragment."));
+            return;
+        }
+        if (m_preparing || m_outdated.contains(it->toMap()["take"].toString())) {
+            notice(QStringLiteral("Espera la comprovació o genera una presa actualitzada."));
+            return;
+        }
+        prefs.setValue(key, id + "/" + it->toMap()["mtime"].toString());
+    }
+    prefs.sync();
+    if (prefs.status() != QSettings::NoError) {
+        notice(QStringLiteral("No s’ha pogut desar la tria."));
+        return;
+    }
+    stopClip();
+    notice(id.isEmpty() ? QStringLiteral("Selecció automàtica de la presa.") : QStringLiteral("Tria desada. Comprova el número marcat abans de reproduir."));
+    rebuildFragments();
+}
+
+// An isolated request owns every file in its CM folder. For an estimated
+// candidate only the exact file in the score cache can be protected.
+static QString protectionKey(const QVariantMap& row)
+{
+    const auto take = row.value("take").toString();
+    return "protected/" + (take.isEmpty() ? row.value("stamp").toString() : take);
+}
+
+void NotationRegionsBeingProcessedModel::setProtected(const QString& id, const QString& stamp, bool protect)
+{
+    for (const auto& clip : std::as_const(m_clips)) {
+        const auto row = clip.toMap();
+        if (row["id"].toString() != id || row["stamp"].toString() != stamp) {
+            continue;
+        }
+        if (stamp != favouriteKey(cacheId(), row) || clipPath(row).isEmpty()) {
+            break;
+        }
+        QSettings prefs(favouritesPath(), QSettings::IniFormat);
+        const auto key = protectionKey(row);
+        if (protect) {
+            prefs.setValue(key, true);
+        } else {
+            prefs.remove(key);
+        }
+        prefs.sync();
+        if (prefs.status() != QSettings::NoError) {
+            notice(QStringLiteral("No s’ha pogut desar la protecció."));
+            return;
+        }
+        for (auto& item : m_clips) {
+            auto sibling = item.toMap();
+            if (protectionKey(sibling) == key) {
+                sibling["locked"] = protect;
+                item = sibling;
+            }
+        }
+        emit clipsChanged();
+        return;
+    }
+    notice(QStringLiteral("La mostra ha canviat. Torna a obrir el fragment."));
+}
+
+void NotationRegionsBeingProcessedModel::trashClip(const QString& id, const QString& stamp)
+{
+    if (rendering() || isPlaying() || !m_tracksBeingProcessed.empty() || m_scanning) {
+        notice(QStringLiteral("Espera que acabi el processament i atura la reproducció."));
+        return;
+    }
+    for (const auto& clip : m_clips) {
+        const auto row = clip.toMap();
+        if (row["id"].toString() != id || row["stamp"].toString() != stamp) {
+            continue;
+        }
+        const auto path = clipPath(row);
+        QSettings prefs(favouritesPath(), QSettings::IniFormat);
+        prefs.sync();
+        if (prefs.status() != QSettings::NoError || row["locked"].toBool() || prefs.value(protectionKey(row), false).toBool()) {
+            notice(QStringLiteral("Protecció activa o no verificable. No s’ha mogut cap WAV."));
+            return;
+        }
+        const QFileInfo file(path);
+        if (stamp != favouriteKey(cacheId(), row) || path.isEmpty()
+            || file.canonicalFilePath().compare(file.absoluteFilePath(), Qt::CaseInsensitive) != 0
+            || row["starred"].toBool() || prefs.value(favouriteKey(cacheId(), row), false).toBool()) {
+            notice(QStringLiteral("Fitxer preferit, canviat o no verificable. No s’ha mogut."));
+            return;
+        }
+        stopClip();
+        if (!QFile::moveToTrash(path)) {
+            notice(QStringLiteral("No s’ha pogut enviar el WAV a la paperera."));
+            return;
+        }
+        notice(QStringLiteral("WAV enviat a la paperera. El pots restaurar des de Windows."));
+        if (prefs.value(selectedKey(cacheId(), m_clipCode)).toString().startsWith(id + "/")) {
+            prefs.remove(selectedKey(cacheId(), m_clipCode));
+            prefs.sync();
+        }
+        rebuildFragments();
+        return;
+    }
+    notice(QStringLiteral("La mostra ha canviat. Torna-la a seleccionar."));
+}
+
+void NotationRegionsBeingProcessedModel::releaseTrack()
+{
+    ++m_jobNumber;
+    m_jobTimer.stop();
+    m_responseTimer.stop();
+    m_retry.reset();
+    m_offerNoOoh = false;
+    m_activeCode.clear();
+    m_rendering = false;
+    if (m_renderTrack != INVALID_TRACK_ID) {
+        const auto track = m_renderTrack;
+        m_renderTrack = INVALID_TRACK_ID;
+        if (playback() && playback()->isInited()) {
+            playback()->removeTrack(track);
+        }
+    }
+}
+
+void NotationRegionsBeingProcessedModel::finishJob(const QString& msg, bool success)
+{
+    if (!success) {
+        m_failures.push_back(m_jobLabel + " · " + msg);
+    }
+    releaseTrack();
+    notice(m_queue.empty() && !m_failures.empty()
+           ? QStringLiteral("Incidències (%1) · %2").arg(m_failures.size()).arg(m_failures.last())
+           : m_jobLabel + " · " + msg);
+    scheduleScan();
+    if (!m_queue.empty()) {
+        m_nextJob.start(250);
+    }
+}
+
+QStringList NotationRegionsBeingProcessedModel::pending() const
+{
+    QStringList labels;
+    for (const auto& req : m_queue) {
+        labels.push_back(req.label);
+    }
+    return labels;
+}
+
+void NotationRegionsBeingProcessedModel::removePending(int index)
+{
+    if (index >= 0 && size_t(index) < m_queue.size()) {
+        m_queue.erase(m_queue.begin() + index);
+        if (!rendering()) {
+            m_nextJob.stop();
+            notice(QStringLiteral("Cua buida."));
+        } else {
+            emit jobChanged();
+        }
+    }
+}
+
+void NotationRegionsBeingProcessedModel::retryNoOoh()
+{
+    if (!m_offerNoOoh || !m_retry || !m_rendering) {
+        return;
+    }
+    m_queue.insert(m_queue.begin(), std::move(*m_retry));
+    releaseTrack();
+    notice(QStringLiteral("Reintent sense Ooh. La cua es conserva."));
+    m_nextJob.start(250);
+}
+
+void NotationRegionsBeingProcessedModel::cancelRender()
+{
+    m_nextJob.stop();
+    m_queue.clear();
+    if (m_rendering) {
+        releaseTrack();
+        scheduleScan();
+    }
+    notice(QStringLiteral("Cua aturada. Les peticions ja enviades poden acabar al motor."));
+}
+
+void NotationRegionsBeingProcessedModel::renderFragment(const QString& code, bool separate, bool skipOoh)
+{
+    const auto master = projectSession()->masterNotation();
+    if (!master || !master->masterScore() || !master->playback() || !playback()->isInited()) {
+        notice(QStringLiteral("Espera que la partitura estigui a punt."));
+        return;
+    }
+    if (m_activeCode == code || std::any_of(m_queue.begin(), m_queue.end(), [&](const Request& r) { return r.code == code; })) {
+        notice(QStringLiteral("Aquest fragment ja és a la cua."));
+        return;
+    }
+    int row = -1;
+    for (int i = 0; i < m_fragments.size(); ++i) {
+        if (m_fragments.at(i).toMap()["code"].toString() == code) {
+            row = i;
+            break;
+        }
+    }
+    if (row < 0 || code.isEmpty() || cacheId().isEmpty()) {
+        notice(QStringLiteral("Fragment obsolet. Actualitza la llista."));
+        return;
+    }
+    const auto item = m_locations.at(row);
+    const auto& tracks = playbackController()->instrumentTrackIdMap();
+    const auto source = tracks.find(item.track);
+    const auto* part = master->masterScore()->partById(item.track.partId);
+    if (!part || source == tracks.end() || !muse::contains(m_onlineSounds, source->second)) {
+        notice(QStringLiteral("Aquesta pista ja no té el so de Cantai."));
+        return;
+    }
+    const auto play = master->playback();
+    const int staff = int(track2staff(part->trackRange().startTrack)) + item.staff;
+    auto passage = cantai::extract(play->trackPlaybackData(item.track), staff, item.voice, item.from, item.to,
+                                   [play](double time) { return int(play->secToTick(time)); }, separate && skipOoh);
+    if (skipOoh && !passage.omittedOoh && !passage.crossesBoundary && !passage.repeated) {
+        notice(QStringLiteral("Aquest tram no conté la indicació Ooh."));
+        return;
+    }
+    if (passage.crossesBoundary || passage.repeated) {
+        notice(QStringLiteral("Amplia l’interval fins a incloure les lligadures senceres i evita repeticions."));
+        return;
+    }
+    if (!passage.count || !passage.data.isValid()) {
+        notice(QStringLiteral("No hi ha notes reproduïbles en aquesta veu."));
+        return;
+    }
+    const auto entry = m_fragments.at(row).toMap();
+    const auto label = entry["name"].toString().simplified() + " · V" + QString::number(item.voice + 1)
+                       + " · " + entry["span"].toString() + (skipOoh ? QStringLiteral(" · sense Ooh") : QString());
+    if (!rendering()) {
+        m_failures.clear();
+    }
+    // Snapshot the isolated events at click time. A later selection can
+    // replace the transient fragment row without changing this request.
+    std::shared_ptr<cantai::Passage> alternative;
+    if (!skipOoh && entry["ooh"].toBool()) {
+        auto alt = cantai::extract(play->trackPlaybackData(item.track), staff, item.voice, item.from, item.to,
+                                   [play](double time) { return int(play->secToTick(time)); }, true);
+        if (alt.omittedOoh && cantai::contentKey(alt) == cantai::contentKey(passage)) {
+            alternative = std::make_shared<cantai::Passage>(std::move(alt));
+        }
+    }
+    m_queue.push_back({ code, cacheId(), label, item, staff, separate, skipOoh, m_onlineSounds.at(source->second),
+                        std::make_shared<cantai::Passage>(std::move(passage)), std::move(alternative) });
+    if (m_rendering || m_nextJob.isActive()) {
+        emit jobChanged();
+    } else {
+        startNextJob();
+    }
+}
+
+void NotationRegionsBeingProcessedModel::startNextJob()
+{
+    if (m_rendering || m_queue.empty()) {
+        return;
+    }
+    // Temporary tracks are muted and use a separate event stream. Transport
+    // playback can continue while we serialize actual synthesis requests.
+    if (!m_tracksBeingProcessed.empty()) {
+        notice(QStringLiteral("Esperant el motor…"));
+        m_nextJob.start(500);
+        return;
+    }
+    auto req = std::move(m_queue.front());
+    m_queue.erase(m_queue.begin());
+    m_jobLabel = req.label;
+    m_activeCode = req.code;
+    m_rendering = true;
+    const auto& item = req.item;
+    const auto& code = req.code;
+    const int staff = req.staff;
+    auto& passage = *req.passage;
+    const auto& tracks = playbackController()->instrumentTrackIdMap();
+    const auto source = tracks.find(item.track);
+    if (req.eid != cacheId() || !playback()->isInited() || source == tracks.end()
+        || !muse::contains(m_onlineSounds, source->second) || m_onlineSounds.at(source->second) != req.sound) {
+        finishJob(QStringLiteral("La partitura o el so han canviat."));
+        return;
+    }
+    if (req.alternative) {
+        m_retry = std::make_unique<Request>(req);
+        m_retry->passage = std::move(m_retry->alternative);
+        m_retry->separate = true;
+        m_retry->skipOoh = true;
+        m_retry->label += QStringLiteral(" · sense Ooh");
+    }
+    m_jobFolder.clear();
+    if (req.separate) {
+        m_jobFolder = "CM" + QUuid::createUuid().toString(QUuid::Id128).left(20);
+        passage.data.setupData.scoreId = m_jobFolder.toStdString();
+        QSettings prefs(favouritesPath(), QSettings::IniFormat);
+        const auto key = takeKey(cacheId(), code);
+        QStringList ids = prefs.value(key).toStringList();
+        ids.prepend(m_jobFolder);
+        prefs.setValue(key, ids);
+        prefs.setValue("content/" + m_jobFolder, cantai::contentKey(passage));
+        if (passage.omittedOoh) {
+            prefs.setValue("noOoh/" + m_jobFolder, true);
+        }
+        prefs.setValue("ranges/" + cacheId() + "/" + code, QStringList{
+            item.track.partId.toQString(), QString::number(staff), QString::number(item.voice),
+            QString::number(item.from), QString::number(item.to) });
+        prefs.sync();
+        if (prefs.status() != QSettings::NoError) {
+            finishJob(QStringLiteral("No s’ha pogut registrar la presa. Petició cancel·lada."));
+            return;
+        }
+    }
+    stopClip();
+    const int job = ++m_jobNumber;
+    m_jobTimer.start(180000);
+    notice(m_jobLabel + QStringLiteral(" · Preparant %1 notes…").arg(passage.count));
+    const auto reject = [this, job](int, const std::string&) {
+        if (job == m_jobNumber) {
+            finishJob(QStringLiteral("El motor no ha pogut preparar la pista temporal."));
+        }
+    };
+    const auto expected = m_onlineSounds.at(source->second);
+    playback()->params(source->second)
+    .onResolve(this, [this, job, expected, data = std::move(passage.data), reject](const TrackParams& params) {
+        if (job != m_jobNumber) {
+            return;
+        }
+        if (params.source.resourceMeta != expected) {
+            finishJob(QStringLiteral("El so ha canviat."));
+            return;
+        }
+        TrackParams solo;
+        solo.source = params.source;
+        solo.control.muted = true;
+        playback()->addTrack("Cantai", data, solo)
+        .onResolve(this, [this, job, expected, reject](TrackId id, const TrackParams& applied) {
+            if (job != m_jobNumber) {
+                playback()->removeTrack(id);
+                return;
+            }
+            m_renderTrack = id;
+            if (applied.source.resourceMeta != expected) {
+                finishJob(QStringLiteral("Cantai no està disponible per a aquesta pista."));
+                return;
+            }
+            playback()->inputProcessingProgress(id)
+            .onResolve(this, [this, job, id](InputProcessingProgress input) {
+                if (job != m_jobNumber) {
+                    return;
+                }
+                input.processedChannel.onReceive(this, [this, job](const InputProcessingProgress::StatusInfo& status,
+                                                                  const ChunkInfoList&,
+                                                                  const InputProcessingProgress::ProgressInfo& progress) {
+                    if (job != m_jobNumber) {
+                        return;
+                    }
+                    if (status.status == InputProcessingProgress::Finished) {
+                        if (status.errorCode) {
+                            finishJob(QStringLiteral("Error de Cantai (%1).").arg(status.errorCode));
+                        } else if (m_jobFolder.isEmpty()) {
+                            finishJob(QStringLiteral("Petició completada. Pot haver reutilitzat àudio."), true);
+                        } else {
+                            const int count = int(cantai::isolatedWaves({ m_jobFolder }).size());
+                            finishJob(count ? QStringLiteral("%1 WAV de la nova presa.").arg(count)
+                                            : QStringLiteral("Sense cap WAV nou verificat."), count > 0);
+                        }
+                    } else {
+                        if (progress.current > 0) {
+                            m_responseTimer.stop();
+                            m_offerNoOoh = false;
+                        }
+                        notice(m_jobLabel + QStringLiteral(" · %1 %").arg(progress.current));
+                        m_jobTimer.start(180000);
+                    }
+                });
+                m_responseTimer.start(15000);
+                notice(m_jobLabel + QStringLiteral(" · Esperant resposta de Cantai…"));
+                if (!input.isStarted) {
+                    playback()->processInput(id);
+                }
+            }).onReject(this, reject);
+        }).onReject(this, reject);
+    }).onReject(this, reject);
+}
+
+void NotationRegionsBeingProcessedModel::setWatchWindow(QObject* window)
+{
+    if (m_watchWindow == window) {
+        return;
+    }
+    if (m_watchWindow) {
+        m_watchWindow->removeEventFilter(this);
+    }
+    m_watchWindow = window;
+    if (window) {
+        window->installEventFilter(this);
+    }
+}
+
+bool NotationRegionsBeingProcessedModel::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_watchWindow && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick)) {
+        emit windowPressed(static_cast<QMouseEvent*>(event)->position());
+    }
+    // Preserve the original click, including selection and drag on the score.
+    return QAbstractListModel::eventFilter(watched, event);
+}
+
+void NotationRegionsBeingProcessedModel::resetClips()
+{
+    stopClip();
+    ++m_clipGeneration;
+    m_clips.clear();
+    m_clipStatus.clear();
+    emit clipsChanged();
+}
+
+void NotationRegionsBeingProcessedModel::inspectClips(const QString& code)
+{
+    resetClips();
+    const auto found = m_phraseIndices.find(code);
+    if (!m_inventory || found == m_phraseIndices.end()) {
+        return;
+    }
+    m_clipCode = code;
+    const auto takes = QSettings(favouritesPath(), QSettings::IniFormat).value(takeKey(cacheId(), code)).toStringList();
+    const auto current = m_clipGeneration;
+    const auto inventory = m_inventory;
+    const auto indices = found->second;
+    m_clipStatus = QStringLiteral("Comparant les notes amb els WAV…");
+    emit clipsChanged();
+    using Scan = QFutureWatcher<std::vector<cantai::Wave>>;
+    auto* watcher = new Scan(this);
+    connect(watcher, &Scan::finished, this, [this, watcher, current]() {
+        watcher->deleteLater();
+        if (current != m_clipGeneration) {
+            return;
+        }
+        QSettings prefs(favouritesPath(), QSettings::IniFormat);
+        const QString eid = cacheId();
+        for (const auto& w : watcher->result()) {
+            QVariantMap row {
+                { "take", w.take }, { "file", w.id }, { "id", w.take.isEmpty() ? w.id : w.take + "-" + w.id }, { "bytes", w.bytes }, { "mtime", w.modified },
+                { "ms", qRound(w.frames / 44.1) }, { "hits", w.hits }, { "tested", w.tested },
+                { "heard", w.heard }, { "date", QDateTime::fromMSecsSinceEpoch(w.modified).toString("dd/MM/yy HH:mm") }
+            };
+            row["noOoh"] = !w.take.isEmpty() && prefs.value("noOoh/" + w.take, false).toBool();
+            row["stamp"] = favouriteKey(eid, row);
+            row["groupId"] = w.layered ? QVariant(w.take) : row.value("id");
+            row["locked"] = prefs.value(protectionKey(row), false).toBool();
+            row["starred"] = prefs.value(favouriteKey(eid, row), false).toBool();
+            m_clips.append(row);
+        }
+        m_clipStatus = m_clips.isEmpty() ? QStringLiteral("Cap WAV amb durada i marge compatibles.") : QString();
+        emit clipsChanged();
+    });
+    watcher->setFuture(QtConcurrent::run([inventory, indices, takes]() {
+        auto waves = cantai::isolatedWaves(takes, inventory->chunksPath, true);
+        const auto existing = cantai::candidates(*inventory, indices);
+        waves.insert(waves.end(), existing.begin(), existing.end());
+        return waves;
+    }));
+}
+
+QString NotationRegionsBeingProcessedModel::clipPath(const QVariantMap& row) const
+{
+    if (!m_inventory) {
+        return {};
+    }
+    const auto take = row["take"].toString();
+    const auto folder = take.isEmpty() ? m_inventory->chunksPath : cantai::takePath(take, m_inventory->chunksPath);
+    if (folder.isEmpty() || !QRegularExpression("^[0-9]{1,20}$").match(row["file"].toString()).hasMatch()) {
+        return {};
+    }
+    const QFileInfo f(QDir(folder), row["file"].toString() + ".wav");
+    if (!f.isFile() || f.isSymLink() || f.size() != row.value("bytes").toLongLong()
+        || f.lastModified().toMSecsSinceEpoch() != row.value("mtime").toLongLong()) {
+        return {};
+    }
+    return f.absoluteFilePath();
+}
+
+void NotationRegionsBeingProcessedModel::stopClip()
+{
+    m_clipTimer.stop();
+    if (clipOwner == this) {
+        cantai::playClip({});
+        clipOwner = nullptr;
+    }
+    if (!m_playingClip.isEmpty()) {
+        m_playingClip.clear();
+        emit playingClipChanged();
+    }
+}
+
+void NotationRegionsBeingProcessedModel::previewClip(const QString& id)
+{
+    const bool stop = id == m_playingClip;
+    if (clipOwner) {
+        clipOwner->stopClip();
+    }
+    if (stop) {
+        return;
+    }
+    for (const auto& item : m_clips) {
+        const auto row = item.toMap();
+        if (row.value("id").toString() != id) {
+            continue;
+        }
+        const auto path = clipPath(row);
+        if (isPlaying()) {
+            m_clipStatus = QStringLiteral("Atura la partitura abans de preescoltar.");
+        } else if (path.isEmpty()) {
+            m_clipStatus = QStringLiteral("El fitxer ha canviat. Prem Actualitza.");
+        } else if (!cantai::playClip(path)) {
+            m_clipStatus = QStringLiteral("No s’ha pogut reproduir el WAV.");
+        } else {
+            m_clipStatus.clear();
+            clipOwner = this;
+            m_playingClip = id;
+            m_clipTimer.start(row.value("ms").toInt() + 200);
+            emit playingClipChanged();
+        }
+        emit clipsChanged();
+        return;
+    }
+}
+
+void NotationRegionsBeingProcessedModel::toggleFavourite(const QString& id)
+{
+    for (auto& item : m_clips) {
+        auto row = item.toMap();
+        if (row.value("id").toString() != id) {
+            continue;
+        }
+        if (clipPath(row).isEmpty()) {
+            m_clipStatus = QStringLiteral("El fitxer ha canviat. Prem Actualitza.");
+        } else {
+            QSettings prefs(favouritesPath(), QSettings::IniFormat);
+            const auto key = favouriteKey(cacheId(), row);
+            const bool starred = !row.value("starred").toBool();
+            if (starred) {
+                prefs.setValue(key, true);
+            } else {
+                prefs.remove(key);
+            }
+            prefs.sync();
+            if (prefs.status() == QSettings::NoError) {
+                row["starred"] = starred;
+                item = row;
+                m_clipStatus.clear();
+            } else {
+                m_clipStatus = QStringLiteral("No s’ha pogut desar la marca.");
+            }
+        }
+        emit clipsChanged();
+        return;
+    }
+}
+
+QString NotationRegionsBeingProcessedModel::cacheId() const
+{
+    const auto master = projectSession()->masterNotation();
+    if (!master || !master->masterScore() || !master->masterScore()->eid().isValid()) {
+        return {};
+    }
+    return QString::fromStdString(master->masterScore()->eid().toStdString()).replace('/', '_');
+}
+
+void NotationRegionsBeingProcessedModel::scheduleScan()
+{
+    m_scanTimer.start(450);
+}
+
+void NotationRegionsBeingProcessedModel::refreshFragments()
+{
+    m_scanTimer.stop();
+    if (m_scanning) {
+        m_rescan = true;
+        return;
+    }
+    const QString eid = cacheId();
+    if (eid.isEmpty()) {
+        return;
+    }
+    m_scanning = true;
+    emit scanningChanged();
+    const int generation = m_generation;
+    using Scan = QFutureWatcher<std::shared_ptr<cantai::Inventory>>;
+    auto* watcher = new Scan(this);
+    connect(watcher, &Scan::finished, this, [this, watcher, generation, eid]() {
+        watcher->deleteLater();
+        if (generation == m_generation && cacheId() == eid) {
+            m_inventory = watcher->result();
+            rebuildFragments();
+        }
+        m_scanning = false;
+        emit scanningChanged();
+        if (m_rescan) {
+            m_rescan = false;
+            scheduleScan();
+        }
+    });
+    // The worker only reads plain JSON. Never dereference a score off the UI thread.
+    watcher->setFuture(QtConcurrent::run([eid]() {
+        return std::make_shared<cantai::Inventory>(cantai::readScore(eid));
+    }));
+}
+
+void NotationRegionsBeingProcessedModel::rebuildFragments()
+{
+    invalidateStorage();
+    if (m_cancelPlan) {
+        m_cancelPlan->store(true);
+    }
+    m_preparing = false;
+    resetClips();
+    m_phraseIndices.clear();
+    m_fragments.clear();
+    m_locations.clear();
+    m_inventoryInfo.clear();
+    const auto master = projectSession()->masterNotation();
+    const auto notation = projectSession()->currentNotation();
+    if (!master || !master->masterScore() || !notation || !m_inventory || !master->playback()) {
+        layoutFragments();
+        emit fragmentsChanged();
+        return;
+    }
+
+    const auto play = master->playback();
+    const auto score = master->masterScore();
+    using VocalLine = std::tuple<InstrumentTrackId, int, int>;
+    std::map<VocalLine, std::vector<cantai::Note>> lines;
+    std::map<cantai::local::Layer, uint64_t> fingerprints;
+    std::vector<cantai::Target> targets;
+    std::map<VocalLine, std::map<int, bool>> presets;
+    const auto& tracks = playbackController()->instrumentTrackIdMap();
+    for (const auto& pair : tracks) {
+        if (!muse::contains(m_onlineSounds, pair.second) || !notation->parts()->part(pair.first.partId)) {
+            continue;
+        }
+        const auto& events = play->trackPlaybackData(pair.first).originEvents;
+        const auto hashes = cantai::local::signatures(events);
+        fingerprints.insert(hashes.begin(), hashes.end());
+        for (const auto& bucket : events) {
+            for (const auto& event : bucket.second) {
+                if (const auto* preset = std::get_if<muse::mpe::SoundPresetChangeEvent>(&event)) {
+                    const int layer = int(preset->layerIdx);
+                    const int voices = int(muse::mpe::MAX_VOICES);
+                    auto& state = presets[{ pair.first, layer / voices, layer % voices }][play->secToTick(bucket.first / 1e6)];
+                    state = state || preset->code == u"Ooh";
+                }
+                const auto* note = std::get_if<muse::mpe::NoteEvent>(&event);
+                if (!note) {
+                    continue;
+                }
+                const auto& a = note->arrangementCtx();
+                const int pitch = muse::mpe::ZERO_PITCH_LEVEL_MIDI_EQUIVALENT
+                                  + qRound(double(note->pitchCtx().nominalPitchLevel) / muse::mpe::PITCH_LEVEL_STEP);
+                lines[{ pair.first, int(a.staffLayerIndex), int(a.voiceLayerIndex) }].push_back(
+                    { a.nominalTimestamp / 1e6, (double(a.nominalTimestamp) + a.nominalDuration) / 1e6, pitch });
+            }
+        }
+    }
+    for (auto& pair : lines) {
+        std::sort(pair.second.begin(), pair.second.end(), [](const auto& a, const auto& b) { return a.start < b.start; });
+    }
+
+    // Group matching requests by staff, voice and score span. The request id
+    // alone is insufficient: the same request can span multiple separate phrases.
+    using FragmentKey = std::tuple<int, VocalLine, int>;
+    std::map<FragmentKey, QStringList> groups;
+    std::map<FragmentKey, std::vector<size_t>> phraseIndices;
+    int unmatched = 0;
+    for (size_t idx = 0; idx < m_inventory->phrases.size(); ++idx) {
+        const auto& phrase = m_inventory->phrases[idx];
+        int matches = 0;
+        FragmentKey key;
+        for (const auto& pair : lines) {
+            const int pos = cantai::match(phrase, pair.second);
+            if (pos < 0) {
+                continue;
+            }
+            const auto& run = pair.second;
+            const int from = play->secToTick(run[pos].start);
+            const int to = int(play->secToTick(run[pos + phrase.notes.size() - 1].end - 0.00001));
+            // Reject a jump within a phrase instead of painting through a repeat.
+            bool contiguous = from >= 0 && to > from && to <= score->endTick().ticks();
+            int previous = from - 1;
+            for (size_t i = 0; contiguous && i < phrase.notes.size(); ++i) {
+                const int tick = play->secToTick(run[pos + i].start);
+                if (tick <= previous || tick >= to) {
+                    contiguous = false;
+                }
+                previous = tick;
+            }
+            if (contiguous) {
+                key = { from, pair.first, to };
+                ++matches;
+            }
+        }
+        if (matches != 1) {
+            ++unmatched;
+            continue;
+        }
+        const auto detail = QStringLiteral("%1   ·   %2 s   ·   %3   ·   ×%4")
+                            .arg(phrase.request, QString::number(phrase.offset, 'f', 3), phrase.language)
+                            .arg(phrase.layers);
+        phraseIndices[key].push_back(idx);
+        if (!groups[key].contains(detail)) {
+            groups[key].push_back(detail);
+        }
+    }
+    // A missing unique match is not evidence that sound is missing. Give the
+    // user a target for a manual request even in unisons and empty caches.
+    m_selectionCode.clear();
+    std::optional<FragmentKey> selected;
+    QSettings prefs(favouritesPath(), QSettings::IniFormat);
+    prefs.beginGroup("ranges/" + cacheId());
+    const auto ranges = prefs.childKeys();
+    for (const auto& pair : lines) {
+        const auto& [instrument, staff, voice] = pair.first;
+        std::vector<std::pair<int, int>> covered;
+        for (const auto& existing : groups) {
+            if (std::get<1>(existing.first) == pair.first) {
+                covered.emplace_back(std::get<0>(existing.first), std::get<2>(existing.first));
+            }
+        }
+        auto addRange = [&](int from, int to) -> FragmentKey {
+            FragmentKey k { from, pair.first, to };
+            groups.try_emplace(k);
+            phraseIndices.try_emplace(k);
+            return k;
+        };
+        int begin = -1;
+        int limit = -1;
+        int bar = -1;
+        auto flush = [&]() {
+            if (begin >= 0 && limit > begin) {
+                addRange(begin, limit);
+            }
+            begin = -1;
+        };
+        int selectionFrom = -1;
+        int selectionTo = -1;
+        bool partialNote = false;
+        for (const auto& note : pair.second) {
+            const int tick = play->secToTick(note.start);
+            const int end = play->secToTick(note.end - 0.00001);
+            if (tick < 0 || end <= tick || end > score->endTick().ticks()) {
+                flush();
+                continue;
+            }
+            if (tick < m_selectTo && end > m_selectFrom) {
+                if (tick < m_selectFrom || end > m_selectTo) {
+                    partialNote = true;
+                } else {
+                    selectionFrom = selectionFrom < 0 ? tick : std::min(tick, selectionFrom);
+                    selectionTo = std::max(end, selectionTo);
+                }
+            }
+            if (std::any_of(covered.begin(), covered.end(), [tick](const auto& interval) {
+                return tick >= interval.first && tick < interval.second;
+            })) {
+                flush();
+                continue;
+            }
+            auto* measure = score->tick2measure(Fraction::fromTicks(tick));
+            if (!measure) {
+                continue;
+            }
+            const int number = measure->measureNumber();
+            if (begin >= 0 && (tick > limit + 2 || number >= bar + 3 || tick < begin)) {
+                flush();
+            }
+            if (begin < 0) {
+                begin = tick;
+                bar = number;
+                limit = end;
+            }
+            limit = std::max(limit, end);
+        }
+        flush();
+        for (const auto& code : ranges) {
+            const auto v = prefs.value(code).toStringList();
+            if (v.size() == 5 && v[0] == instrument.partId.toQString() && v[1].toInt() == staff && v[2].toInt() == voice
+                && v[3].toInt() >= 0 && v[4].toInt() > v[3].toInt() && v[4].toInt() <= score->endTick().ticks()) {
+                addRange(v[3].toInt(), v[4].toInt());
+            }
+        }
+        // A measure selection can include rests around exactly the same notes as
+        // a marker. Use the same key in both cases, without silently truncating ties.
+        if (selectionFrom >= 0 && staff == m_selectStaff && voice == m_selectVoice) {
+            selected = partialNote ? addRange(m_selectFrom, m_selectTo) : addRange(selectionFrom, selectionTo);
+        }
+    }
+    prefs.endGroup();
+    for (const auto& pair : groups) {
+        const auto& [from, line, to] = pair.first;
+        const auto& [track, staff, voice] = line;
+        const auto* first = score->tick2measure(Fraction::fromTicks(from));
+        const auto* last = score->tick2measure(Fraction::fromTicks(to - 1));
+        const auto* part = score->partById(track.partId);
+        if (!first || !last || !part || part->staves().empty()) {
+            continue;
+        }
+        const int localStaff = staff - int(track2staff(part->trackRange().startTrack));
+        if (localStaff < 0 || size_t(localStaff) >= part->staves().size()) {
+            continue;
+        }
+        const QString span = first == last ? QStringLiteral("c. %1").arg(first->measureNumber() + 1)
+                             : QStringLiteral("c. %1–%2").arg(first->measureNumber() + 1).arg(last->measureNumber() + 1);
+        const auto key = QStringList{ cacheId(), track.partId.toQString(), track.instrumentId.toQString(),
+                                     QString::number(staff), QString::number(voice), QString::number(from), QString::number(to) }.join('|');
+        const auto hash = QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex().toUpper();
+        auto code = hash.left(8);
+        while (code.size() < hash.size() && m_phraseIndices.count(QString::fromLatin1(code))) {
+            code = hash.left(code.size() + 2);
+        }
+        m_phraseIndices.emplace(QString::fromLatin1(code), std::move(phraseIndices.at(pair.first)));
+        if (selected && *selected == pair.first) {
+            m_selectionCode = QString::fromLatin1(code);
+        }
+        const QString name = part->partName().toQString();
+        bool hasOoh = false;
+        for (const auto& preset : presets[line]) {
+            if (preset.first >= to) {
+                break;
+            }
+            hasOoh = preset.first <= from ? preset.second : (hasOoh || preset.second);
+        }
+        const auto tag = QString::fromLatin1(code);
+        const auto takes = prefs.value(takeKey(cacheId(), tag)).toStringList();
+        const auto choice = prefs.value(selectedKey(cacheId(), tag)).toString();
+        if (!takes.empty() || !pair.second.empty()) {
+            const auto layer = muse::mpe::makeLayerIdx(staff, voice);
+            cantai::Target t { tag, layer, fingerprints[layer], takes, choice, {}, m_phraseIndices.at(tag), {}, {} };
+            if (!takes.empty()) {
+                const auto passage = cantai::extract(play->trackPlaybackData(track), staff, voice, from, to,
+                                                      [play](double time) { return int(play->secToTick(time)); });
+                t.content = cantai::contentKey(passage);
+                for (const auto& take : takes) {
+                    t.recorded[take] = prefs.value("content/" + take).toString();
+                }
+            }
+            for (const auto& note : lines.at(line)) {
+                const int start = play->secToTick(note.start);
+                if (start >= from && start < to) {
+                    t.notes.push_back(note);
+                }
+            }
+            targets.push_back(std::move(t));
+        }
+        m_locations.push_back({ track, from, to, localStaff, voice });
+        m_fragments.push_back(QVariantMap{
+            { "code", QString::fromLatin1(code) }, { "span", span }, { "name", name },
+            { "ooh", hasOoh }, { "unlinked", pair.second.isEmpty() }, { "isolated", !takes.empty() }, { "hasChoice", !choice.isEmpty() },
+            { "ink", notationConfiguration()->selectionColor(voice) },
+            { "voice", voice + 1 }, { "requests", pair.second }, { "from", from }, { "to", to }
+        });
+    }
+    m_inventoryInfo = QStringLiteral("%1 segments sense vincle únic").arg(unmatched);
+    if (m_inventory->skipped) {
+        m_inventoryInfo += QStringLiteral(" · %1 omesos").arg(m_inventory->skipped);
+    }
+    const auto inventory = m_inventory;
+    const auto eid = cacheId();
+    const auto cancel = std::make_shared<std::atomic_bool>(false);
+    m_cancelPlan = cancel;
+    m_preparing = true;
+    emit assignmentsChanged();
+    using PlanWatcher = QFutureWatcher<cantai::Prepared>;
+    auto* watcher = new PlanWatcher(this);
+    connect(watcher, &PlanWatcher::finished, this, [this, watcher, cancel, eid]() {
+        watcher->deleteLater();
+        if (cancel->load() || cacheId() != eid) {
+            return;
+        }
+        auto prepared = watcher->result();
+        m_planLifetime = prepared.plan;
+        cantai::local::publish(eid.toStdString(), prepared.plan);
+        m_assignments = prepared.active;
+        m_outdated = prepared.stale;
+        if (!prepared.observed.isEmpty()) {
+            QSettings storage(favouritesPath(), QSettings::IniFormat);
+            for (auto it = prepared.observed.cbegin(); it != prepared.observed.cend(); ++it) {
+                const auto key = "content/" + it.key();
+                if (!storage.contains(key)) {
+                    storage.setValue(key, it.value());
+                }
+            }
+        }
+        m_preparing = false;
+        emit assignmentsChanged();
+    });
+    watcher->setFuture(QtConcurrent::run([inventory, cancel, targets = std::move(targets)]() mutable {
+        return cantai::prepare(*inventory, std::move(targets), *cancel);
+    }));
+    layoutFragments();
+    emit fragmentsChanged();
+}
+
+void NotationRegionsBeingProcessedModel::layoutFragments()
+{
+    m_fragmentRects.clear();
+    const auto notation = projectSession()->currentNotation();
+    if (notation) {
+        for (size_t i = 0; i < m_locations.size(); ++i) {
+            const auto& item = m_locations[i];
+            const auto* part = notation->parts()->part(item.track.partId);
+            if (!part || size_t(item.staff) >= part->staves().size()) {
+                continue;
+            }
+            const auto staff = track2staff(part->trackRange().startTrack) + item.staff;
+            const auto* score = part->score();
+            for (const auto* system : score->systems()) {
+                const auto* first = system->firstMeasure();
+                const auto* last = system->lastMeasure();
+                if (!first || !last || staff >= system->staves().size()
+                    || first->tick().ticks() >= item.to || last->endTick().ticks() <= item.from) {
+                    continue;
+                }
+                const auto* s = system->staff(staff);
+                if (!s || !s->show()) {
+                    continue;
+                }
+                const int from = std::max(item.from, first->tick().ticks());
+                const int to = std::min(item.to, last->endTick().ticks());
+                const auto* left = score->tick2measureMM(Fraction::fromTicks(from));
+                const auto* right = score->tick2measureMM(Fraction::fromTicks(to - 1));
+                if (!left || !right || left->system() != system || right->system() != system) {
+                    continue;
+                }
+                auto rect = s->bbox().translated(system->canvasPos()).toQRectF();
+                const auto* begin = score->tick2leftSegment(Fraction::fromTicks(from), true, SegmentType::ChordRest);
+                const auto* end = score->tick2leftSegment(Fraction::fromTicks(to), true, SegmentType::ChordRest);
+                rect.setLeft(begin && begin->measure() == left ? begin->canvasPos().x() : left->canvasPos().x());
+                if (end && end->measure() == right && end->tick().ticks() == to) {
+                    rect.setRight(end->canvasPos().x());
+                } else if (to == right->endTick().ticks()) {
+                    rect.setRight(right->canvasPos().x() + right->width());
+                } else {
+                    const auto* prev = score->tick2leftSegment(Fraction::fromTicks(to - 1), true, SegmentType::ChordRest);
+                    rect.setRight(prev && prev->measure() == right ? prev->canvasPos().x() + prev->width()
+                                                                   : right->canvasPos().x() + right->width());
+                }
+                if (rect.isValid()) {
+                    m_fragmentRects.push_back({ int(i), rect });
+                }
+            }
+        }
+    }
+    emit fragmentRectsChanged();
+}
+
+QVariantList NotationRegionsBeingProcessedModel::fragmentRects() const
+{
+    QVariantList result;
+    std::map<std::tuple<int, int, int>, int> slotsByPosition;
+    for (const auto& piece : m_fragmentRects) {
+        const auto box = m_notationViewMatrix.mapRect(piece.rect);
+        const auto voice = m_locations.at(piece.row).voice;
+        const int slot = slotsByPosition[{ qRound(box.x()), qRound(box.y()), voice }]++;
+        result.push_back(QVariantMap{ { "row", piece.row }, { "box", box }, { "slot", slot } });
+    }
+    return result;
+}
+
+QPointF NotationRegionsBeingProcessedModel::canvasShift(int row, double x, double y) const
+{
+    for (const auto& piece : m_fragmentRects) {
+        if (piece.row == row && m_notationViewMatrix.isInvertible()) {
+            return m_notationViewMatrix.inverted().map(QPointF(x, y)) - piece.rect.topLeft();
+        }
+    }
+    return {};
 }
 
 void NotationRegionsBeingProcessedModel::initShouldShowRegions()

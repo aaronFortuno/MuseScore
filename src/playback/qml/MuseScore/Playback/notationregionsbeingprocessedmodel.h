@@ -24,6 +24,10 @@
 
 #include <QAbstractListModel>
 #include <QTransform>
+#include <QTimer>
+#include <QPointer>
+#include <atomic>
+#include <QVariantList>
 #include <qqmlintegration.h>
 
 #include "async/asyncable.h"
@@ -31,24 +35,47 @@
 
 #include "project/iprojectsession.h"
 #include "audio/main/iplayback.h"
+#include "audio/main/iaudioconfiguration.h"
 #include "iplaybackcontroller.h"
 #include "iplaybackconfiguration.h"
 #include "notation/inotationconfiguration.h"
 
 namespace mu::playback {
+namespace cantai { struct Inventory; struct Passage; struct StorageReport; }
 class NotationRegionsBeingProcessedModel : public QAbstractListModel, public muse::async::Asyncable, public muse::Contextable
 {
     Q_OBJECT
 
     Q_PROPERTY(QVariant notationViewMatrix READ notationViewMatrix WRITE setNotationViewMatrix NOTIFY notationViewMatrixChanged)
 
+    Q_PROPERTY(QObject* watchWindow READ watchWindow WRITE setWatchWindow)
     Q_PROPERTY(bool isEmpty READ isEmpty NOTIFY isEmptyChanged)
+    Q_PROPERTY(QVariantList fragments READ fragments NOTIFY fragmentsChanged)
+    Q_PROPERTY(bool hasCantai READ hasCantai NOTIFY fragmentsChanged)
+    Q_PROPERTY(QString inventoryInfo READ inventoryInfo NOTIFY fragmentsChanged)
+    Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
+    Q_PROPERTY(QVariantList fragmentRects READ fragmentRects NOTIFY fragmentRectsChanged)
+    Q_PROPERTY(QVariantList clips READ clips NOTIFY clipsChanged)
+    Q_PROPERTY(QVariantList storageRows READ storageRows NOTIFY storageChanged)
+    Q_PROPERTY(bool storageBusy READ storageBusy NOTIFY storageChanged)
+    Q_PROPERTY(QString storageStatus READ storageStatus NOTIFY storageChanged)
+    Q_PROPERTY(QString clipStatus READ clipStatus NOTIFY clipsChanged)
+    Q_PROPERTY(QVariantMap assignments READ assignments NOTIFY assignmentsChanged)
+    Q_PROPERTY(QVariantMap outdated READ outdated NOTIFY assignmentsChanged)
+    Q_PROPERTY(bool offerNoOoh READ offerNoOoh NOTIFY jobChanged)
+    Q_PROPERTY(bool preparing READ preparing NOTIFY assignmentsChanged)
+    Q_PROPERTY(bool manual READ manual WRITE setManual NOTIFY manualChanged)
+    Q_PROPERTY(bool rendering READ rendering NOTIFY jobChanged)
+    Q_PROPERTY(QStringList pending READ pending NOTIFY jobChanged)
+    Q_PROPERTY(QString message READ message NOTIFY jobChanged)
+    Q_PROPERTY(QString playingClip READ playingClip NOTIFY playingClipChanged)
 
     Q_PROPERTY(QColor progressBackgroundColor READ progressBackgroundColor CONSTANT)
     Q_PROPERTY(QColor progressTextColor READ progressTextColor CONSTANT)
 
     QML_ELEMENT
 
+    muse::GlobalInject<muse::audio::IAudioConfiguration> audioConfiguration;
     muse::GlobalInject<IPlaybackConfiguration> configuration;
     muse::GlobalInject<notation::INotationConfiguration> notationConfiguration;
     muse::ContextInject<muse::audio::IPlayback> playback = { this };
@@ -57,12 +84,52 @@ class NotationRegionsBeingProcessedModel : public QAbstractListModel, public mus
 
 public:
     explicit NotationRegionsBeingProcessedModel(QObject* parent = nullptr);
+    ~NotationRegionsBeingProcessedModel() override;
 
     QVariant data(const QModelIndex& index, int role) const override;
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QHash<int, QByteArray> roleNames() const override;
 
+    QObject* watchWindow() const { return m_watchWindow.data(); }
+    void setWatchWindow(QObject* window);
     Q_INVOKABLE void load();
+    Q_INVOKABLE void refreshFragments();
+    Q_INVOKABLE void inspectClips(const QString& code);
+    Q_INVOKABLE void previewClip(const QString& id);
+    Q_INVOKABLE void stopClip();
+    Q_INVOKABLE void toggleFavourite(const QString& id);
+    Q_INVOKABLE QString selectionFragment(int voice);
+    Q_INVOKABLE void renderFragment(const QString& code, bool separate, bool skipOoh);
+    Q_INVOKABLE void trashClip(const QString& id, const QString& stamp);
+    Q_INVOKABLE void setProtected(const QString& id, const QString& stamp, bool protect);
+    Q_INVOKABLE void inspectStorage();
+    Q_INVOKABLE void trashTakes(const QStringList& ids);
+    QVariantList storageRows() const;
+    bool storageBusy() const { return m_storageBusy; }
+    QString storageStatus() const { return m_storageStatus; }
+    Q_INVOKABLE void cancelRender();
+    Q_INVOKABLE void retryNoOoh();
+    bool offerNoOoh() const { return m_offerNoOoh; }
+    QVariantMap outdated() const { return m_outdated; }
+    Q_INVOKABLE void removePending(int index);
+    QStringList pending() const;
+    Q_INVOKABLE void clearMessage();
+    Q_INVOKABLE void assignClip(const QString& code, const QString& id, const QString& stamp);
+    QVariantMap assignments() const { return m_assignments; }
+    bool preparing() const { return m_preparing; }
+    bool manual() const;
+    void setManual(bool on);
+    bool rendering() const { return m_rendering || !m_queue.empty(); }
+    QString message() const { return m_message; }
+    QVariantList clips() const { return m_clips; }
+    QString clipStatus() const { return m_clipStatus; }
+    QString playingClip() const { return m_playingClip; }
+    Q_INVOKABLE QPointF canvasShift(int row, double x, double y) const;
+    QVariantList fragments() const { return m_fragments; }
+    QVariantList fragmentRects() const;
+    QString inventoryInfo() const { return m_inventoryInfo; }
+    bool hasCantai() const { return !m_onlineSounds.empty() || !m_fragments.empty(); }
+    bool scanning() const { return m_scanning; }
 
     QVariant notationViewMatrix() const;
 
@@ -75,11 +142,23 @@ public slots:
     void setNotationViewMatrix(const QVariant& matrix);
 
 signals:
+    void windowPressed(QPointF scenePos);
+    void assignmentsChanged();
+    void manualChanged();
+    void jobChanged();
+    void clipsChanged();
+    void storageChanged();
+    void playingClipChanged();
+    void fragmentsChanged();
+    void fragmentRectsChanged();
+    void scanningChanged();
     void notationViewMatrixChanged();
 
     void isEmptyChanged();
 
 private:
+    QPointer<QObject> m_watchWindow;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     enum Roles {
         RectRole = Qt::UserRole + 1,
         ProgressRole,
@@ -120,6 +199,89 @@ private:
     using ChunkInfoList = muse::audio::InputProcessingProgress::ChunkInfoList;
 
     bool isPlaying() const;
+    void rebuildFragments();
+    void scheduleScan();
+    void layoutFragments();
+    QString cacheId() const;
+    struct FragmentLocation {
+        mu::engraving::InstrumentTrackId track;
+        int from;
+        int to;
+        int staff;
+        int voice;
+    };
+    struct FragmentRect {
+        int row;
+        QRectF rect;
+    };
+    std::shared_ptr<cantai::Inventory> m_inventory;
+    std::map<QString, std::vector<size_t>> m_phraseIndices;
+    QVariantList m_clips;
+    std::shared_ptr<cantai::StorageReport> m_storage;
+    int m_storageRevision = 0;
+    bool m_storageBusy = false;
+    QString m_storageStatus;
+    QString m_storageScore;
+    void invalidateStorage();
+    bool canCleanStorage() const;
+    void scanStorage(const QStringList& ids, const QString& result = {});
+    void moveTakes(QStringList ids, int moved, int revision);
+    QString m_clipStatus;
+    QString m_playingClip;
+    QTimer m_clipTimer;
+    QVariantMap m_assignments;
+    QVariantMap m_outdated;
+    bool m_preparing = false;
+    std::shared_ptr<std::atomic_bool> m_cancelPlan;
+    std::shared_ptr<const void> m_planLifetime;
+    struct Request {
+        QString code;
+        QString eid;
+        QString label;
+        FragmentLocation item;
+        int staff;
+        bool separate;
+        bool skipOoh;
+        muse::audio::AudioResourceMeta sound;
+        std::shared_ptr<cantai::Passage> passage;
+        std::shared_ptr<cantai::Passage> alternative;
+    };
+    std::vector<Request> m_queue;
+    QString m_activeCode;
+    QStringList m_failures;
+    std::unique_ptr<Request> m_retry;
+    bool m_offerNoOoh = false;
+    QTimer m_responseTimer;
+    QTimer m_nextJob;
+    void startNextJob();
+    QTimer m_jobTimer;
+    QString m_message;
+    QString m_jobLabel;
+    QString m_jobFolder;
+    QString m_clipCode;
+    QString m_selectionCode;
+    int m_selectStaff = -1;
+    int m_selectVoice = -1;
+    int m_selectFrom = 0;
+    int m_selectTo = 0;
+    bool m_rendering = false;
+    int m_jobNumber = 0;
+    muse::audio::TrackId m_renderTrack = muse::audio::INVALID_TRACK_ID;
+    void notice(const QString& msg);
+    void finishJob(const QString& msg, bool success = false);
+    void releaseTrack();
+    int m_clipGeneration = 0;
+    void resetClips();
+    QString clipPath(const QVariantMap& row) const;
+    QVariantList m_fragments;
+    QString m_inventoryInfo;
+    std::vector<FragmentLocation> m_locations;
+    std::vector<FragmentRect> m_fragmentRects;
+    QTimer m_scanTimer;
+    QTimer m_layoutTimer;
+    bool m_scanning = false;
+    bool m_rescan = false;
+    int m_generation = 0;
 
     void clear();
     void setRegions(const QList<RegionInfo>& regions);

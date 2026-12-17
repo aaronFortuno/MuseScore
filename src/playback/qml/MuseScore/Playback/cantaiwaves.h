@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+#include "cantaifragments.h"
+#include <QDateTime>
+#include <QLibrary>
+#include <QSettings>
+#include <QtEndian>
+#include <QVariantList>
+#include <array>
+
+namespace mu::playback::cantai {
+struct Wave {
+    QString id;
+    qint64 bytes;
+    qint64 modified;
+    int frames;
+    int leadMs;
+    int hits = 0;
+    int tested = 0;
+    int heard = 0;
+    QString take;
+    bool layered = false;
+};
+
+// This reader deliberately supports only the local 44.1 kHz PCM16 stereo
+// layout we observed. Do not interpret an arbitrary extra RIFF field as PST.
+inline bool loadWave(QFile& file, Wave& out)
+{
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    const auto header = file.read(44);
+    if (header.size() != 44 || !header.startsWith("RIFF") || header.mid(8, 8) != "WAVEfmt "
+        || qFromLittleEndian<quint32>(header.data() + 16) != 16
+        || qFromLittleEndian<quint16>(header.data() + 20) != 1
+        || qFromLittleEndian<quint16>(header.data() + 22) != 2
+        || qFromLittleEndian<quint32>(header.data() + 24) != 44100
+        || qFromLittleEndian<quint16>(header.data() + 34) != 16 || header.mid(36, 4) != "data") {
+        return false;
+    }
+    const qint64 size = qFromLittleEndian<quint32>(header.data() + 40);
+    if (size < 4 || size % 4 != 0 || size + 68 != file.size() || !file.seek(size + 44)) {
+        return false;
+    }
+    const auto footer = file.read(24);
+    if (footer.size() != 24 || footer.left(8) != QByteArray::fromHex("444d505301001000")) {
+        return false;
+    }
+    const double pst = qFromLittleEndian<double>(footer.data() + 8);
+    if (!std::isfinite(pst) || pst < -1 || pst > 0) {
+        return false;
+    }
+    out.frames = int(size / 4);
+    out.leadMs = qRound(-pst * 1000);
+    return true;
+}
+
+// Estimate a sung fundamental around the middle of a note. Read only short
+// windows from disk. A weak, unvoiced window never counts as a pitch match.
+inline double estimateMidi(QFile& file, int frames, double centerSec)
+{
+    constexpr int stride = 5;
+    constexpr int count = 720;
+    constexpr int maxLag = 154;
+    constexpr int window = count + maxLag;
+    if (frames < window * stride || centerSec < 0 || centerSec > frames / 44100.0) {
+        return -1;
+    }
+    const int first = std::clamp(qRound(centerSec * 44100) - window * stride / 2, 0, frames - window * stride);
+    if (!file.seek(44 + 4LL * first)) {
+        return -1;
+    }
+    const auto samples = file.read(4 * window * stride);
+    if (samples.size() != 4 * window * stride) {
+        return -1;
+    }
+    std::array<double, window> x {};
+    double mean = 0;
+    for (int i = 0; i < window; ++i) {
+        for (int j = 0; j < stride; ++j) {
+            const char* p = samples.constData() + (stride * i + j) * 4;
+            x[i] += qFromLittleEndian<qint16>(p) + qFromLittleEndian<qint16>(p + 2);
+        }
+        mean += x[i];
+    }
+    for (auto& sample : x) {
+        sample -= mean / window;
+    }
+    std::array<double, maxLag + 1> corr {};
+    double best = 0;
+    for (int lag = 6; lag <= maxLag; ++lag) {
+        double dot = 0, power = 0;
+        for (int i = 0; i < count; ++i) {
+            dot += x[i] * x[i + lag];
+            power += x[i] * x[i] + x[i + lag] * x[i + lag];
+        }
+        if (power < count * 10000.0) {
+            return -1;
+        }
+        corr[lag] = 2 * dot / power;
+        best = std::max(best, corr[lag]);
+    }
+    for (int lag = 7; lag < maxLag; ++lag) {
+        const double a = corr[lag - 1], b = corr[lag], c = corr[lag + 1];
+        if (b >= std::max(0.52, best * 0.88) && b > a && b >= c) {
+            const double period = lag + 0.5 * (a - c) / (a - 2 * b + c);
+            return 69 + 12 * std::log2(8820 / (period * 440));
+        }
+    }
+    return -1;
+}
+
+inline std::vector<Wave> candidates(const Inventory& inventory, const std::vector<size_t>& indices,
+                                    const QFileInfoList* indexed = nullptr)
+{
+    std::vector<Wave> result;
+    QSet<qint64> sizes;
+    for (size_t idx : indices) {
+        sizes.unite(inventory.phrases.at(idx).frameCounts);
+    }
+    if (sizes.empty() || inventory.chunksPath.isEmpty()) {
+        return result;
+    }
+    const QRegularExpression numeric("^[0-9]{1,20}$");
+    const auto files = indexed ? *indexed : QDir(inventory.chunksPath).entryInfoList({ "*.wav" }, QDir::Files | QDir::NoSymLinks);
+    for (const QFileInfo& entry : files) {
+        if (!numeric.match(entry.completeBaseName()).hasMatch() || !sizes.contains((entry.size() - 68) / 4)) {
+            continue;
+        }
+        QFile file(entry.filePath());
+        Wave w { entry.completeBaseName(), entry.size(), entry.lastModified().toMSecsSinceEpoch(), 0, 0 };
+        if (!loadWave(file, w)) {
+            continue;
+        }
+        for (size_t idx : indices) {
+            const auto& phrase = inventory.phrases.at(idx);
+            if (!phrase.frameCounts.contains(w.frames) || !phrase.preRollMs.contains(w.leadMs)) {
+                continue;
+            }
+            // All matching requests in a row refer to the same score notes.
+            w.tested = std::min(int(phrase.notes.size()), 12);
+            for (int j = 0; j < w.tested; ++j) {
+                const auto& n = phrase.notes.at(w.tested == 1 ? 0 : j * (phrase.notes.size() - 1) / (w.tested - 1));
+                const double t = (n.start + n.end) / 2 - phrase.offset + w.leadMs / 1000.0;
+                const double midi = estimateMidi(file, w.frames, t);
+                if (midi > 0) {
+                    ++w.heard;
+                    if (std::abs(midi - n.pitch) < 0.85) {
+                        ++w.hits;
+                    }
+                }
+            }
+            result.push_back(w);
+            break;
+        }
+    }
+    std::stable_sort(result.begin(), result.end(), [](const Wave& a, const Wave& b) {
+        const int sa = 3 * a.hits - a.heard;
+        const int sb = 3 * b.hits - b.heard;
+        return sa == sb ? a.modified > b.modified : sa > sb;
+    });
+    return result;
+}
+
+inline bool validTake(const QString& take)
+{
+    static const QRegularExpression pattern(QStringLiteral("^CM[0-9a-f]{20}$"));
+    return pattern.match(take).hasMatch();
+}
+
+inline QString takePath(const QString& take, const QString& chunks = {})
+{
+    if (!validTake(take)) {
+        return {};
+    }
+    if (!chunks.isEmpty()) {
+        return QDir::cleanPath(chunks + "/../../../" + take + "/render_cache/chunks");
+    }
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+           + "/MuseSampler/Cache/" + take + "/render_cache/chunks";
+}
+
+// The sampler may return several layers for one isolated request. Keep each
+// file separately addressable, including identical filenames in different takes.
+inline std::vector<Wave> isolatedWaves(const QStringList& takes, const QString& chunks = {}, bool identifyLayers = false)
+{
+    std::vector<Wave> result;
+    for (const auto& take : takes) {
+        if (!validTake(take)) {
+            continue;
+        }
+        const auto folder = takePath(take, chunks);
+        const auto first = result.size();
+        const auto files = QDir(folder).entryInfoList({ "*.wav" }, QDir::Files | QDir::NoSymLinks, QDir::Time);
+        for (const QFileInfo& entry : files) {
+            if (!QRegularExpression("^[0-9]{1,20}$").match(entry.completeBaseName()).hasMatch()) {
+                continue;
+            }
+            Wave w { entry.completeBaseName(), entry.size(), entry.lastModified().toMSecsSinceEpoch(), 0, 0 };
+            QFile file(entry.filePath());
+            if (loadWave(file, w)) {
+                w.take = take;
+                result.push_back(w);
+            }
+        }
+        // Only collapse complete, single-phrase requests in the inspector.
+        // Leave playback order and the keys of existing choices untouched.
+        const auto count = result.size() - first;
+        if (!identifyLayers || count < 2 || count != size_t(files.size())) {
+            continue;
+        }
+        const auto data = readPrepared(QDir::cleanPath(folder + "/../prepared"));
+        if (data.skipped || data.phrases.size() != 1) {
+            continue;
+        }
+        const auto& phrase = data.phrases.front();
+        auto begin = result.begin() + first;
+        if (size_t(phrase.layers) == count && phrase.frameCounts.size() == 1 && phrase.preRollMs.size() == 1
+            && std::all_of(begin, result.end(), [&](const Wave& w) {
+                return phrase.frameCounts.contains(w.frames) && phrase.preRollMs.contains(w.leadMs);
+            })) {
+            for (auto it = begin; it != result.end(); ++it) {
+                it->layered = true;
+            }
+        }
+    }
+    return result;
+}
+
+inline bool playClip(const QString& path)
+{
+#ifdef Q_OS_WIN
+    using Player = int (__stdcall *)(const wchar_t*, void*, unsigned long);
+    static const auto player = reinterpret_cast<Player>(QLibrary::resolve(QStringLiteral("winmm"), "PlaySoundW"));
+    if (!player) {
+        return false;
+    }
+    if (path.isEmpty()) {
+        return player(nullptr, nullptr, 0) != 0;
+    }
+    const auto native = QDir::toNativeSeparators(path);
+    // SND_FILENAME | SND_ASYNC | SND_NODEFAULT. No file association or shell.
+    return player(reinterpret_cast<const wchar_t*>(native.utf16()), nullptr, 0x20003) != 0;
+#else
+    Q_UNUSED(path);
+    return false;
+#endif
+}
+}

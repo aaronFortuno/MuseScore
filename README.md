@@ -1,3 +1,7 @@
+> **Cantai Manager 0.10 · Windows x64** · [Guia de proves, compilació i actualitzacions](cantai/README.md)
+>
+> Experimental fork for local Cantai rendering in MuseScore Studio 5. Build with `cantai/Compila-Cantai.cmd` to include the audio engine changes. The upstream project follows below.
+
 # ![MuseScore Studio](share/icons/musescore_logo_full.png)
 
 Music notation and composition software

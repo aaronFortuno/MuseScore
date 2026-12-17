@@ -1,0 +1,442 @@
+diff --git a/framework/audio/main/internal/audioconfiguration.cpp b/framework/audio/main/internal/audioconfiguration.cpp
+index 9ff6cba1b8045ca036fc6348d9cf6dada9ed2f59..e623007bb3c0fea3378a8490d3ded9a4365da19b 100644
+--- a/framework/audio/main/internal/audioconfiguration.cpp
++++ b/framework/audio/main/internal/audioconfiguration.cpp
+@@ -93,6 +93,10 @@ void AudioConfiguration::init()
+     settings()->setDefaultValue(AUDIO_MEASURE_INPUT_LAG, Val(false));
+ 
+     settings()->setDefaultValue(ONLINE_SOUNDS_PROCESS_IN_BACKGROUND, Val(true));
++    // The local Cantai launcher opts into manual processing before tracks load.
++    if (qEnvironmentVariableIntValue("CM_CANTAI_MANUAL") == 1) {
++        settings()->setSharedValue(ONLINE_SOUNDS_PROCESS_IN_BACKGROUND, Val(false));
++    }
+     settings()->valueChanged(ONLINE_SOUNDS_PROCESS_IN_BACKGROUND).onReceive(nullptr, [this](const Val& val) {
+         m_autoProcessOnlineSoundsInBackgroundChanged.send(val.toBool());
+     });
+diff --git a/framework/musesampler/internal/musesamplersequencer.cpp b/framework/musesampler/internal/musesamplersequencer.cpp
+index 25d17f5e29aa489e00a692a992eec702da84d3b9..e9c76bb33034b77b38c28827a6ce30a5f4a7cc7a 100644
+--- a/framework/musesampler/internal/musesamplersequencer.cpp
++++ b/framework/musesampler/internal/musesamplersequencer.cpp
+@@ -143,12 +143,36 @@ void MuseSamplerSequencer::init(MuseSamplerLibHandlerPtr samplerLib, ms_MuseSamp
+     m_defaultPresetCode = std::move(defaultPresetCode);
+ }
+ 
++void MuseSamplerSequencer::setLocalOnly(bool on)
++{
++    if (m_localOnly == on) {
++        return;
++    }
++    m_localOnly = on;
++    if (on) {
++        clearAllTracks();
++    } else {
++        submitForRender();
++    }
++}
++
++void MuseSamplerSequencer::submitForRender()
++{
++    const bool held = m_localOnly;
++    m_localOnly = false;
++    updateMainStreamEvents(playbackData().originEvents, playbackData().dynamics);
++    m_localOnly = held;
++}
++
+ void MuseSamplerSequencer::updateMainStreamEvents(const PlaybackEventsMap& events, const DynamicAutomationLayers& dynamics)
+ {
+     IF_ASSERT_FAILED(m_samplerLib && m_sampler) {
+         return;
+     }
+ 
++    if (m_localOnly) {
++        return;
++    }
+     clearAllTracks();
+ 
+     loadEvents(events);
+diff --git a/framework/musesampler/internal/musesamplersequencer.h b/framework/musesampler/internal/musesamplersequencer.h
+index 404dc23bf4fa2038862e50fe1c7b0a70f9b3e0ca..d9db5f44c16bf1dcfbf3f21c82b89982de1ed0f2 100644
+--- a/framework/musesampler/internal/musesamplersequencer.h
++++ b/framework/musesampler/internal/musesamplersequencer.h
+@@ -34,7 +34,13 @@ class MuseSamplerSequencer : public audio::engine::AbstractEventSequencer<mpe::N
+ public:
+     void init(MuseSamplerLibHandlerPtr samplerLib, ms_MuseSampler sampler, IMuseSamplerTracks* tracks, std::string&& defaultPresetCode);
+ 
++    // A manual playback must not submit the whole score when the sequencer
++    // becomes active. Only an explicit processInput (or export) can submit it.
++    void setLocalOnly(bool on);
++    void submitForRender();
++
+ private:
++    bool m_localOnly = false;
+     void updateMainStreamEvents(const mpe::PlaybackEventsMap& events, const mpe::DynamicAutomationLayers& dynamics) override;
+     void updateOffStreamEvents(const mpe::PlaybackEventsMap& events) override;
+ 
+diff --git a/framework/musesampler/internal/musesamplerwrapper.cpp b/framework/musesampler/internal/musesamplerwrapper.cpp
+index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c195a82d2 100644
+--- a/framework/musesampler/internal/musesamplerwrapper.cpp
++++ b/framework/musesampler/internal/musesamplerwrapper.cpp
+@@ -107,6 +107,10 @@ void MuseSamplerWrapper::setMode(const muse::audio::ProcessMode mode)
+ 
+     m_sequencer.updateMainStream();
+ 
++    if (m_localOnly) {
++        setIsActive(isModePlaying(mode));
++        return;
++    }
+     const bool isOffline = m_mode == ProcessMode::PlayingOffline;
+ 
+     //! NOTE The export spec reaches the graph after offline mode has already been started at the
+@@ -172,7 +176,10 @@ samples_t MuseSamplerWrapper::process(float* buffer, samples_t samplesPerChannel
+         }
+     }
+ 
+-    if (m_mode == ProcessMode::PlayingOffline) {
++    if (active && m_localOnly) {
++        std::fill_n(m_bus._channels[0], samplesPerChannel, 0.f);
++        std::fill_n(m_bus._channels[1], samplesPerChannel, 0.f);
++    } else if (m_mode == ProcessMode::PlayingOffline) {
+         if (m_samplerLib->processOffline(m_sampler, m_bus) != ms_Result_OK) {
+             return 0;
+         }
+@@ -182,6 +189,10 @@ samples_t MuseSamplerWrapper::process(float* buffer, samples_t samplesPerChannel
+         }
+     }
+ 
++    if (active && m_cantai) {
++        m_localPlayer.mix(m_bus._channels[0], m_bus._channels[1], int(samplesPerChannel),
++                          double(m_currentPosition.samples()) / m_outputSpec.sampleRate, double(m_outputSpec.sampleRate), m_localOnly);
++    }
+     extractOutputSamples(samplesPerChannel, buffer);
+ 
+     if (active) {
+@@ -326,12 +337,18 @@ void MuseSamplerWrapper::setIsActive(bool active)
+         return;
+     }
+ 
++    if (active && m_cantai) {
++        m_localPlayer.bind(m_sequencer.playbackData(), m_localOnly);
++        LOGI() << "[Cantai] localOnly=" << m_localOnly << " clips=" << m_localPlayer.clips.size();
++    }
+     if (active && m_pendingSetPosition) {
+         doCurrentSetPosition();
+     }
+ 
+     m_sequencer.setActive(active);
+-    m_samplerLib->setPlaying(m_sampler, active);
++    if (!m_localOnly) {
++        m_samplerLib->setPlaying(m_sampler, active);
++    }
+ }
+ 
+ bool MuseSamplerWrapper::initSampler(const sample_rate_t sampleRate, const samples_t blockSize)
+@@ -365,6 +382,28 @@ bool MuseSamplerWrapper::initSampler(const sample_rate_t sampleRate, const sampl
+     return true;
+ }
+ 
++void MuseSamplerWrapper::setLocalOnly(bool on)
++{
++    if (m_localOnly == on) {
++        return;
++    }
++    m_localOnly = on;
++    if (on) {
++        m_checkReadyToPlayTimer.reset();
++        m_samplerLib->setPlaying(m_sampler, false);
++        m_pendingSetPosition = true;
++        m_hasPendingChunks = false;
++    }
++    m_sequencer.setLocalOnly(on);
++    if (isActive()) {
++        m_localPlayer.bind(m_sequencer.playbackData(), on);
++        if (!on) {
++            doCurrentSetPosition();
++            m_samplerLib->setPlaying(m_sampler, true);
++        }
++    }
++}
++
+ void MuseSamplerWrapper::setupOnlineSound()
+ {
+     constexpr double AUTO_PROCESS_INTERVAL = 3.0;
+@@ -372,9 +411,11 @@ void MuseSamplerWrapper::setupOnlineSound()
+     const bool autoProcess = config()->autoProcessOnlineSoundsInBackground();
+     const bool lazyProcess = config()->isLazyProcessingOfOnlineSoundsEnabled();
+ 
++    m_cantai = m_params.resourceMeta.attributeVal(u"musePack") == u"Cantai";
++    m_samplerLib->setAutoRenderInterval(m_sampler, autoProcess ? AUTO_PROCESS_INTERVAL : NO_AUTO_PROCESS);
++    setLocalOnly(m_cantai && !autoProcess);
+     m_samplerLib->setLazyRender(m_sampler, lazyProcess);
+     m_sequencer.setUpdateMainStreamWhenInactive(autoProcess);
+-    m_samplerLib->setAutoRenderInterval(m_sampler, autoProcess ? AUTO_PROCESS_INTERVAL : NO_AUTO_PROCESS);
+ 
+     //! NOTE: update progress on the worker thread
+     m_renderingStateChanged.onReceive(this, [this](ms_RenderingRangeList list, int size) {
+@@ -388,9 +429,10 @@ void MuseSamplerWrapper::setupOnlineSound()
+     }, &m_renderingStateChanged);
+ 
+     config()->autoProcessOnlineSoundsInBackgroundChanged().onReceive(this, [this](bool on) {
++        m_samplerLib->setAutoRenderInterval(m_sampler, on ? AUTO_PROCESS_INTERVAL : NO_AUTO_PROCESS);
++        setLocalOnly(m_cantai && !on);
+         m_sequencer.setUpdateMainStreamWhenInactive(on);
+         m_sequencer.updateMainStream();
+-        m_samplerLib->setAutoRenderInterval(m_sampler, on ? AUTO_PROCESS_INTERVAL : NO_AUTO_PROCESS);
+     });
+ 
+     config()->isLazyProcessingOfOnlineSoundsEnabledChanged().onReceive(this, [this](bool on) {
+@@ -620,6 +662,9 @@ void MuseSamplerWrapper::handleAuditionEvents(const MuseSamplerSequencer::EventT
+ 
+ void MuseSamplerWrapper::doCurrentSetPosition()
+ {
++    if (m_localOnly) {
++        return;
++    }
+     //! NOTE: very CPU-intensive operation; should be called as infrequently as possible
+     m_samplerLib->setPosition(m_sampler, m_currentPosition.samples());
+     m_pendingSetPosition = false;
+@@ -643,6 +688,9 @@ void MuseSamplerWrapper::prepareToPlay()
+         return;
+     }
+ 
++    if (m_localOnly) {
++        return;
++    }
+     m_sequencer.updateMainStream();
+     doCurrentSetPosition();
+ 
+@@ -668,7 +716,7 @@ bool MuseSamplerWrapper::readyToPlay() const
+         return false;
+     }
+ 
+-    return m_samplerLib->readyToPlay(m_sampler);
++    return m_localOnly || m_samplerLib->readyToPlay(m_sampler);
+ }
+ 
+ void MuseSamplerWrapper::processInput()
+@@ -677,7 +725,11 @@ void MuseSamplerWrapper::processInput()
+         return;
+     }
+ 
+-    m_sequencer.updateMainStream();
++    if (m_localOnly) {
++        m_sequencer.submitForRender();
++    } else {
++        m_sequencer.updateMainStream();
++    }
+     m_samplerLib->triggerRender(m_sampler);
+ }
+ 
+@@ -688,6 +740,10 @@ void MuseSamplerWrapper::clearCache()
+     }
+ 
+     m_samplerLib->clearOnlineCache(m_sampler);
+-    m_sequencer.updateMainStream();
++    if (m_localOnly) {
++        m_sequencer.submitForRender();
++    } else {
++        m_sequencer.updateMainStream();
++    }
+     m_samplerLib->triggerRender(m_sampler);
+ }
+diff --git a/framework/musesampler/internal/musesamplerwrapper.h b/framework/musesampler/internal/musesamplerwrapper.h
+index f976c8782b0014ed67231b80fadb0a05dd0a2bc1..b594404998c0228a5ce66a5e8685825673602a49 100644
+--- a/framework/musesampler/internal/musesamplerwrapper.h
++++ b/framework/musesampler/internal/musesamplerwrapper.h
+@@ -29,6 +29,7 @@
+ 
+ #include "libhandler.h"
+ #include "musesamplersequencer.h"
++#include "cantailocalclips.h"
+ 
+ #include "imusesamplertracks.h"
+ 
+@@ -123,6 +124,10 @@ private:
+     bool m_pendingSetPosition = false;
+ 
+     MuseSamplerSequencer m_sequencer;
++    localclips::Player m_localPlayer;
++    bool m_cantai = false;
++    bool m_localOnly = false;
++    void setLocalOnly(bool on);
+ 
+     std::unique_ptr<Timer> m_checkReadyToPlayTimer;
+ };
+diff --git a/framework/musesampler/internal/cantailocalclips.h b/framework/musesampler/internal/cantailocalclips.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..250afa7b86d2cfe82680c0f2ed95013a2f666066
+--- /dev/null
++++ b/framework/musesampler/internal/cantailocalclips.h
+@@ -0,0 +1,173 @@
++// SPDX-License-Identifier: GPL-3.0-only
++#pragma once
++#include "mpe/events.h"
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <memory>
++#include <map>
++#include <mutex>
++#include <string>
++#include <vector>
++
++namespace muse::musesampler::localclips {
++// Shared by the score and audio engine in the desktop executable. Publish on
++// the UI thread, snapshot at transport start, never lock/read files in process().
++struct Clip {
++    std::string code;
++    std::string id;
++    double start = 0;
++    double end = 0;
++    double fileStart = 0;
++    bool replace = false;
++    // Multiple non-overlapping intervals may share a single original WAV.
++    std::shared_ptr<const std::vector<int16_t>> pcm;
++};
++using Layer = mpe::layer_idx_t;
++struct Lane {
++    uint64_t signature = 0;
++    std::vector<Clip> clips;
++};
++using Plan = std::map<Layer, Lane>;
++using Snapshot = std::shared_ptr<const Plan>;
++
++struct Store {
++    std::mutex lock;
++    std::map<std::string, std::weak_ptr<const Plan>> scores;
++};
++
++inline Store& store()
++{
++    static Store s;
++    return s;
++}
++
++inline void publish(const std::string& eid, const Snapshot& plan)
++{
++    auto& s = store();
++    std::lock_guard guard(s.lock);
++    for (auto it = s.scores.begin(); it != s.scores.end();) {
++        if (it->second.expired()) {
++            it = s.scores.erase(it);
++        } else {
++            ++it;
++        }
++    }
++    s.scores[eid] = plan;
++}
++
++inline Snapshot lookup(std::string eid)
++{
++    std::replace(eid.begin(), eid.end(), '/', '_');
++    auto& s = store();
++    std::lock_guard guard(s.lock);
++    const auto it = s.scores.find(eid);
++    return it == s.scores.end() ? nullptr : it->second.lock();
++}
++
++// Distinguish voices on the same instrument. Do not reuse a stale playback
++// snapshot when a note or syllable has changed since the background scan.
++inline std::map<Layer, uint64_t> signatures(const mpe::PlaybackEventsMap& events)
++{
++    std::map<Layer, uint64_t> hashes;
++    for (const auto& bucket : events) {
++        for (const auto& e : bucket.second) {
++            auto append = [&](Layer l, uint64_t value) {
++                auto& h = hashes[l];
++                h = (h ^ value) * 1099511628211ULL;
++            };
++            if (const auto* n = std::get_if<mpe::NoteEvent>(&e)) {
++                const auto& a = n->arrangementCtx();
++                const auto l = mpe::makeLayerIdx(a.staffLayerIndex, a.voiceLayerIndex);
++                append(l, a.nominalTimestamp);
++                append(l, a.nominalDuration);
++                append(l, n->pitchCtx().nominalPitchLevel);
++            } else if (const auto* lyric = std::get_if<mpe::SyllableEvent>(&e)) {
++                append(lyric->layerIdx, bucket.first);
++                for (auto c : lyric->text.toStdString()) {
++                    append(lyric->layerIdx, static_cast<unsigned char>(c));
++                }
++            }
++        }
++    }
++    return hashes;
++}
++
++struct Player {
++    Snapshot plan;
++    std::vector<const Clip*> clips;
++    void bind(const mpe::PlaybackData& data, bool manual)
++    {
++        clips.clear();
++        plan = lookup(data.setupData.scoreId.value_or(std::string()));
++        if (!plan) {
++            return;
++        }
++        const auto layers = signatures(data.originEvents);
++        for (const auto& [layer, signature] : layers) {
++            auto lane = plan->find(layer);
++            if (lane == plan->end() || lane->second.signature != signature) {
++                continue;
++            }
++            for (const auto& clip : lane->second.clips) {
++                // Lyrics on an unused layer and divisi elsewhere in the
++                // part must not prevent a replacement here. A native bus
++                // cannot separate two voices sounding at the same time.
++                if (manual || (clip.replace && !otherVoice(data.originEvents, layer, clip))) {
++                    clips.push_back(&clip);
++                }
++            }
++        }
++    }
++
++    static bool otherVoice(const mpe::PlaybackEventsMap& events, Layer target, const Clip& clip)
++    {
++        for (const auto& bucket : events) {
++            for (const auto& e : bucket.second) {
++                const auto* n = std::get_if<mpe::NoteEvent>(&e);
++                if (!n) {
++                    continue;
++                }
++                const auto& a = n->arrangementCtx();
++                if (mpe::makeLayerIdx(a.staffLayerIndex, a.voiceLayerIndex) != target
++                    && a.nominalTimestamp / 1e6 < clip.end - 0.0001
++                    && (double(a.nominalTimestamp) + a.nominalDuration) / 1e6 > clip.start + 0.0001) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    // Planar bus, interleaved stereo PCM16 input at 44100 Hz. Use absolute
++    // transport position for seeks, count-in and loop restarts.
++    void mix(float* left, float* right, int frames, double time, double rate, bool manual) const
++    {
++        if (rate <= 0 || frames <= 0) {
++            return;
++        }
++        const double until = time + frames / rate;
++        for (const Clip* c : clips) {
++            if (until <= c->start || time >= c->end || !c->pcm || c->pcm->size() < 4) {
++                continue;
++            }
++            const int begin = std::max(0, int(std::ceil((c->start - time) * rate)));
++            const int end = std::min(frames, int(std::ceil((c->end - time) * rate)));
++            for (int i = begin; i < end; ++i) {
++                const double t = time + i / rate;
++                const double pos = (t - c->fileStart) * 44100.0;
++                if (pos < 0 || pos + 1 >= c->pcm->size() / 2) {
++                    continue;
++                }
++                const auto idx = size_t(pos) * 2;
++                const float f = float(pos - std::floor(pos));
++                const float gain = float(std::clamp(std::min(t - c->start, c->end - t) / 0.006, 0.0, 1.0));
++                const float original = manual ? 1.f : 1.f - gain;
++                const auto* p = c->pcm->data() + idx;
++                left[i] = left[i] * original + (p[0] + f * (p[2] - p[0])) * (gain / 32768.f);
++                right[i] = right[i] * original + (p[1] + f * (p[3] - p[1])) * (gain / 32768.f);
++            }
++        }
++    }
++};
++}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<container>
+  <rootfiles>
+    <rootfile full-path="T12-L-01-independent.mscx" />
+    <rootfile full-path="audiosettings.json" />
+  </rootfiles>
+</container>

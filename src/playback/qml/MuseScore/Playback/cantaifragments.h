@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QSet>
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <vector>
+
+// The prepared cache contains requests, not a manifest of currently playing WAVs.
+// Match only complete melodic runs. Never infer ownership from a score EID alone.
+namespace mu::playback::cantai {
+struct Note {
+    double start;
+    double end;
+    int pitch;
+};
+
+struct Phrase {
+    QString request;
+    QString language;
+    double offset = 0;
+    std::vector<Note> notes;
+    int layers = 0;
+    QSet<qint64> frameCounts;
+    QSet<int> preRollMs;
+    double lead = 0;
+};
+
+struct Inventory {
+    std::vector<Phrase> phrases;
+    QString chunksPath;
+    int skipped = 0;
+};
+
+// Cantai sometimes gives a final consonant its own short, same-pitch
+// segment before SP. It belongs to the WAV, not to the written melody.
+inline void trimConsonant(Phrase& phrase, const QJsonObject& seg, const QStringList& pitches)
+{
+    if (phrase.notes.size() < 2 || pitches.back() != "0" || pitches[pitches.size() - 2] == "0") {
+        return;
+    }
+    const auto& last = phrase.notes.back();
+    const auto& prev = phrase.notes[phrase.notes.size() - 2];
+    if (prev.pitch != last.pitch || std::abs(prev.end - last.start) > 0.0001) {
+        return;
+    }
+    const auto counts = seg.value("ph_num").toString().simplified().split(' ', Qt::SkipEmptyParts);
+    const auto phones = seg.value("ph_seq").toString().simplified().split(' ', Qt::SkipEmptyParts);
+    if (counts.size() != pitches.size() || counts.back() != "1" || phones.empty() || phones.back() != "SP") {
+        return;
+    }
+    const int count = counts[counts.size() - 2].toInt();
+    if ((count != 1 && count != 2) || phones.size() < count + 2 || std::abs(last.end - last.start - 0.1 * count) > 0.012) {
+        return;
+    }
+    static const QSet<QString> consonants { "n", "s", "r", "sh", "z", "t" };
+    for (int i = 0; i < count; ++i) {
+        if (!consonants.contains(phones[phones.size() - 2 - i])) {
+            return;
+        }
+    }
+    phrase.notes.pop_back();
+}
+
+inline Inventory readPrepared(const QString& path)
+{
+    Inventory result;
+    QDir dir(path);
+    result.chunksPath = QDir::cleanPath(dir.absoluteFilePath("../chunks"));
+    const QRegularExpression numeric(QStringLiteral("^[0-9]{1,20}$"));
+    for (const QFileInfo& entry : dir.entryInfoList({ "*.json" }, QDir::Files | QDir::NoSymLinks, QDir::Name)) {
+        const QString id = entry.completeBaseName();
+        if (!numeric.match(id).hasMatch()) {
+            continue;
+        }
+        QFile file(entry.filePath());
+        if (entry.size() > 8 * 1024 * 1024 || !file.open(QIODevice::ReadOnly)) {
+            ++result.skipped;
+            continue;
+        }
+        const auto responses = QJsonDocument::fromJson(file.readAll()).object().value("response").toArray();
+        if (responses.isEmpty()) {
+            ++result.skipped;
+            continue;
+        }
+        // One request can contain several phrases. Separate singers rendering the
+        // same notes at the same offset are layers, not different takes.
+        QMap<QString, size_t> groups;
+        for (const auto& response : responses) {
+            const auto seg = response.toObject().value("segment").toObject();
+            const QString seq = seg.value("note_seq").toString().simplified();
+            const auto pitches = seq.split(' ', Qt::SkipEmptyParts);
+            const auto durations = seg.value("note_dur").toString().simplified().split(' ', Qt::SkipEmptyParts);
+            Phrase p;
+            p.request = id;
+            p.language = seg.value("language").toString();
+            p.offset = seg.value("offset").toDouble(-1);
+            if (p.offset < 0 || p.offset > 86400 || pitches.size() != durations.size() || pitches.isEmpty()) {
+                ++result.skipped;
+                continue;
+            }
+            double time = p.offset;
+            for (qsizetype i = 0; i < pitches.size(); ++i) {
+                bool ok = false;
+                const int pitch = pitches[i].toInt(&ok);
+                const double duration = durations[i].toDouble();
+                if (!ok || pitch < 0 || pitch > 127 || !(duration > 0 && duration < 600)) {
+                    p.notes.clear();
+                    break;
+                }
+                // Leading/trailing SP durations are audio padding around the
+                // musical offset. Internal silences do occupy score time.
+                if (pitch == 0 && p.notes.empty()) {
+                    p.lead += duration;
+                    continue;
+                }
+                if (pitch != 0) {
+                    p.notes.push_back({ time, time + duration, pitch });
+                }
+                time += duration;
+            }
+            if (p.notes.empty()) {
+                ++result.skipped;
+                continue;
+            }
+            trimConsonant(p, seg, pitches);
+            const double seconds = seg.value("duration").toDouble();
+            if (seconds > 0 && seconds < 3600 && std::abs(seconds - (time - p.offset + p.lead)) < 0.02) {
+                // Observed 44.1 kHz PCM cache, padded to the next 512-frame block.
+                // This is a candidate filter, never proof of a link.
+                p.frameCounts.insert(qint64(std::ceil(seconds * 44100 / 512 - 1e-8)) * 512);
+                const double pst = seg.value("pst").toDouble(2);
+                if (pst >= -1 && pst <= 0) {
+                    p.preRollMs.insert(qRound(-1000 * pst));
+                }
+            }
+            const QString key = QString::number(qRound64(p.offset * 1000000.0)) + "/" + seq + "/" + p.language;
+            if (groups.contains(key)) {
+                auto& known = result.phrases[groups.value(key)];
+                ++known.layers;
+                known.frameCounts.unite(p.frameCounts);
+                known.preRollMs.unite(p.preRollMs);
+            } else {
+                groups.insert(key, result.phrases.size());
+                p.layers = 1;
+                result.phrases.push_back(std::move(p));
+            }
+        }
+    }
+    return result;
+}
+
+inline Inventory readScore(const QString& eid)
+{
+    if (!QRegularExpression("^[a-zA-Z0-9+_]{3,23}$").match(eid).hasMatch()) {
+        return {};
+    }
+    const auto base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    return readPrepared(base + "/MuseSampler/Cache/" + eid + "/render_cache/prepared");
+}
+
+// Starts are nominal, durations have singer-specific timing jitter. Reject
+// polyphonic ambiguity inside a layer, partial sequences and different rhythms.
+inline int match(const Phrase& phrase, const std::vector<Note>& line)
+{
+    if (phrase.notes.empty()) {
+        return -1;
+    }
+    const auto start = std::lower_bound(line.begin(), line.end(), phrase.offset - 0.035,
+                                        [](const Note& n, double t) { return n.start < t; });
+    if (size_t(line.end() - start) < phrase.notes.size() || std::abs(start->start - phrase.offset) > 0.035) {
+        return -1;
+    }
+    if (std::any_of(line.begin(), start, [&](const Note& prev) { return prev.end > start->start + 0.0001; })) {
+        return -1;
+    }
+    for (size_t i = 0; i < phrase.notes.size(); ++i) {
+        const auto& a = phrase.notes[i];
+        const auto& b = start[i];
+        // In sustained phrases small per-note timing changes accumulate and
+        // then cancel. Never widen the phrase boundaries or accept changed rhythms.
+        const bool last = i + 1 == phrase.notes.size();
+        const double onset = std::abs(a.start - b.start);
+        const double release = std::abs(a.end - b.end);
+        const double length = b.end - b.start;
+        const bool drift = phrase.notes.size() >= 3 && onset <= 0.30 && release <= (last ? 0.15 : 0.30)
+                           && std::abs((a.end - a.start) - length) <= 0.015 + 0.045 * length;
+        if (a.pitch != b.pitch || (!drift && (onset > 0.125 || release > 0.15))
+            || (start + i + 1 != line.end() && start[i + 1].start < b.end - 0.0001)) {
+            return -1;
+        }
+    }
+    return int(start - line.begin());
+}
+}

@@ -229,6 +229,7 @@ FocusScope {
                     NotationRegionsBeingProcessedView {
                         notationViewRect: Qt.rect(notationView.x, notationView.y, notationView.width, notationView.height)
                         notationViewMatrix: notationView.matrix
+                        onMoveRequested: function(dx, dy) { notationView.moveCanvas(dx, dy) }
                     }
                 }
 

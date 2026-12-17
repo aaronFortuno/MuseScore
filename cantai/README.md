@@ -1,0 +1,50 @@
+# Cantai Manager 0.10 · Windows x64
+
+Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
+
+## Prova amb el ZIP de Windows
+
+1. Instal·la MuseHub, MuseSounds i Cantai amb el teu compte. Comprova que tinguis disponible la veu *Ottetto: Choir Sopranos* i el motor local.
+2. Extreu tot el ZIP a una carpeta nova. Tanca les altres instàncies de MuseScore Studio 5 i executa **Obre-Cantai.cmd**. Conserva el nom de l'executable.
+3. Obre **T12-L-01-independent.mscz**. Si cal, assigna la veu de Cantai al mesclador. Activa **Cantai** i comprova que el mode sigui **Manual**.
+4. Demana una presa del fragment del compàs 5. La veu superior té «Can-ta» i la inferior «Vo-la». Comprova el resultat al menú i després en la reproducció conjunta. El resultat sonor amb el motor real està pendent de validació.
+5. Torna a obrir la mateixa partitura i comprova el vincle. Prova una segona presa, escolta les dues i protegeix la que prefereixis abans de revisar **Àudios**.
+
+En mode manual, un fragment sense presa vinculada pot quedar mut, també a l'exportació. El llançador desactiva el processament automàtic en segon pla i aquesta preferència es pot conservar al perfil de MuseScore 5. Les versions poden compartir configuració i memòria cau. Treballa amb còpies i evita la neteja per lots fins que hagis comprovat què està vinculat.
+
+El ZIP d'ús personal conté el programa compilat i la prova sintètica. Les veus, les llicències de Cantai, les preses i els vincles locals no es transfereixen. El botó **Download ZIP** del repositori només descarrega codi font i no inicialitza els submòduls.
+
+## Compilació des del codi
+
+La base és MuseScore `e32154cc04`, amb el submòdul muse `c9eeeaba0a`. Els canvis del motor es guarden a `cantai/muse.patch` i s'apliquen abans de compilar. El submòdul muse_deps conserva la referència oficial. La primera compilació local va utilitzar la memòria cau disponible amb el prebuilt.lock de fe37c95 i optimitzacions desactivades. Les compilacions noves fan servir les dependències oficials i Release.
+
+Per a Windows x64, prepara Git, Python 3.10 o posterior, Visual Studio 2022 amb C++ i l'SDK de Windows, Qt MSVC x64 (localment 6.10.2 amb Qt5Compat, NetworkAuth, ShaderTools i WebSockets), CMake i Ninja. Fes servir un camí curt. Des de la consola x64 de Visual Studio, amb accés a Internet per a les dependències, executa:
+
+```bat
+git clone --branch cantai --single-branch --recurse-submodules https://github.com/aaronFortuno/MuseScore.git MuseScore-Cantai
+cd MuseScore-Cantai
+set "QTDIR=C:\Qt\6.10.2\msvc2022_64"
+cantai\Compila-Cantai.cmd
+```
+
+El ZIP es crea a `build-cantai`. La compilació és incremental. Per actualitzar una còpia de proves sense edicions pròpies, executa aquestes ordres una a una i atura't si alguna falla:
+
+```bat
+python cantai\framework.py unapply
+git pull --ff-only
+git submodule update --init --recursive
+cantai\Compila-Cantai.cmd
+```
+
+## Desenvolupament
+
+- `python cantai/framework.py check` verifica els sis fitxers del motor reproduïts localment.
+- `python cantai/framework.py save` actualitza el pedaç a partir dels fitxers de Cantai del submòdul. Revisa el diff abans de fer commit. Afegeix explícitament al codi de l'script els fitxers nous si s'amplia l'abast.
+- Per a la còpia local ja compilada, executa `python cm-source/cantai/package.py cm-install` des de la carpeta de treball. Utilitza una instal·lació dedicada sense dades personals.
+- Conserva aquesta branca separada de les contribucions a MuseScore. No pugis memòries cau, perfils, partitures de treball o compilacions al codi font.
+
+## Seguiment
+
+La versió 0.10 inclou peticions per fragment, cua, escolta de preses, vinculació a la reproducció, indicadors de canvis, protecció i inventari amb neteja per lots. Queda pendent provar la cua durant la reproducció, el reintent sense Ooh, l'escolta de les capes i la protecció de preses compartides entre partitures.
+
+Codi sota GPLv3. Consulta [LICENSE.txt](../LICENSE.txt).
