@@ -1,4 +1,4 @@
-# Cantai Manager 0.13 · Windows x64
+# Cantai Manager 0.14 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
 
@@ -48,6 +48,12 @@ En mode **Manual**, demana una presa i afegeix-ne dues més amb **+ A la cua**. 
 Si un fragment amb la indicació Ooh no avança en 15 segons, pots reintentar-lo amb **Sense Ooh**. Després de tres minuts sense cap augment del percentatge, el gestor registra la incidència i continua amb la següent petició. Revisa les preses abans de repetir-la. Si edites la partitura, es retiren les peticions pendents per evitar sintetitzar una versió antiga.
 
 Per provar-ho, demana A, B i C durant la reproducció. Mentre A està activa, avança C i comprova que l'ordre sigui A, C, B. Repeteix la prova saltant A. En acabar, torna a iniciar la reproducció per comprovar les preses vinculades.
+
+## Descàrregues de Windows
+
+Cada actualització de la branca `cantai` del fork demana una compilació de Windows x64 a [GitHub Actions](https://github.com/aaronFortuno/MuseScore/actions/workflows/cantai-windows.yml?query=branch%3Acantai). Amb la sessió iniciada a GitHub, obre l'última execució verda i descarrega el ZIP des del resum. Els paquets de proves es conserven fins a 30 dies. Si una compilació nova falla, continua disponible l'anterior mentre no hagi caducat.
+
+Abans de publicar el ZIP, el flux l'extreu en una carpeta temporal i exporta la prova de dues veus a MusicXML amb el programa del paquet. Comprova els vuit compassos i les síl·labes del compàs 5. Per repetir aquesta comprovació localment, executa `python cantai/verify_bundle.py build-cantai`. Aquesta prova no requereix llicència de Cantai ni avalua el resultat sonor.
 
 ## Compilació des del codi
 

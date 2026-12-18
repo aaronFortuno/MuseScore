@@ -11,7 +11,7 @@ where cmake >nul 2>nul || goto prereq
 python --version || goto prereq
 python cantai\framework.py apply || goto fail
 set "dest=%CD%\build-cantai\install"
-cmake -S . -B build-cantai -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_CONFIGURATION=Release -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded -DMUE_BUILD_IMPEXP_MNX_MODULE=OFF -DMUSE_MODULE_DOCKWINDOW_KDDOCKWIDGETS_V2=OFF -DMUSE_MODULE_DIAGNOSTICS_CRASHPAD_CLIENT=OFF -DMUSE_ENABLE_UNIT_TESTS=OFF -DCMAKE_INSTALL_PREFIX="%dest%" || goto fail
+cmake -S . -B build-cantai -G Ninja -DCMAKE_BUILD_TYPE=Release -DMUE_RUN_LRELEASE=ON -DCMAKE_TRY_COMPILE_CONFIGURATION=Release -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded -DMUE_BUILD_IMPEXP_MNX_MODULE=OFF -DMUSE_MODULE_DOCKWINDOW_KDDOCKWIDGETS_V2=OFF -DMUSE_MODULE_DIAGNOSTICS_CRASHPAD_CLIENT=OFF -DMUSE_ENABLE_UNIT_TESTS=OFF -DCMAKE_INSTALL_PREFIX="%dest%" || goto fail
 cmake --build build-cantai --parallel 4 || goto fail
 cmake --install build-cantai || goto fail
 "%QTDIR%\bin\windeployqt.exe" --release --qmldir "%CD%\src" --qmldir "%CD%\muse\framework" --no-translations "%dest%\bin\MuseScoreStudio5.exe" || goto fail
@@ -26,5 +26,5 @@ exit /b 1
 echo Comprova les eines a cantai\README.md i el valor de QTDIR.
 :fail
 echo No s'ha completat el paquet. Revisa el missatge anterior.
-pause
+if not defined CI pause
 exit /b 1
