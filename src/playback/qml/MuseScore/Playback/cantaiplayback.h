@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "cantaiwaves.h"
+#include <QCoreApplication>
 #include "musesampler/internal/cantailocalclips.h"
 #include <atomic>
 
@@ -122,8 +123,8 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
                 // A failed/queued request has no WAV. It is not an outdated recording.
                 if (!isolatedWaves({ take }, inv.chunksPath).empty()) {
                     const auto reason = changed && old.section('/', 0, 0) == t.content.section('/', 0, 0)
-                                        ? QStringLiteral("Ha canviat la lletra.")
-                                        : QStringLiteral("Les notes o la durada ja no coincideixen.");
+                                        ? QCoreApplication::translate("cantai", "Lyrics changed.")
+                                        : QCoreApplication::translate("cantai", "Notes or duration no longer match.");
                     out.stale[take] = reason;
                     out.stale[t.code] = reason;
                     if (choice.startsWith(take + "-")) {

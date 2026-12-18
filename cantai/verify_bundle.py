@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,36 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from package import NAME, SCORE
+
+
+def check_translations(app):
+    repo = Path(__file__).resolve().parents[1]
+    playback = repo / "src/playback/qml/MuseScore/Playback"
+    calls = re.compile(r'(?:qsTranslate|QCoreApplication::translate)\("cantai", ("(?:\\.|[^"\\])*")')
+    sources = set()
+    for name in ("NotationRegionsBeingProcessedView.qml", "notationregionsbeingprocessedmodel.cpp",
+                 "cantaiplayback.h", "cantaistorage.h"):
+        sources.update(json.loads(s) for s in calls.findall((playback / name).read_text(encoding="utf-8")))
+    if not sources:
+        raise ValueError("Missing Cantai translation sources")
+
+    for lang in ("ca", "es", "fr"):
+        basename = "cantai_" + lang
+        if not (app / "locale" / (basename + ".qm")).stat().st_size:
+            raise ValueError(f"Empty catalog {basename}")
+        doc = ET.parse(repo / "share/locale" / (basename + ".ts"))
+        found = set()
+        for message in doc.findall("context[name='cantai']/message"):
+            source = message.findtext("source")
+            value = message.findtext("translation")
+            if not value or message.find("translation").get("type") or source in found:
+                raise ValueError(f"Invalid translation in {basename}: {source}")
+            if sorted(re.findall(r"%\d+", value)) != sorted(re.findall(r"%\d+", source)):
+                raise ValueError(f"Placeholders do not match in {basename}: {source}")
+            found.add(source)
+        if found != sources:
+            raise ValueError(f"Translation mismatch in {basename}: {found ^ sources}")
+    print(f"Checked {len(sources)} messages in each Cantai catalog")
 
 
 def verify(directory):
@@ -25,6 +56,7 @@ def verify(directory):
         for file in ("Obre-Cantai.cmd", "LLEGEIX-ME.md", "LICENSE.txt", SCORE + ".mscz"):
             if not (app / file).is_file():
                 raise ValueError(f"Missing file {file}")
+        check_translations(app)
         out = root / "score.musicxml"
         jobs = root / "jobs.json"
         jobs.write_text(json.dumps([{"in": str(app / (SCORE + ".mscz")), "out": [str(out)]}]), encoding="utf-8")

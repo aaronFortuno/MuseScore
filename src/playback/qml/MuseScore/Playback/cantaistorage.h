@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "cantaiwaves.h"
+#include <QCoreApplication>
 #include <QSet>
 
 namespace mu::playback::cantai {
@@ -148,23 +149,23 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
             }
             QStringList reasons;
             if (kept.contains(take)) {
-                reasons << QStringLiteral("Vinculada");
+                reasons << QCoreApplication::translate("cantai", "Linked");
             } else if (choices.contains(take)) {
-                reasons << QStringLiteral("Tria desada");
+                reasons << QCoreApplication::translate("cantai", "Saved choice");
             }
             if (prefs.value("protected/" + take).toBool()) {
-                reasons << QStringLiteral("Protegida");
+                reasons << QCoreApplication::translate("cantai", "Protected");
             }
             if (stars.contains(take)) {
-                reasons << QStringLiteral("Preferida");
+                reasons << QCoreApplication::translate("cantai", "Favorite");
             }
             if (owners.value(take) != 1) {
-                reasons << QStringLiteral("Compartida");
+                reasons << QCoreApplication::translate("cantai", "Shared");
             }
             if (!verified || label.isEmpty()) {
-                reasons << QStringLiteral("Sense verificar");
+                reasons << QCoreApplication::translate("cantai", "Unverified");
             }
-            const auto title = label.isEmpty() ? QStringLiteral("Fragment sense localitzar")
+            const auto title = label.isEmpty() ? QCoreApplication::translate("cantai", "Fragment not found")
                 : label.value("name").toString().simplified() + " · V" + label.value("voice").toString() + " · " + label.value("span").toString();
             rows.append(QVariantMap{ { "code", code }, { "take", take }, { "title", title }, { "files", files },
                                      { "bytes", bytes }, { "reason", reasons.join(" · ") },
@@ -174,7 +175,7 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
         for (const auto& value : std::as_const(rows)) {
             auto row = value.toMap();
             if (row["reason"].toString().isEmpty() && (!hasBackup || !takes.contains(current))) {
-                row["reason"] = QStringLiteral("Sense recanvi vinculat");
+                row["reason"] = QCoreApplication::translate("cantai", "No linked replacement");
             }
             report.rows.append(row);
         }

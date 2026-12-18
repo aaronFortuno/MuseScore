@@ -59,6 +59,8 @@ class NotationRegionsBeingProcessedModel : public QAbstractListModel, public mus
     Q_PROPERTY(QVariantList storageRows READ storageRows NOTIFY storageChanged)
     Q_PROPERTY(bool storageBusy READ storageBusy NOTIFY storageChanged)
     Q_PROPERTY(QString storageStatus READ storageStatus NOTIFY storageChanged)
+    Q_PROPERTY(bool clipScanning READ clipScanning NOTIFY clipsChanged)
+    Q_PROPERTY(bool clipError READ clipError NOTIFY clipsChanged)
     Q_PROPERTY(QString clipStatus READ clipStatus NOTIFY clipsChanged)
     Q_PROPERTY(QVariantMap assignments READ assignments NOTIFY assignmentsChanged)
     Q_PROPERTY(QVariantMap outdated READ outdated NOTIFY assignmentsChanged)
@@ -128,6 +130,8 @@ public:
     bool rendering() const { return m_rendering || !m_queue.empty(); }
     QString message() const { return m_message; }
     QVariantList clips() const { return m_clips; }
+    bool clipScanning() const { return m_clipState == ClipState::Scanning; }
+    bool clipError() const { return m_clipState == ClipState::Error; }
     QString clipStatus() const { return m_clipStatus; }
     QString playingClip() const { return m_playingClip; }
     Q_INVOKABLE QPointF canvasShift(int row, double x, double y) const;
@@ -232,6 +236,8 @@ private:
     bool canCleanStorage() const;
     void scanStorage(const QStringList& ids, const QString& result = {});
     void moveTakes(QStringList ids, int moved, int revision);
+    enum class ClipState { Idle, Scanning, Error };
+    ClipState m_clipState = ClipState::Idle;
     QString m_clipStatus;
     QString m_playingClip;
     QTimer m_clipTimer;

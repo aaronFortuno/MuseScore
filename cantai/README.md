@@ -1,4 +1,4 @@
-# Cantai Manager 0.14 · Windows x64
+# Cantai Manager 0.15 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
 
@@ -13,6 +13,18 @@ Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal loca
 En mode manual, un fragment sense presa vinculada pot quedar mut, també a l'exportació. El llançador desactiva el processament automàtic en segon pla i aquesta preferència es pot conservar al perfil de MuseScore 5. Les versions poden compartir configuració i memòria cau. Treballa amb còpies i evita la neteja per lots fins que hagis comprovat què està vinculat.
 
 El ZIP d'ús personal conté el programa compilat i la prova sintètica. Les veus, les llicències de Cantai, les preses i els vincles locals no es transfereixen. El botó **Download ZIP** del repositori només descarrega codi font i no inicialitza els submòduls.
+
+## Language and keyboard access
+
+Cantai follows the language in MuseScore’s general preferences. Restart MuseScore after a change. The controls support Catalan, English, French and Spanish. Other languages use English unless MuseScore loads a supported fallback. Changing the interface language does not translate lyrics or change the singing language.
+
+Open **Cantai → List**, choose a passage and select **Open fragment**. Use MuseScore’s panel navigation and arrow keys to reach the controls. Press **Enter** to activate a button and **Esc** to close the panel. In manual mode, generate missing takes before exporting.
+
+## Idioma i teclat
+
+La interfície segueix l’idioma de les preferències generals de MuseScore. Reinicia el programa després de canviar-lo. La lletra, l’idioma de cant i les vinculacions de les preses es mantenen. Per accedir als fragments amb el teclat, entra al panell **Cantai** amb la navegació de MuseScore, utilitza les fletxes i activa els botons amb **Retorn**. A **Llista** tria el passatge i prem **Obre el fragment**. Prem **Esc** per tancar el desplegable.
+
+En seleccionar una presa, el botó ★ marca o desmarca la mostra seleccionada com a preferida. Si hi ha diverses capes, comprova la lletra seleccionada. El clic dret continua disponible. Marcar una preferida evita que s’elimini i conserva la tria de reproducció.
 
 ## Controls sobre la partitura
 
@@ -88,6 +100,8 @@ cantai\Compila-Cantai.cmd
 
 La versió 0.13 reutilitza els components de MuseScore per als botons, les icones, les llistes i la navegació. Per revisar-la, prova els temes clar i fosc i redueix l'amplada de la vista. Comprova que els menús no tapin els seus propis controls i que una selecció es mantingui mentre obres el fragment. Verifica també que en una partitura sense Cantai no aparegui la barra.
 
-La interfície experimental continua en català. Abans d'enviar una proposta al projecte principal convé separar els textos traduïbles dels estats interns i provar el recorregut amb teclat i lector de pantalla. Queda pendent validar amb el motor real la cua durant la reproducció, el reintent sense Ooh i el resultat sonor de les capes.
+La versió 0.15 fa servir el context de traducció `cantai` de Qt. El text original és en anglès. Per afegir un idioma, tradueix un catàleg `share/locale/cantai_<idioma>.ts` amb Qt Linguist, conserva els marcadors `%1`, `%2` i `%3`, i torna a configurar CMake. El procés de compilació instal·la els `.qm` a `locale`. Els estats de cerca i d’error són independents del text mostrat.
+
+Queda pendent la prova amb lector de pantalla i validar amb el motor real la cua durant la reproducció, el reintent sense Ooh i el resultat sonor de les capes.
 
 Codi sota GPLv3. Consulta [LICENSE.txt](../LICENSE.txt).

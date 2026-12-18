@@ -321,7 +321,7 @@ Item {
                     width: band.pill ? 50 : 20
                     height: 20
                     Accessible.role: Accessible.Button
-                    Accessible.name: band.entry ? band.entry.name + ", veu " + band.voice + ", " + band.entry.span : ""
+                    Accessible.name: band.entry ? qsTranslate("cantai", "%1, voice %2, %3").arg(band.entry.name).arg(band.voice).arg(band.entry.span) : ""
                     Accessible.onPressAction: root.openAt(band.index, true)
                     Rectangle {
                         anchors.centerIn: parent
@@ -404,19 +404,19 @@ Item {
         visible: regionsModel.hasCantai
         CantaiButton {
             navigation.order: 1
-            text: regionsModel.manual ? "Manual" : "Auto"
+            text: regionsModel.manual ? qsTranslate("cantai", "Manual") : qsTranslate("cantai", "Auto")
             accentButton: regionsModel.manual
             visible: root.review
             enabled: !regionsModel.rendering
             onClicked: regionsModel.manual = !regionsModel.manual
-            toolTipTitle: regionsModel.manual ? "Síntesi manual" : "Síntesi automàtica"
-            toolTipDescription: "Manual només reprodueix els WAV vinculats, també en exportar. Auto permet que MuseSampler sintetitzi."
+            toolTipTitle: regionsModel.manual ? qsTranslate("cantai", "Manual synthesis") : qsTranslate("cantai", "Automatic synthesis")
+            toolTipDescription: qsTranslate("cantai", "Manual mode plays only linked WAVs, including on export. Auto lets MuseSampler synthesize audio.")
         }
         CantaiButton {
             navigation.order: 2
-            text: buttons.compact ? "" : "Selecció"
+            text: buttons.compact ? "" : qsTranslate("cantai", "Selection")
             icon: IconCode.FIT_SELECTION
-            toolTipTitle: "Genera àudio per a la selecció"
+            toolTipTitle: qsTranslate("cantai", "Generate audio for the selection")
             visible: root.review
             accentButton: root.selecting
             onClicked: {
@@ -430,7 +430,7 @@ Item {
         CantaiButton {
             navigation.order: 3
             text: "ID"
-            toolTipTitle: "Mostra la veu, els compassos i el codi del fragment"
+            toolTipTitle: qsTranslate("cantai", "Show the voice, measures and fragment ID")
             accentButton: root.labels
             visible: root.review
             onClicked: root.labels = !root.labels
@@ -439,10 +439,10 @@ Item {
             id: listButton
             objectName: "cantaiListButton"
             navigation.order: 4
-            text: buttons.compact ? "" : "Llista"
+            text: buttons.compact ? "" : qsTranslate("cantai", "List")
             icon: IconCode.LIST
             accentButton: root.showList
-            toolTipTitle: "Fragments de Cantai"
+            toolTipTitle: qsTranslate("cantai", "Cantai fragments")
             visible: root.review
             onClicked: {
                 root.dismiss()
@@ -454,9 +454,9 @@ Item {
             id: storageButton
             navigation.order: 5
             objectName: "cantaiStorageButton"
-            text: buttons.compact ? "" : "Àudios"
+            text: buttons.compact ? "" : qsTranslate("cantai", "Audio")
             icon: IconCode.WAVEFORM
-            toolTipTitle: "Revisa les preses de la partitura"
+            toolTipTitle: qsTranslate("cantai", "Review takes for this score")
             accentButton: root.showStorage
             visible: root.review
             onClicked: {
@@ -470,7 +470,7 @@ Item {
             navigation.order: 6
             icon: IconCode.AUDIO
             toolTipTitle: "Cantai"
-            toolTipDescription: "Mostra o amaga els controls. El recompte indica quants fragments tenen àudio vinculat."
+            toolTipDescription: qsTranslate("cantai", "Show or hide controls. The count shows how many fragments have linked audio.")
             accentButton: root.review
             text: "Cantai   " + (regionsModel.scanning || regionsModel.preparing ? "…"
                                 : Object.keys(regionsModel.assignments).length + "/" + root.entries.length)
@@ -487,7 +487,7 @@ Item {
     Surface {
         id: notice
         z: 15
-        visible: root.review && (root.selecting || regionsModel.rendering || !!regionsModel.message || (root.audioOpen && regionsModel.clipStatus.startsWith("No s’ha")))
+        visible: root.review && (root.selecting || regionsModel.rendering || !!regionsModel.message || (root.audioOpen && regionsModel.clipError))
         anchors.right: buttons.right
         y: buttons.y + buttons.height + 5
         readonly property int waiting: regionsModel.pending.length
@@ -503,8 +503,8 @@ Item {
             x: 10
             y: (notice.barHeight - height) / 2
             width: Math.max(50, parent.width - actions.width - 22)
-            text: root.selecting ? "Tria la veu de l’interval en un sol pentagrama."
-                                 : regionsModel.message || (regionsModel.rendering ? "Preparant la cua…" : regionsModel.clipStatus)
+            text: root.selecting ? qsTranslate("cantai", "Select a range on one staff and choose a voice.")
+                                 : regionsModel.message || (regionsModel.rendering ? qsTranslate("cantai", "Preparing queue…") : regionsModel.clipStatus)
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
         }
@@ -533,22 +533,22 @@ Item {
             CantaiButton {
                 navigation.order: 14
                 visible: !root.selecting && regionsModel.offerNoOoh
-                text: "Sense Ooh"
+                text: qsTranslate("cantai", "Without Ooh")
                 accentButton: true
                 onClicked: regionsModel.retryNoOoh()
             }
             CantaiButton {
                 navigation.order: 15
                 visible: !root.selecting && notice.waiting > 0
-                text: "Cua · " + notice.waiting
+                text: qsTranslate("cantai", "Queue · %1").arg(notice.waiting)
                 accentButton: notice.expanded
                 onClicked: notice.expanded = !notice.expanded
             }
             CantaiButton {
                 navigation.order: 16
                 icon: root.selecting || !regionsModel.rendering ? IconCode.CROSS : IconCode.STOP
-                text: root.selecting || !regionsModel.rendering ? "" : notice.waiting ? "Atura tot" : "Atura"
-                toolTipTitle: text || "Tanca"
+                text: root.selecting || !regionsModel.rendering ? "" : notice.waiting ? qsTranslate("cantai", "Stop all") : qsTranslate("cantai", "Stop")
+                toolTipTitle: text || qsTranslate("cantai", "Close")
                 onClicked: {
                     if (root.selecting) {
                         root.selecting = false
@@ -558,7 +558,7 @@ Item {
                         regionsModel.cancelRender()
                     else {
                         regionsModel.clearMessage()
-                        if (regionsModel.clipStatus.startsWith("No s’ha"))
+                        if (regionsModel.clipError)
                             root.dismiss()
                     }
                 }
@@ -574,7 +574,7 @@ Item {
             LabelText {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - skipButton.width - 18
-                text: "Ara   " + regionsModel.activeLabel
+                text: qsTranslate("cantai", "Now   %1").arg(regionsModel.activeLabel)
 
                 font.weight: Font.DemiBold
             }
@@ -586,7 +586,7 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Salta aquesta"
+                text: qsTranslate("cantai", "Skip this request")
                 mouseArea.onPressed: pressedJob = regionsModel.activeJob
                 onClicked: {
                     regionsModel.skipActive(pressedJob < 0 ? regionsModel.activeJob : pressedJob)
@@ -625,13 +625,13 @@ Item {
                     CantaiButton {
                         navigation.order: 20 + pendingActions.position * 2
                         visible: pendingActions.position > 0
-                        text: "Fes-la primera"
+                        text: qsTranslate("cantai", "Move to front")
                         onClicked: regionsModel.promotePending(pendingActions.position)
                     }
                     CantaiButton {
                         navigation.order: 21 + pendingActions.position * 2
                         icon: IconCode.CROSS
-                        toolTipTitle: "Retira la petició de la cua"
+                        toolTipTitle: qsTranslate("cantai", "Remove request from queue")
                         onClicked: regionsModel.removePending(pendingActions.position)
                     }
                 }
@@ -663,7 +663,7 @@ Item {
         }
         function summary(items) {
             const files = items.reduce((n, r) => n + r.files.length, 0)
-            return items.length + (items.length === 1 ? " presa" : " preses") + " · " + files + " WAV · "
+            return qsTranslate("cantai", "Takes: %1").arg(items.length) + " · " + files + " WAV · "
                    + size(items.reduce((n, r) => n + r.bytes, 0))
         }
         function reset() {
@@ -694,7 +694,7 @@ Item {
             height: 28
             width: parent.width - 155
             font: ui.theme.largeBodyBoldFont
-            text: storage.confirming ? "Revisa la selecció" : "Preses de la partitura"
+            text: storage.confirming ? qsTranslate("cantai", "Review selection") : qsTranslate("cantai", "Takes in this score")
         }
         Row {
             anchors.right: parent.right
@@ -704,7 +704,7 @@ Item {
             CantaiButton {
                 navigation.order: cantaiPanel.contentOrder
                 visible: !storage.confirming
-                text: "Actualitza"
+                text: qsTranslate("cantai", "Refresh")
                 enabled: !storage.busy
 
                 onClicked: regionsModel.inspectStorage()
@@ -712,7 +712,7 @@ Item {
             CantaiButton {
                 navigation.order: cantaiPanel.contentOrder + 1
                 icon: IconCode.CROSS
-                toolTipTitle: "Tanca"
+                toolTipTitle: qsTranslate("cantai", "Close")
                 onClicked: root.showStorage = false
             }
         }
@@ -731,20 +731,20 @@ Item {
             spacing: 6
             CantaiButton {
                 navigation.order: cantaiPanel.contentOrder + 2
-                text: "Totes"
+                text: qsTranslate("cantai", "All")
                 accentButton: !storage.candidatesOnly
                 onClicked: storage.candidatesOnly = false
             }
             CantaiButton {
                 navigation.order: cantaiPanel.contentOrder + 3
-                text: "Eliminables · " + storage.eligible.length
+                text: qsTranslate("cantai", "Removable · %1").arg(storage.eligible.length)
                 accentButton: storage.candidatesOnly
                 onClicked: storage.candidatesOnly = true
             }
             CantaiButton {
                 navigation.order: cantaiPanel.contentOrder + 4
                 visible: storage.eligible.length > 0
-                text: storage.chosen.length === storage.eligible.length ? "Desmarca-ho tot" : "Tria-les totes"
+                text: storage.chosen.length === storage.eligible.length ? qsTranslate("cantai", "Deselect all") : qsTranslate("cantai", "Select all")
                 onClicked: storage.selected = storage.chosen.length === storage.eligible.length ? [] : storage.eligible.map(r => r.take)
             }
         }
@@ -754,7 +754,7 @@ Item {
             visible: storage.confirming
             width: parent.width - 28
             color: root.warningColor
-            text: "S’enviaran a la paperera totes les capes d’aquestes preses."
+            text: qsTranslate("cantai", "All layers of these takes will go to the Recycle Bin.")
             wrapMode: Text.WordWrap
         }
         ListView {
@@ -821,14 +821,14 @@ Item {
                     font.pixelSize: root.smallSize
                     color: ui.theme.fontPrimaryColor
                     text: "#" + takeRow.modelData.code.slice(0, 4) + " · " + takeRow.modelData.take.slice(2, 8)
-                          + " · " + takeRow.modelData.date + (takeRow.modelData.noOoh ? " · Sense Ooh" : "")
+                          + " · " + takeRow.modelData.date + (takeRow.modelData.noOoh ? " · " + qsTranslate("cantai", "Without Ooh") : "")
                 }
                 LabelText {
                     x: 35
                     y: 43
                     width: parent.width - 74
                     color: takeRow.modelData.reason ? root.linkedColor : root.warningColor
-                    text: takeRow.modelData.reason || (takeRow.modelData.stale ? "Versió anterior · Ha canviat la partitura" : "Alternativa sense vincular")
+                    text: takeRow.modelData.reason || (takeRow.modelData.stale ? qsTranslate("cantai", "Earlier version · Score changed") : qsTranslate("cantai", "Unlinked alternative"))
                 }
                 LabelText {
                     id: names
@@ -847,7 +847,7 @@ Item {
                     anchors.rightMargin: 7
                     y: 30
                     icon: IconCode.CHEVRON_RIGHT
-                    toolTipTitle: "Obre el fragment"
+                    toolTipTitle: qsTranslate("cantai", "Open fragment")
                     onClicked: {
                         root.showStorage = false
                         root.openFromList(takeRow.fragment)
@@ -861,7 +861,7 @@ Item {
             y: 119
             width: parent.width - 34
             wrapMode: Text.WordWrap
-            text: storage.candidatesOnly ? "Cap presa es pot eliminar en lot." : "Encara no hi ha preses aïllades amb WAV en aquesta partitura."
+            text: storage.candidatesOnly ? qsTranslate("cantai", "No takes can be removed in bulk.") : qsTranslate("cantai", "This score has no individual takes with WAV files yet.")
         }
         LabelText {
             x: 14
@@ -870,11 +870,11 @@ Item {
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
             color: ui.theme.fontPrimaryColor
-            text: storage.confirming ? "Per recuperar espai al disc caldrà buidar la paperera de Windows."
+            text: storage.confirming ? qsTranslate("cantai", "Empty the Windows Recycle Bin to free up disk space.")
                   : regionsModel.storageStatus && (storage.busy || !storage.chosen.length) ? regionsModel.storageStatus
                   : storage.chosen.length ? storage.summary(storage.chosen)
-                  : storage.eligible.length ? "Tria les alternatives que vulguis descartar. Prem › per obrir el fragment."
-                  : storage.rows.length ? "Es conserven totes les preses. Cap alternativa eliminable." : "Només s’hi mostren preses generades a demanda."
+                  : storage.eligible.length ? qsTranslate("cantai", "Select alternatives to discard. Press › to open a fragment.")
+                  : storage.rows.length ? qsTranslate("cantai", "All takes are retained. No alternatives can be removed.") : qsTranslate("cantai", "Only on-demand takes are shown.")
         }
         Row {
             anchors.right: parent.right
@@ -884,14 +884,14 @@ Item {
             CantaiButton {
                 navigation.order: storage.footerOrder
                 visible: storage.confirming
-                text: "Enrere"
+                text: qsTranslate("cantai", "Back")
                 onClicked: storage.confirming = false
             }
             CantaiButton {
                 navigation.order: storage.footerOrder + 1
                 objectName: "cantaiReviewBatch"
                 visible: storage.chosen.length > 0 && !storage.confirming
-                text: "Revisa la selecció"
+                text: qsTranslate("cantai", "Review selection")
                 accentButton: true
                 onClicked: storage.confirming = true
             }
@@ -899,7 +899,7 @@ Item {
                 navigation.order: storage.footerOrder + 2
                 objectName: "cantaiConfirmBatch"
                 visible: storage.confirming
-                text: "Envia a la paperera"
+                text: qsTranslate("cantai", "Move to Recycle Bin")
                 icon: IconCode.DELETE_TANK
                 iconColor: root.destructiveColor
                 onClicked: {
@@ -930,7 +930,7 @@ Item {
             x: 14
             y: 11
             height: 26
-            text: "Fragments de Cantai"
+            text: qsTranslate("cantai", "Cantai fragments")
             font: ui.theme.largeBodyBoldFont
         }
         CantaiButton {
@@ -938,7 +938,7 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: 10
             y: 10
-            text: regionsModel.scanning ? "Llegint…" : "Actualitza"
+            text: regionsModel.scanning ? qsTranslate("cantai", "Reading…") : qsTranslate("cantai", "Refresh")
             enabled: !regionsModel.scanning
             onClicked: regionsModel.refreshFragments()
         }
@@ -947,7 +947,7 @@ Item {
             y: 42
             width: parent.width - 28
             color: ui.theme.fontPrimaryColor
-            text: root.entries.length + " passatges   ·   " + regionsModel.inventoryInfo
+            text: qsTranslate("cantai", "Passages: %1").arg(root.entries.length) + "   ·   " + regionsModel.inventoryInfo
         }
         LabelText {
             visible: !root.entries.length
@@ -956,8 +956,8 @@ Item {
             width: parent.width - 32
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
-            text: regionsModel.scanning ? "Cercant coincidències…" :
-                  "Cap coincidència inequívoca amb les notes actuals. Quan acabi la síntesi, prem Actualitza."
+            text: regionsModel.scanning ? qsTranslate("cantai", "Finding matches…") :
+                  qsTranslate("cantai", "No unique match for the current notes. Press Refresh when synthesis finishes.")
         }
         ListView {
             id: list
@@ -976,7 +976,7 @@ Item {
                 objectName: "cantaiFragment" + index
                 navigation.panel: cantaiPanel
                 navigation.order: cantaiPanel.contentOrder + 1 + index * 2
-                navigation.accessible.name: modelData.name + " " + modelData.span + ", veu " + modelData.voice
+                navigation.accessible.name: qsTranslate("cantai", "%1, voice %2, %3").arg(modelData.name).arg(modelData.voice).arg(modelData.span)
                 onNavigationActivated: list.positionViewAtIndex(line.index, ListView.Contain)
                 required property int index
                 required property var modelData
@@ -1022,8 +1022,8 @@ Item {
                     y: 28
                     width: parent.width - 23
                     color: ui.theme.fontPrimaryColor
-                    text: line.modelData.name.replace(/\s+/g, " ") + "   ·   " + line.modelData.requests.length
-                          + (line.modelData.requests.length === 1 ? " petició" : " peticions")
+                    text: line.modelData.name.replace(/\s+/g, " ") + "   ·   "
+                          + qsTranslate("cantai", "Requests: %1").arg(line.modelData.requests.length)
                 }
                 LabelText {
                     x: 15
@@ -1032,7 +1032,7 @@ Item {
                     width: parent.width - 24
                     color: ui.theme.fontPrimaryColor
                     font.pixelSize: root.smallSize
-                    text: line.modelData.unlinked ? "Sense petició identificada de manera única" : "ID de petició   ·   inici   ·   idioma   ·   capes"
+                    text: line.modelData.unlinked ? qsTranslate("cantai", "No uniquely identified request") : qsTranslate("cantai", "Request ID   ·   start   ·   language   ·   layers")
                 }
                 TextEdit {
                     id: details
@@ -1054,7 +1054,7 @@ Item {
                     visible: line.chosen
                     x: 14
                     y: 82 + details.implicitHeight
-                    text: "Obre el fragment"
+                    text: qsTranslate("cantai", "Open fragment")
                     icon: IconCode.CHEVRON_RIGHT
                     accentButton: true
                     onClicked: root.openFromList(line.index)
@@ -1067,7 +1067,7 @@ Item {
             width: parent.width - 28
             font.pixelSize: root.smallSize
             color: ui.theme.fontPrimaryColor
-            text: "Vincle per notes i temps. El codi identifica el\npassatge, no confirma quin WAV està actiu."
+            text: qsTranslate("cantai", "Linked by notes and timing. The ID identifies\nthe passage, not the active WAV.")
         }
     }
 
@@ -1251,14 +1251,14 @@ Item {
                 width: Math.max(54, 4.5 * ui.theme.bodyFont.pixelSize)
                 text: root.selectedCode.slice(0, 4).toLowerCase() + "…"
                 tone: clipPanel.warning ? root.warningColor : ui.theme.accentColor
-                toolTipTitle: clipPanel.info + " · #" + root.selectedCode + "\nClic per veure els detalls"
+                toolTipTitle: clipPanel.info + " · #" + root.selectedCode + "\n" + qsTranslate("cantai", "Click for details")
                 onClicked: clipPanel.show("info")
             }
             Bubble {
                 navigation.order: cantaiPanel.contentOrder + 1
                 visible: clipPanel.paged
                 icon: IconCode.CHEVRON_LEFT
-                toolTipTitle: "Anteriors"
+                toolTipTitle: qsTranslate("cantai", "Previous")
                 onClicked: {
                     root.pinMenu()
                     clipPanel.page = clipPanel.page > 0 ? clipPanel.page - 1 : Math.ceil(clipPanel.total / clipPanel.perPage) - 1
@@ -1294,14 +1294,15 @@ Item {
                     }
                     border.width: sample.locked || modelData.some(w => w.starred) ? 2 : 0
                     border.color: sample.locked ? root.protectedColor : root.warningColor
-                    toolTipTitle: "Presa " + num + (warning ? " · " + warning : "")
-                    toolTipDescription: (inScore ? (clipPanel.link.replace ? "A la partitura · " : "Mode manual · ") : "")
-                          + (inScore && clipPanel.link.partial ? "Només als trams lliures · " : "")
-                          + (sample.noOoh ? "Presa sense Ooh" : sample.take ? "Presa aïllada" : "WAV candidat")
-                          + (modelData.length > 1 ? " · " + modelData.length + " capes" : "")
-                          + (sample.locked ? " · Protegida" : "") + "\n"
+                    toolTipTitle: qsTranslate("cantai", "Take %1").arg(num) + (warning ? " · " + warning : "")
+                    navigation.accessible.name: toolTipTitle + ", " + toolTipDescription
+                    toolTipDescription: (inScore ? (clipPanel.link.replace ? qsTranslate("cantai", "In score") + " · " : qsTranslate("cantai", "Manual mode") + " · ") : "")
+                          + (inScore && clipPanel.link.partial ? qsTranslate("cantai", "Only in gaps") + " · " : "")
+                          + (sample.noOoh ? qsTranslate("cantai", "Take without Ooh") : sample.take ? qsTranslate("cantai", "Individual take") : qsTranslate("cantai", "Candidate WAV"))
+                          + (modelData.length > 1 ? " · " + qsTranslate("cantai", "Layers: %1").arg(modelData.length) : "")
+                          + (sample.locked ? " · " + qsTranslate("cantai", "Protected") : "") + "\n"
                           + (sample.ms / 1000).toFixed(1) + " s · " + sample.date
-                          + "\nClic per escoltar o aturar · Botó dret per marcar ★"
+                          + "\n" + qsTranslate("cantai", "Press to play or stop · Right-click to toggle favorite")
                     onClicked: clipPanel.audition(sample)
                     onSecondary: {
                         const id = sample.id
@@ -1314,7 +1315,7 @@ Item {
                 navigation.order: cantaiPanel.contentOrder + 7
                 visible: clipPanel.paged
                 icon: IconCode.CHEVRON_RIGHT
-                toolTipTitle: "Següents"
+                toolTipTitle: qsTranslate("cantai", "Next")
                 onClicked: {
                     root.pinMenu()
                     clipPanel.page = (clipPanel.page + 1) % Math.ceil(clipPanel.total / clipPanel.perPage)
@@ -1323,8 +1324,8 @@ Item {
             Bubble {
                 navigation.order: cantaiPanel.contentOrder + 8
                 visible: !clipPanel.total
-                icon: regionsModel.scanning || regionsModel.clipStatus.startsWith("Comparant") ? IconCode.CLOCK : IconCode.QUESTION_MARK
-                toolTipTitle: "Sense WAV identificat. Això no confirma que falti àudio."
+                icon: regionsModel.scanning || regionsModel.clipScanning ? IconCode.CLOCK : IconCode.QUESTION_MARK
+                toolTipTitle: qsTranslate("cantai", "No WAV identified. Audio may still be available.")
                 onClicked: clipPanel.show("info")
             }
             Bubble {
@@ -1332,7 +1333,7 @@ Item {
                 visible: clipPanel.canAssign
                 icon: IconCode.TICK
                 tone: root.linkedColor
-                toolTipTitle: "Fes servir la mostra seleccionada a la partitura"
+                toolTipTitle: qsTranslate("cantai", "Use the selected sample in the score")
                 onClicked: {
                     root.pinMenu()
                     regionsModel.assignClip(root.selectedCode, clipPanel.chosenId, clipPanel.chosenStamp, false)
@@ -1342,7 +1343,7 @@ Item {
                 navigation.order: cantaiPanel.contentOrder + 10
                 objectName: "cantaiRender"
                 icon: IconCode.UPDATE
-                toolTipTitle: "Processa només aquesta veu i aquest interval"
+                toolTipTitle: qsTranslate("cantai", "Render only this voice and range")
                 onClicked: clipPanel.show("render")
             }
             Bubble {
@@ -1350,7 +1351,7 @@ Item {
                 objectName: "cantaiTrash"
                 icon: IconCode.DELETE_TANK
                 tone: root.destructiveColor
-                toolTipTitle: "Envia el WAV seleccionat a la paperera"
+                toolTipTitle: qsTranslate("cantai", "Move the selected WAV to the Recycle Bin")
                 onClicked: clipPanel.show("trash")
             }
         }
@@ -1368,7 +1369,7 @@ Item {
                 LabelText {
                     height: 25
                     verticalAlignment: Text.AlignVCenter
-                    text: clipPanel.layers.length > 1 ? "Capes" : clipPanel.selected && clipPanel.selected.take ? "Presa" : "WAV"
+                    text: clipPanel.layers.length > 1 ? qsTranslate("cantai", "Layers") : clipPanel.selected && clipPanel.selected.take ? qsTranslate("cantai", "Take") : "WAV"
                 }
                 Repeater {
                     model: clipPanel.inspecting && clipPanel.layers.length > 1 ? clipPanel.layers : []
@@ -1393,8 +1394,10 @@ Item {
                             radius: 4
                             color: root.warningColor
                         }
-                        toolTipTitle: (linked ? "Vinculada · " : "") + (modelData.starred ? "★ " : "") + modelData.file + ".wav"
-                              + "\nClic per escoltar · ✓ per vincular · Botó dret per marcar ★"
+                        toolTipTitle: qsTranslate("cantai", "Layer %1").arg(clipPanel.layerName(index)) + " · "
+                                      + (linked ? qsTranslate("cantai", "Linked") + " · " : "")
+                                      + (modelData.starred ? qsTranslate("cantai", "Favorite") + " · " : "") + modelData.file + ".wav"
+                              + "\n" + qsTranslate("cantai", "Press to listen · ✓ to link · Right-click to toggle favorite")
                         onClicked: clipPanel.audition(modelData)
                         onSecondary: regionsModel.toggleFavourite(modelData.id)
                     }
@@ -1404,7 +1407,9 @@ Item {
                     objectName: "cantaiProtect"
                     accentButton: !!clipPanel.selected && clipPanel.selected.locked
                     icon: accentButton ? IconCode.LOCK_CLOSED : IconCode.LOCK_OPEN
-                    text: (accentButton ? "Desprotegeix" : "Protegeix") + (clipPanel.selected && clipPanel.selected.take ? " presa" : " WAV")
+                    text: clipPanel.selected && clipPanel.selected.take
+                          ? (accentButton ? qsTranslate("cantai", "Unprotect take") : qsTranslate("cantai", "Protect take"))
+                          : (accentButton ? qsTranslate("cantai", "Unprotect WAV") : qsTranslate("cantai", "Protect WAV"))
                     onClicked: regionsModel.setProtected(clipPanel.chosenId, clipPanel.chosenStamp, !accentButton)
                 }
             }
@@ -1413,19 +1418,28 @@ Item {
                 width: parent.width
                 spacing: 5
                 CantaiButton {
+                    objectName: "cantaiFavourite"
                     navigation.order: clipPanel.actionOrder + 1
-                    objectName: "cantaiCompare"
-                    visible: regionsModel.clips.length > 1
-                    accentButton: clipPanel.comparing
-                    text: accentButton ? "Fi de la comparació" : "Compara"
-                    onClicked: clipPanel.toggleComparison()
+                    icon: IconCode.STAR
+                    accentButton: !!clipPanel.selected && clipPanel.selected.starred
+                    toolTipTitle: accentButton ? qsTranslate("cantai", "Remove from favorites") : qsTranslate("cantai", "Add to favorites")
+                    navigation.accessible.name: toolTipTitle
+                    onClicked: regionsModel.toggleFavourite(clipPanel.chosenId)
                 }
                 CantaiButton {
                     navigation.order: clipPanel.actionOrder + 2
+                    objectName: "cantaiCompare"
+                    visible: regionsModel.clips.length > 1
+                    accentButton: clipPanel.comparing
+                    text: accentButton ? qsTranslate("cantai", "End comparison") : qsTranslate("cantai", "Compare")
+                    onClicked: clipPanel.toggleComparison()
+                }
+                CantaiButton {
+                    navigation.order: clipPanel.actionOrder + 3
                     objectName: "cantaiKeep"
                     visible: clipPanel.canAssign && !(clipPanel.fixed && clipPanel.selected.locked)
-                    text: "Fixa i protegeix"
-                    toolTipTitle: "Fixa la capa seleccionada i protegeix la presa sencera"
+                    text: qsTranslate("cantai", "Keep and protect")
+                    toolTipTitle: qsTranslate("cantai", "Keep the selected layer and protect the entire take")
                     onClicked: regionsModel.assignClip(root.selectedCode, clipPanel.chosenId, clipPanel.chosenStamp, true)
                 }
             }
@@ -1435,14 +1449,14 @@ Item {
                 Repeater {
                     model: clipPanel.comparing ? [clipPanel.reference, clipPanel.alternative] : []
                     delegate: CantaiButton {
-                        navigation.order: clipPanel.actionOrder + 3 + index
+                        navigation.order: clipPanel.actionOrder + 4 + index
                         required property int index
                         required property var modelData
                         objectName: "cantaiCompare" + index
                         width: (extra.width - 6) / 2
                         accentButton: !!modelData && clipPanel.chosenStamp === modelData.stamp
                         icon: modelData && regionsModel.playingClip === modelData.id ? IconCode.STOP : IconCode.PLAY
-                        text: (index ? "Prova " : "Referència ") + clipPanel.sampleName(modelData)
+                        text: (index ? qsTranslate("cantai", "Test %1") : qsTranslate("cantai", "Reference %1")).arg(clipPanel.sampleName(modelData))
                         onClicked: clipPanel.audition(modelData)
                     }
                 }
@@ -1451,11 +1465,11 @@ Item {
                 visible: clipPanel.inspecting
                 width: parent.width
                 color: clipPanel.stale ? root.warningColor : ui.theme.fontPrimaryColor
-                text: "Selecció " + clipPanel.sampleName(clipPanel.selected)
-                      + (clipPanel.stale ? " · Desactualitzada" : clipPanel.fixed ? " · Fixada"
-                         : clipPanel.current ? " · Vinculada" : " · Preescolta")
-                      + (clipPanel.selected && clipPanel.selected.locked ? " · Protegida" : "")
-                      + (clipPanel.comparing ? "\nTria un altre número o capa per canviar la prova." : "")
+                text: qsTranslate("cantai", "Selection %1").arg(clipPanel.sampleName(clipPanel.selected))
+                      + (clipPanel.stale ? " · " + qsTranslate("cantai", "Outdated") : clipPanel.fixed ? " · " + qsTranslate("cantai", "Pinned")
+                         : clipPanel.current ? " · " + qsTranslate("cantai", "Linked") : " · " + qsTranslate("cantai", "Preview"))
+                      + (clipPanel.selected && clipPanel.selected.locked ? " · " + qsTranslate("cantai", "Protected") : "")
+                      + (clipPanel.comparing ? "\n" + qsTranslate("cantai", "Choose another number or layer to change the test.") : "")
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
             }
@@ -1482,35 +1496,35 @@ Item {
                     const w = clipPanel.selected
                     if (clipPanel.action === "trash") {
                         if (!w)
-                            return "Primer tria la mostra amb un dels números."
+                            return qsTranslate("cantai", "Select a sample by number first.")
                         if (w.locked)
-                            return w.take ? "Presa protegida. Per poder eliminar una capa, desprotegeix la presa des del seu número."
-                                          : "WAV protegit. Desprotegeix-lo des del seu número abans d’eliminar-lo."
+                            return w.take ? qsTranslate("cantai", "Protected take. Unprotect the take before removing a layer.")
+                                          : qsTranslate("cantai", "Protected WAV. Unprotect it before deleting it.")
                         if (w.chosen)
-                            return "Aquest WAV té una tria desada. Tria una altra mostra o prem el codi del fragment i desfés la tria abans d’eliminar-lo."
+                            return qsTranslate("cantai", "This WAV is a saved choice. Choose another sample or open the fragment ID and clear the choice before deleting it.")
                         if (w.starred)
-                            return "És una preferida. Treu-li l’estrella amb el botó dret abans d’eliminar-la."
+                            return qsTranslate("cantai", "Remove this sample from favorites before deleting it.")
                         return w.file + ".wav · " + (w.bytes / 1000000).toFixed(2) + " MB\n"
-                             + (clipPanel.layers.length > 1 ? "Només s’eliminarà la capa " + clipPanel.layerName(clipPanel.layers.findIndex(l => l.id === w.id)) + "."
-                                : w.take ? "Presa aïllada." : "És una coincidència estimada. Altres fragments poden usar aquest WAV.")
-                             + " Vols enviar-lo a la paperera?"
+                             + (clipPanel.layers.length > 1 ? qsTranslate("cantai", "Only layer %1 will be deleted.").arg(clipPanel.layerName(clipPanel.layers.findIndex(l => l.id === w.id)))
+                                : w.take ? qsTranslate("cantai", "Individual take.") : qsTranslate("cantai", "This is an estimated match. Other fragments may use this WAV."))
+                             + " " + qsTranslate("cantai", "Move it to the Recycle Bin?")
                     }
                     if (clipPanel.warning)
-                        return clipPanel.warning + " Les mostres taronges només es poden preescoltar. Prem el botó de regeneració i tria Presa nova per actualitzar el fragment."
+                        return clipPanel.warning + " " + qsTranslate("cantai", "Orange samples are for preview only. Press Regenerate and choose New take to update the fragment.")
                     if (clipPanel.action === "render")
                         return clipPanel.entry && clipPanel.entry.ooh
-                               ? "El fragment inclou o hereta Ooh. Si Cantai no avança, pots provar una presa sense aquesta indicació. La partitura es conserva."
-                               : "Reintenta amb la memòria cau o genera una presa nova. Les tries compatibles tenen prioritat."
+                               ? qsTranslate("cantai", "This fragment includes or inherits Ooh. If Cantai stalls, try a take without it. The score will stay unchanged.")
+                               : qsTranslate("cantai", "Retry using the cache or generate a new take. Compatible choices take priority.")
                     return regionsModel.clipStatus || (clipPanel.link
-                            ? (clipPanel.link.partial ? "Verd · Sona només on no hi ha una altra presa prioritària."
-                               : clipPanel.link.replace ? "Verd · Presa vinculada a la partitura." : "Verd · Coincidència estimada per al mode manual.")
-                            : "Sense WAV vinculat amb prou confiança.") + " Tria un número i prem ✓ per fixar la mostra. Botó dret per marcar ★."
+                            ? (clipPanel.link.partial ? qsTranslate("cantai", "Green · Plays only where no other take has priority.")
+                               : clipPanel.link.replace ? qsTranslate("cantai", "Green · Take linked to the score.") : qsTranslate("cantai", "Green · Estimated match for manual mode."))
+                            : qsTranslate("cantai", "No reliably linked WAV.")) + " " + qsTranslate("cantai", "Choose a number and press ✓ to pin the sample. Use ★ to mark a favorite.")
                 }
             }
             CantaiButton {
                 navigation.order: clipPanel.actionOrder + 10
                 visible: clipPanel.action === "render" && !!clipPanel.entry && clipPanel.entry.ooh
-                text: "Presa nova sense la indicació Ooh"
+                text: qsTranslate("cantai", "New take without the Ooh marking")
                 onClicked: clipPanel.render(true, true)
             }
             Row {
@@ -1519,20 +1533,20 @@ Item {
                 CantaiButton {
                     navigation.order: clipPanel.actionOrder + 11
                     visible: clipPanel.action === "render"
-                    text: "Reintenta"
+                    text: qsTranslate("cantai", "Retry")
                     onClicked: clipPanel.render(false)
                 }
                 CantaiButton {
                     navigation.order: clipPanel.actionOrder + 12
                     visible: clipPanel.action === "render"
-                    text: regionsModel.rendering ? "+ A la cua" : "Presa nova"
+                    text: regionsModel.rendering ? qsTranslate("cantai", "+ Queue") : qsTranslate("cantai", "New take")
                     accentButton: true
                     onClicked: clipPanel.render(true)
                 }
                 CantaiButton {
                     navigation.order: clipPanel.actionOrder + 13
                     visible: clipPanel.action === "info" && !!clipPanel.entry && clipPanel.entry.hasChoice
-                    text: "Desfés la tria"
+                    text: qsTranslate("cantai", "Clear choice")
                     onClicked: {
                         clipPanel.action = ""
                         regionsModel.assignClip(root.selectedCode, "", "", false)
@@ -1542,7 +1556,7 @@ Item {
                     navigation.order: clipPanel.actionOrder + 14
                     visible: clipPanel.action === "trash" && !!clipPanel.selected && !clipPanel.selected.starred
                              && !clipPanel.selected.locked && !clipPanel.selected.chosen
-                    text: "Envia a la paperera"
+                    text: qsTranslate("cantai", "Move to Recycle Bin")
                     icon: IconCode.DELETE_TANK
                     iconColor: root.destructiveColor
                     onClicked: {
@@ -1552,7 +1566,7 @@ Item {
                 }
                 CantaiButton {
                     navigation.order: clipPanel.actionOrder + 15
-                    text: "Tanca"
+                    text: qsTranslate("cantai", "Close")
                     onClicked: clipPanel.action = ""
                 }
             }

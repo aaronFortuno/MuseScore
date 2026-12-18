@@ -1,0 +1,769 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="fr" sourcelanguage="en">
+<context>
+    <name>cantai</name>
+    <message>
+        <source>%1, voice %2, %3</source>
+        <translation>%1, voix %2, %3</translation>
+    </message>
+    <message>
+        <source>Manual</source>
+        <translation>Manuel</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>Manual synthesis</source>
+        <translation>Synthèse manuelle</translation>
+    </message>
+    <message>
+        <source>Automatic synthesis</source>
+        <translation>Synthèse automatique</translation>
+    </message>
+    <message>
+        <source>Manual mode plays only linked WAVs, including on export. Auto lets MuseSampler synthesize audio.</source>
+        <translation>Le mode manuel ne lit que les WAV liés, y compris à l’exportation. Le mode auto autorise la synthèse par MuseSampler.</translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <translation>Sélection</translation>
+    </message>
+    <message>
+        <source>Generate audio for the selection</source>
+        <translation>Générer l’audio de la sélection</translation>
+    </message>
+    <message>
+        <source>Show the voice, measures and fragment ID</source>
+        <translation>Afficher la voix, les mesures et l’identifiant du fragment</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Liste</translation>
+    </message>
+    <message>
+        <source>Cantai fragments</source>
+        <translation>Fragments Cantai</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Audio</translation>
+    </message>
+    <message>
+        <source>Review takes for this score</source>
+        <translation>Examiner les prises de la partition</translation>
+    </message>
+    <message>
+        <source>Show or hide controls. The count shows how many fragments have linked audio.</source>
+        <translation>Afficher ou masquer les commandes. Le compteur indique le nombre de fragments avec un audio lié.</translation>
+    </message>
+    <message>
+        <source>Select a range on one staff and choose a voice.</source>
+        <translation>Sélectionnez un passage sur une seule portée et choisissez une voix.</translation>
+    </message>
+    <message>
+        <source>Preparing queue…</source>
+        <translation>Préparation de la file…</translation>
+    </message>
+    <message>
+        <source>Without Ooh</source>
+        <translation>Sans Ooh</translation>
+    </message>
+    <message>
+        <source>Queue · %1</source>
+        <translation>File · %1</translation>
+    </message>
+    <message>
+        <source>Stop all</source>
+        <translation>Tout arrêter</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Arrêter</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Now   %1</source>
+        <translation>En cours   %1</translation>
+    </message>
+    <message>
+        <source>Skip this request</source>
+        <translation>Passer cette demande</translation>
+    </message>
+    <message>
+        <source>Move to front</source>
+        <translation>Placer en tête</translation>
+    </message>
+    <message>
+        <source>Remove request from queue</source>
+        <translation>Retirer la demande de la file</translation>
+    </message>
+    <message>
+        <source>Takes: %1</source>
+        <translation>Prises : %1</translation>
+    </message>
+    <message>
+        <source>Review selection</source>
+        <translation>Vérifier la sélection</translation>
+    </message>
+    <message>
+        <source>Takes in this score</source>
+        <translation>Prises de la partition</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Actualiser</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Toutes</translation>
+    </message>
+    <message>
+        <source>Removable · %1</source>
+        <translation>Supprimables · %1</translation>
+    </message>
+    <message>
+        <source>Deselect all</source>
+        <translation>Tout désélectionner</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Tout sélectionner</translation>
+    </message>
+    <message>
+        <source>All layers of these takes will go to the Recycle Bin.</source>
+        <translation>Toutes les couches de ces prises seront placées dans la corbeille.</translation>
+    </message>
+    <message>
+        <source>Earlier version · Score changed</source>
+        <translation>Ancienne version · Partition modifiée</translation>
+    </message>
+    <message>
+        <source>Unlinked alternative</source>
+        <translation>Variante non liée</translation>
+    </message>
+    <message>
+        <source>Open fragment</source>
+        <translation>Ouvrir le fragment</translation>
+    </message>
+    <message>
+        <source>No takes can be removed in bulk.</source>
+        <translation>Aucune prise ne peut être supprimée en lot.</translation>
+    </message>
+    <message>
+        <source>This score has no individual takes with WAV files yet.</source>
+        <translation>Cette partition ne contient pas encore de prises isolées avec des WAV.</translation>
+    </message>
+    <message>
+        <source>Empty the Windows Recycle Bin to free up disk space.</source>
+        <translation>Videz la corbeille de Windows pour libérer de l’espace disque.</translation>
+    </message>
+    <message>
+        <source>Select alternatives to discard. Press › to open a fragment.</source>
+        <translation>Choisissez les variantes à écarter. Appuyez sur › pour ouvrir un fragment.</translation>
+    </message>
+    <message>
+        <source>All takes are retained. No alternatives can be removed.</source>
+        <translation>Toutes les prises sont conservées. Aucune variante à supprimer.</translation>
+    </message>
+    <message>
+        <source>Only on-demand takes are shown.</source>
+        <translation>Seules les prises générées à la demande sont affichées.</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Move to Recycle Bin</source>
+        <translation>Mettre à la corbeille</translation>
+    </message>
+    <message>
+        <source>Reading…</source>
+        <translation>Lecture…</translation>
+    </message>
+    <message>
+        <source>Passages: %1</source>
+        <translation>Passages : %1</translation>
+    </message>
+    <message>
+        <source>Finding matches…</source>
+        <translation>Recherche de correspondances…</translation>
+    </message>
+    <message>
+        <source>No unique match for the current notes. Press Refresh when synthesis finishes.</source>
+        <translation>Aucune correspondance unique avec les notes actuelles. Cliquez sur Actualiser après la synthèse.</translation>
+    </message>
+    <message>
+        <source>Requests: %1</source>
+        <translation>Demandes : %1</translation>
+    </message>
+    <message>
+        <source>No uniquely identified request</source>
+        <translation>Aucune demande identifiée de façon unique</translation>
+    </message>
+    <message>
+        <source>Request ID   ·   start   ·   language   ·   layers</source>
+        <translation>ID de demande   ·   début   ·   langue   ·   couches</translation>
+    </message>
+    <message>
+        <source>Linked by notes and timing. The ID identifies
+the passage, not the active WAV.</source>
+        <translation>Lien par notes et durée. Le code identifie
+le passage, pas le WAV actif.</translation>
+    </message>
+    <message>
+        <source>Click for details</source>
+        <translation>Cliquer pour les détails</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Précédentes</translation>
+    </message>
+    <message>
+        <source>Take %1</source>
+        <translation>Prise %1</translation>
+    </message>
+    <message>
+        <source>In score</source>
+        <translation>Dans la partition</translation>
+    </message>
+    <message>
+        <source>Manual mode</source>
+        <translation>Mode manuel</translation>
+    </message>
+    <message>
+        <source>Only in gaps</source>
+        <translation>Uniquement dans les passages libres</translation>
+    </message>
+    <message>
+        <source>Take without Ooh</source>
+        <translation>Prise sans Ooh</translation>
+    </message>
+    <message>
+        <source>Individual take</source>
+        <translation>Prise isolée</translation>
+    </message>
+    <message>
+        <source>Candidate WAV</source>
+        <translation>WAV possible</translation>
+    </message>
+    <message>
+        <source>Layers: %1</source>
+        <translation>Couches : %1</translation>
+    </message>
+    <message>
+        <source>Press to play or stop · Right-click to toggle favorite</source>
+        <translation>Appuyer pour écouter ou arrêter · Clic droit pour gérer les favoris</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Suivantes</translation>
+    </message>
+    <message>
+        <source>No WAV identified. Audio may still be available.</source>
+        <translation>Aucun WAV identifié. Il peut quand même y avoir du son.</translation>
+    </message>
+    <message>
+        <source>Use the selected sample in the score</source>
+        <translation>Utiliser l’échantillon sélectionné dans la partition</translation>
+    </message>
+    <message>
+        <source>Render only this voice and range</source>
+        <translation>Générer uniquement cette voix et ce passage</translation>
+    </message>
+    <message>
+        <source>Move the selected WAV to the Recycle Bin</source>
+        <translation>Mettre le WAV sélectionné à la corbeille</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Couches</translation>
+    </message>
+    <message>
+        <source>Take</source>
+        <translation>Prise</translation>
+    </message>
+    <message>
+        <source>Press to listen · ✓ to link · Right-click to toggle favorite</source>
+        <translation>Appuyer pour écouter · ✓ pour lier · Clic droit pour gérer les favoris</translation>
+    </message>
+    <message>
+        <source>Unprotect take</source>
+        <translation>Déprotéger la prise</translation>
+    </message>
+    <message>
+        <source>Protect take</source>
+        <translation>Protéger la prise</translation>
+    </message>
+    <message>
+        <source>Unprotect WAV</source>
+        <translation>Déprotéger le WAV</translation>
+    </message>
+    <message>
+        <source>Protect WAV</source>
+        <translation>Protéger le WAV</translation>
+    </message>
+    <message>
+        <source>End comparison</source>
+        <translation>Fin de la comparaison</translation>
+    </message>
+    <message>
+        <source>Compare</source>
+        <translation>Comparer</translation>
+    </message>
+    <message>
+        <source>Keep and protect</source>
+        <translation>Fixer et protéger</translation>
+    </message>
+    <message>
+        <source>Keep the selected layer and protect the entire take</source>
+        <translation>Fixer la couche sélectionnée et protéger la prise entière</translation>
+    </message>
+    <message>
+        <source>Test %1</source>
+        <translation>Essai %1</translation>
+    </message>
+    <message>
+        <source>Reference %1</source>
+        <translation>Référence %1</translation>
+    </message>
+    <message>
+        <source>Selection %1</source>
+        <translation>Sélection %1</translation>
+    </message>
+    <message>
+        <source>Outdated</source>
+        <translation>Obsolète</translation>
+    </message>
+    <message>
+        <source>Pinned</source>
+        <translation>Fixée</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Écoute</translation>
+    </message>
+    <message>
+        <source>Choose another number or layer to change the test.</source>
+        <translation>Changez de numéro ou de couche pour modifier l’essai.</translation>
+    </message>
+    <message>
+        <source>Select a sample by number first.</source>
+        <translation>Choisissez d’abord un échantillon par son numéro.</translation>
+    </message>
+    <message>
+        <source>Protected take. Unprotect the take before removing a layer.</source>
+        <translation>Prise protégée. Désactivez la protection avant de supprimer une couche.</translation>
+    </message>
+    <message>
+        <source>Protected WAV. Unprotect it before deleting it.</source>
+        <translation>WAV protégé. Désactivez la protection avant de le supprimer.</translation>
+    </message>
+    <message>
+        <source>This WAV is a saved choice. Choose another sample or open the fragment ID and clear the choice before deleting it.</source>
+        <translation>Ce WAV est un choix enregistré. Choisissez un autre échantillon ou ouvrez le code du fragment pour annuler le choix avant la suppression.</translation>
+    </message>
+    <message>
+        <source>Remove this sample from favorites before deleting it.</source>
+        <translation>Retirez cet échantillon des favoris avant de le supprimer.</translation>
+    </message>
+    <message>
+        <source>Only layer %1 will be deleted.</source>
+        <translation>Seule la couche %1 sera supprimée.</translation>
+    </message>
+    <message>
+        <source>Individual take.</source>
+        <translation>Prise isolée.</translation>
+    </message>
+    <message>
+        <source>This is an estimated match. Other fragments may use this WAV.</source>
+        <translation>Correspondance estimée. D’autres fragments peuvent utiliser ce WAV.</translation>
+    </message>
+    <message>
+        <source>Move it to the Recycle Bin?</source>
+        <translation>Le placer dans la corbeille ?</translation>
+    </message>
+    <message>
+        <source>Orange samples are for preview only. Press Regenerate and choose New take to update the fragment.</source>
+        <translation>Les échantillons orange sont réservés à l’écoute. Cliquez sur Régénérer puis sur Nouvelle prise pour actualiser le fragment.</translation>
+    </message>
+    <message>
+        <source>This fragment includes or inherits Ooh. If Cantai stalls, try a take without it. The score will stay unchanged.</source>
+        <translation>Ce fragment contient ou hérite de l’indication Ooh. Si Cantai se bloque, essayez une prise sans cette indication. La partition restera intacte.</translation>
+    </message>
+    <message>
+        <source>Retry using the cache or generate a new take. Compatible choices take priority.</source>
+        <translation>Réessayez avec le cache ou générez une nouvelle prise. Les choix compatibles sont prioritaires.</translation>
+    </message>
+    <message>
+        <source>Green · Plays only where no other take has priority.</source>
+        <translation>Vert · Lecture uniquement là où aucune autre prise n’a la priorité.</translation>
+    </message>
+    <message>
+        <source>Green · Take linked to the score.</source>
+        <translation>Vert · Prise liée à la partition.</translation>
+    </message>
+    <message>
+        <source>Green · Estimated match for manual mode.</source>
+        <translation>Vert · Correspondance estimée pour le mode manuel.</translation>
+    </message>
+    <message>
+        <source>No reliably linked WAV.</source>
+        <translation>Aucun WAV lié avec certitude.</translation>
+    </message>
+    <message>
+        <source>Choose a number and press ✓ to pin the sample. Use ★ to mark a favorite.</source>
+        <translation>Choisissez un numéro et appuyez sur ✓ pour fixer l’échantillon. Utilisez ★ pour l’ajouter aux favoris.</translation>
+    </message>
+    <message>
+        <source>New take without the Ooh marking</source>
+        <translation>Nouvelle prise sans l’indication Ooh</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>+ Queue</source>
+        <translation>+ File</translation>
+    </message>
+    <message>
+        <source>New take</source>
+        <translation>Nouvelle prise</translation>
+    </message>
+    <message>
+        <source>Clear choice</source>
+        <translation>Annuler le choix</translation>
+    </message>
+    <message>
+        <source>No progress from the engine after 15 s.</source>
+        <translation>Aucune progression du moteur depuis 15 s.</translation>
+    </message>
+    <message>
+        <source>No progress for 3 min. Check WAV files before retrying.</source>
+        <translation>Aucune progression depuis 3 min. Vérifiez les WAV avant de réessayer.</translation>
+    </message>
+    <message>
+        <source>Score edited. Pending requests were removed.</source>
+        <translation>Partition modifiée. Les demandes en attente ont été retirées.</translation>
+    </message>
+    <message>
+        <source>Data changed. Refresh the inventory.</source>
+        <translation>Les données ont changé. Actualisez l’inventaire.</translation>
+    </message>
+    <message>
+        <source>Stop playback, wait for the queue to finish and refresh.</source>
+        <translation>Arrêtez la lecture, attendez la fin de la file et actualisez.</translation>
+    </message>
+    <message>
+        <source>Wait for processing to finish and press Refresh.</source>
+        <translation>Attendez la fin du traitement et cliquez sur Actualiser.</translation>
+    </message>
+    <message>
+        <source>Reading takes…</source>
+        <translation>Lecture des prises…</translation>
+    </message>
+    <message>
+        <source>Checking selection…</source>
+        <translation>Vérification de la sélection…</translation>
+    </message>
+    <message>
+        <source>WAVs moved to Recycle Bin: %1. Takes remaining: %2.</source>
+        <translation>WAV placés dans la corbeille : %1. Prises restantes : %2.</translation>
+    </message>
+    <message>
+        <source>Done.</source>
+        <translation>Terminé.</translation>
+    </message>
+    <message>
+        <source>Cleanup stopped.</source>
+        <translation>Nettoyage arrêté.</translation>
+    </message>
+    <message>
+        <source>WAVs moved to Recycle Bin: %1.</source>
+        <translation>WAV placés dans la corbeille : %1.</translation>
+    </message>
+    <message>
+        <source>Refresh to review takes.</source>
+        <translation>Actualisez pour examiner les prises.</translation>
+    </message>
+    <message>
+        <source>Stop playback before changing mode.</source>
+        <translation>Arrêtez la lecture avant de changer de mode.</translation>
+    </message>
+    <message>
+        <source>Manual · Cantai will only play linked WAVs. Gaps will be silent, including on export.</source>
+        <translation>Manuel · Cantai ne lira que les WAV liés. Les passages sans audio resteront muets, y compris à l’exportation.</translation>
+    </message>
+    <message>
+        <source>Automatic background rendering enabled throughout MuseScore.</source>
+        <translation>Synthèse automatique en arrière-plan activée dans tout MuseScore.</translation>
+    </message>
+    <message>
+        <source>Select a range on a single staff in the full score.</source>
+        <translation>Sélectionnez un passage sur une seule portée de la partition complète.</translation>
+    </message>
+    <message>
+        <source>No Cantai notes for this voice in the selection.</source>
+        <translation>Aucune note Cantai pour cette voix dans la sélection.</translation>
+    </message>
+    <message>
+        <source>Stop playback and wait for processing to finish before choosing.</source>
+        <translation>Arrêtez la lecture et attendez la fin du traitement avant de choisir.</translation>
+    </message>
+    <message>
+        <source>Reopen the fragment.</source>
+        <translation>Rouvrez le fragment.</translation>
+    </message>
+    <message>
+        <source>The sample changed. Reopen the fragment.</source>
+        <translation>L’échantillon a changé. Rouvrez le fragment.</translation>
+    </message>
+    <message>
+        <source>Generate an updated take before choosing.</source>
+        <translation>Générez une prise à jour avant de choisir.</translation>
+    </message>
+    <message>
+        <source>Could not save the choice.</source>
+        <translation>Impossible d’enregistrer le choix.</translation>
+    </message>
+    <message>
+        <source>Automatic selection. Protections are preserved.</source>
+        <translation>Sélection automatique. Les protections sont conservées.</translation>
+    </message>
+    <message>
+        <source>Choice saved and protected. Green indicates what plays in the score.</source>
+        <translation>Choix enregistré et protégé. Le vert indique ce qui est lu dans la partition.</translation>
+    </message>
+    <message>
+        <source>Choice saved. Check the marked number before playback.</source>
+        <translation>Choix enregistré. Vérifiez le numéro indiqué avant la lecture.</translation>
+    </message>
+    <message>
+        <source>Could not save protection.</source>
+        <translation>Impossible d’enregistrer la protection.</translation>
+    </message>
+    <message>
+        <source>Wait for processing to finish and stop playback.</source>
+        <translation>Attendez la fin du traitement et arrêtez la lecture.</translation>
+    </message>
+    <message>
+        <source>Protection active or unverifiable. No WAV was moved.</source>
+        <translation>Protection active ou invérifiable. Aucun WAV déplacé.</translation>
+    </message>
+    <message>
+        <source>This WAV is a saved choice. Clear the choice before deleting it.</source>
+        <translation>Ce WAV est un choix enregistré. Annulez ce choix avant de le supprimer.</translation>
+    </message>
+    <message>
+        <source>File marked as favorite, changed or unverifiable. It was not moved.</source>
+        <translation>Fichier favori, modifié ou invérifiable. Il n’a pas été déplacé.</translation>
+    </message>
+    <message>
+        <source>Could not move the WAV to the Recycle Bin.</source>
+        <translation>Impossible de mettre le WAV à la corbeille.</translation>
+    </message>
+    <message>
+        <source>WAV moved to Recycle Bin. You can restore it in Windows.</source>
+        <translation>WAV placé dans la corbeille. Vous pouvez le restaurer sous Windows.</translation>
+    </message>
+    <message>
+        <source>The sample changed. Select it again.</source>
+        <translation>L’échantillon a changé. Sélectionnez-le à nouveau.</translation>
+    </message>
+    <message>
+        <source>Issues (%1) · %2</source>
+        <translation>Incidents (%1) · %2</translation>
+    </message>
+    <message>
+        <source>Queue empty.</source>
+        <translation>File vide.</translation>
+    </message>
+    <message>
+        <source>Request skipped. The engine may still finish it.</source>
+        <translation>Demande ignorée. Le moteur peut encore la terminer.</translation>
+    </message>
+    <message>
+        <source>Retrying without Ooh. Queue preserved.</source>
+        <translation>Nouvel essai sans Ooh. La file est conservée.</translation>
+    </message>
+    <message>
+        <source>Queue stopped. The engine may finish requests already sent.</source>
+        <translation>File arrêtée. Le moteur peut terminer les demandes déjà envoyées.</translation>
+    </message>
+    <message>
+        <source>Wait for the score to be ready.</source>
+        <translation>Attendez que la partition soit prête.</translation>
+    </message>
+    <message>
+        <source>This fragment is already queued.</source>
+        <translation>Ce fragment est déjà dans la file.</translation>
+    </message>
+    <message>
+        <source>Outdated fragment. Refresh the list.</source>
+        <translation>Fragment obsolète. Actualisez la liste.</translation>
+    </message>
+    <message>
+        <source>This track no longer uses Cantai.</source>
+        <translation>Cette piste n’utilise plus le son Cantai.</translation>
+    </message>
+    <message>
+        <source>This passage has no Ooh marking.</source>
+        <translation>Ce passage ne contient pas l’indication Ooh.</translation>
+    </message>
+    <message>
+        <source>Extend the range to include entire ties and avoid repeats.</source>
+        <translation>Étendez le passage pour inclure les liaisons de prolongation entières et évitez les reprises.</translation>
+    </message>
+    <message>
+        <source>No playable notes in this voice.</source>
+        <translation>Aucune note jouable dans cette voix.</translation>
+    </message>
+    <message>
+        <source>Waiting for the engine…</source>
+        <translation>En attente du moteur…</translation>
+    </message>
+    <message>
+        <source>The score or sound changed.</source>
+        <translation>La partition ou le son a changé.</translation>
+    </message>
+    <message>
+        <source>Could not register the take. Request canceled.</source>
+        <translation>Impossible d’enregistrer la prise. Demande annulée.</translation>
+    </message>
+    <message>
+        <source>Preparing notes (%1)…</source>
+        <translation>Préparation des notes (%1)…</translation>
+    </message>
+    <message>
+        <source>The engine could not prepare the temporary track.</source>
+        <translation>Le moteur n’a pas pu préparer la piste temporaire.</translation>
+    </message>
+    <message>
+        <source>The sound changed.</source>
+        <translation>Le son a changé.</translation>
+    </message>
+    <message>
+        <source>Cantai is unavailable for this track.</source>
+        <translation>Cantai n’est pas disponible pour cette piste.</translation>
+    </message>
+    <message>
+        <source>Cantai error (%1).</source>
+        <translation>Erreur Cantai (%1).</translation>
+    </message>
+    <message>
+        <source>Request complete. Audio may have been reused.</source>
+        <translation>Demande terminée. L’audio a pu être réutilisé.</translation>
+    </message>
+    <message>
+        <source>WAVs in new take: %1.</source>
+        <translation>WAV de la nouvelle prise : %1.</translation>
+    </message>
+    <message>
+        <source>No new WAV verified.</source>
+        <translation>Aucun nouveau WAV vérifié.</translation>
+    </message>
+    <message>
+        <source>Waiting for Cantai to respond…</source>
+        <translation>En attente de la réponse de Cantai…</translation>
+    </message>
+    <message>
+        <source>Comparing notes with WAVs…</source>
+        <translation>Comparaison des notes avec les WAV…</translation>
+    </message>
+    <message>
+        <source>No WAV with compatible duration and padding.</source>
+        <translation>Aucun WAV de durée et de marge compatibles.</translation>
+    </message>
+    <message>
+        <source>Stop playback before previewing.</source>
+        <translation>Arrêtez la lecture avant l’écoute.</translation>
+    </message>
+    <message>
+        <source>The file changed. Press Refresh.</source>
+        <translation>Le fichier a changé. Cliquez sur Actualiser.</translation>
+    </message>
+    <message>
+        <source>Could not play the WAV.</source>
+        <translation>Impossible de lire le WAV.</translation>
+    </message>
+    <message>
+        <source>Could not save the favorite.</source>
+        <translation>Impossible d’enregistrer le favori.</translation>
+    </message>
+    <message>
+        <source>m. %1</source>
+        <translation>mes. %1</translation>
+    </message>
+    <message>
+        <source>mm. %1–%2</source>
+        <translation>mes. %1–%2</translation>
+    </message>
+    <message>
+        <source>Segments without a unique link: %1</source>
+        <translation>Segments sans lien unique : %1</translation>
+    </message>
+    <message>
+        <source>Skipped: %1</source>
+        <translation>Ignorés : %1</translation>
+    </message>
+    <message>
+        <source>Linked</source>
+        <translation>Liée</translation>
+    </message>
+    <message>
+        <source>Saved choice</source>
+        <translation>Choix enregistré</translation>
+    </message>
+    <message>
+        <source>Protected</source>
+        <translation>Protégée</translation>
+    </message>
+    <message>
+        <source>Favorite</source>
+        <translation>Favorite</translation>
+    </message>
+    <message>
+        <source>Shared</source>
+        <translation>Partagée</translation>
+    </message>
+    <message>
+        <source>Unverified</source>
+        <translation>Non vérifiée</translation>
+    </message>
+    <message>
+        <source>Fragment not found</source>
+        <translation>Fragment introuvable</translation>
+    </message>
+    <message>
+        <source>No linked replacement</source>
+        <translation>Aucun remplacement lié</translation>
+    </message>
+    <message>
+        <source>Lyrics changed.</source>
+        <translation>Les paroles ont changé.</translation>
+    </message>
+    <message>
+        <source>Notes or duration no longer match.</source>
+        <translation>Les notes ou la durée ne correspondent plus.</translation>
+    </message>
+    <message>
+        <source>Add to favorites</source>
+        <translation>Ajouter aux favoris</translation>
+    </message>
+    <message>
+        <source>Remove from favorites</source>
+        <translation>Retirer des favoris</translation>
+    </message>
+    <message>
+        <source>Layer %1</source>
+        <translation>Couche %1</translation>
+    </message>
+</context>
+</TS>
