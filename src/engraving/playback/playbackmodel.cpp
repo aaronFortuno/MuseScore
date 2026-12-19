@@ -872,7 +872,7 @@ void mu::engraving::PlaybackModel::removeEventsFromRange(const track_idx_t track
 {
     for (const Part* part : m_score->parts()) {
         const TrackRange trackRange = part->trackRange();
-        if (trackRange.startTrack > trackTo || trackRange.endTrack <= trackFrom) {
+        if (trackTo <= trackRange.startTrack || trackFrom >= trackRange.endTrack) {
             continue;
         }
 

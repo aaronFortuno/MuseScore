@@ -4572,7 +4572,7 @@ std::set<staff_idx_t> Score::staffIdxSetFromRange(const track_idx_t trackFrom, c
 
     for (const Part* part : m_score->parts()) {
         const TrackRange range = part->trackRange();
-        if (trackTo < range.startTrack || trackFrom >= range.endTrack) {
+        if (trackTo <= range.startTrack || trackFrom >= range.endTrack) {
             continue;
         }
 

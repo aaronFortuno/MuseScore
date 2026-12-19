@@ -70,6 +70,13 @@ TEST_F(Engraving_ScoreUtilsTests, StaffIdxSetFromRange)
     expectedStaffIdxSet = { 0, 1, 2, 4, 5, 6 };
     EXPECT_EQ(actualStaffIdxSet, expectedStaffIdxSet);
 
+    // [WHEN] The exclusive end is the first track of the next part
+    actualStaffIdxSet = score->staffIdxSetFromRange(8, 16);
+
+    // [THEN] Include both staves of the middle part and neither neighbour
+    expectedStaffIdxSet = { 2, 3 };
+    EXPECT_EQ(actualStaffIdxSet, expectedStaffIdxSet);
+
     // [WHEN] Request for more staves than exist
     actualStaffIdxSet = score->staffIdxSetFromRange(4, 9999);
 

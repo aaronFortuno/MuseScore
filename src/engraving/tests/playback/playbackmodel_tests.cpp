@@ -1457,6 +1457,22 @@ TEST_F(Engraving_PlaybackModelTests, Score_Changes_Track_Range)
     EXPECT_TRUE(muse::contains(changedTracks, firstTrackId));
     EXPECT_FALSE(muse::contains(changedTracks, lastTrackId));
 
+    // [WHEN] A sound flag causes a full track reload on the first staff
+    const Part* nextPart = score->parts().at(1);
+    const InstrumentTrackId nextTrackId { nextPart->id(), nextPart->instrumentId() };
+    changedTracks.clear();
+    ScoreChanges flagChanges;
+    flagChanges.tickFrom = 0;
+    flagChanges.tickTo = 1920;
+    flagChanges.staffIdxFrom = 0;
+    flagChanges.staffIdxTo = 0;
+    flagChanges.changedTypes = { ElementType::SOUND_FLAG };
+    score->changesChannel().send(flagChanges);
+
+    // [THEN] The adjacent part must keep its events, including its lyrics
+    EXPECT_TRUE(muse::contains(changedTracks, firstTrackId));
+    EXPECT_FALSE(muse::contains(changedTracks, nextTrackId));
+
     // [WHEN] An automation edit together with another score-level change on the 1st staff
     changedTracks.clear();
     changes.changedObjects = { { score, { CommandType::EditAutomationPoints, CommandType::InsertTime } } };
