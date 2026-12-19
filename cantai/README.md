@@ -1,4 +1,4 @@
-# Cantai Manager 0.15 · Windows x64
+# Cantai Manager 0.16 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
 
@@ -18,11 +18,11 @@ El ZIP d'ús personal conté el programa compilat i la prova sintètica. Les veu
 
 Cantai follows the language in MuseScore’s general preferences. Restart MuseScore after a change. The controls support Catalan, English, French and Spanish. Other languages use English unless MuseScore loads a supported fallback. Changing the interface language does not translate lyrics or change the singing language.
 
-Open **Cantai → List**, choose a passage and select **Open fragment**. Use MuseScore’s panel navigation and arrow keys to reach the controls. Press **Enter** to activate a button and **Esc** to close the panel. In manual mode, generate missing takes before exporting.
+Open **Cantai → List**, choose a passage and select **Open fragment**. Use MuseScore’s panel navigation and arrow keys to reach the controls. Press **Enter** to activate a button. In **List**, use Left and Right to move through the rows. Press Enter to expand a row, then Right and Enter to open its fragment. Press **Esc** to go back one level at a time. In manual mode, generate missing takes before exporting.
 
 ## Idioma i teclat
 
-La interfície segueix l’idioma de les preferències generals de MuseScore. Reinicia el programa després de canviar-lo. La lletra, l’idioma de cant i les vinculacions de les preses es mantenen. Per accedir als fragments amb el teclat, entra al panell **Cantai** amb la navegació de MuseScore, utilitza les fletxes i activa els botons amb **Retorn**. A **Llista** tria el passatge i prem **Obre el fragment**. Prem **Esc** per tancar el desplegable.
+La interfície segueix l’idioma de les preferències generals de MuseScore. Reinicia el programa després de canviar-lo. La lletra, l’idioma de cant i les vinculacions de les preses es mantenen. Per accedir als fragments amb el teclat, entra al panell **Cantai** amb la navegació de MuseScore, utilitza les fletxes i activa els botons amb **Retorn**. A **Llista** tria el passatge i prem **Obre el fragment**. En obrir **Llista** amb Retorn, el focus passa al primer passatge. Amb **←** i **→** et pots moure entre files. Prem **Retorn** per desplegar-ne una i **→** per arribar a **Obre el fragment**. Prem **Retorn** i utilitza les fletxes per recórrer la càpsula. **Esc** desfà un pas cada vegada i et permet tornar a la fila i, després, a la barra.
 
 En seleccionar una presa, el botó ★ marca o desmarca la mostra seleccionada com a preferida. Si hi ha diverses capes, comprova la lletra seleccionada. El clic dret continua disponible. Marcar una preferida evita que s’elimini i conserva la tria de reproducció.
 
@@ -39,6 +39,8 @@ Prem **Cantai** per desplegar la barra. El recompte indica quants fragments tene
 | Vora turquesa | La presa està protegida. |
 
 Passa el ratolí per damunt d'un fragment per veure'n els controls. Fes clic per mantenir-los oberts. La fletxa circular obre les opcions de síntesi i la paperera demana confirmació. També pots obrir **Llista**, triar un passatge i prémer **Obre el fragment**. Fes clic fora o prem **Esc** per tancar el desplegable.
+
+Quan els fragments queden molt junts, el gestor reserva primer l'espai dels cercles i després amplia els que tenen lloc per al codi. Evita els altres indicadors, les dinàmiques, el text de pentagrama, les expressions i les síl·labes visibles. En una vista molt comprimida pot faltar espai fins i tot per al cercle. Amplia el zoom o utilitza **Llista** per accedir al fragment. La posició del cercle no modifica l'interval de síntesi.
 
 ## Comparar i conservar preses
 

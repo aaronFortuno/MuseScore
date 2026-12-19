@@ -134,6 +134,7 @@ public:
     bool clipError() const { return m_clipState == ClipState::Error; }
     QString clipStatus() const { return m_clipStatus; }
     QString playingClip() const { return m_playingClip; }
+    Q_INVOKABLE QVariantList markerObstacles(double width, double height) const;
     Q_INVOKABLE QPointF canvasShift(int row, double x, double y) const;
     QVariantList fragments() const { return m_fragments; }
     QVariantList fragmentRects() const;
@@ -291,6 +292,7 @@ private:
     QString m_inventoryInfo;
     std::vector<FragmentLocation> m_locations;
     std::vector<FragmentRect> m_fragmentRects;
+    std::vector<QRectF> m_markerObstacles;
     QTimer m_scanTimer;
     QTimer m_layoutTimer;
     bool m_scanning = false;

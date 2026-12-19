@@ -33,6 +33,7 @@
 #include <QPointer>
 #include <QMouseEvent>
 #include <algorithm>
+#include <set>
 
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrentRun>
@@ -43,9 +44,12 @@
 #include <QTransform>
 #include <QVariant>
 
+#include "engraving/dom/chordrest.h"
+#include "engraving/dom/lyrics.h"
 #include "engraving/dom/measure.h"
 #include "engraving/dom/score.h"
 #include "engraving/dom/segment.h"
+#include "engraving/dom/spanner.h"
 #include "engraving/dom/system.h"
 
 #include "notation/imasternotation.h"
@@ -283,6 +287,7 @@ void NotationRegionsBeingProcessedModel::clear()
     m_locations.clear();
     m_fragments.clear();
     m_fragmentRects.clear();
+    m_markerObstacles.clear();
     m_inventoryInfo.clear();
     m_onlineSounds.clear();
     emit fragmentsChanged();
@@ -1778,9 +1783,64 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
     emit fragmentsChanged();
 }
 
+// Keep geometry in canvas coordinates. Zooming and scrolling then need only a transform.
+static void collectMarkerObstacles(const System* system, std::vector<QRectF>& obstacles)
+{
+    const auto add = [&obstacles](const EngravingItem* item) {
+        if (item && item->visible()) {
+            const auto rect = item->canvasBoundingRect().toQRectF();
+            if (rect.isValid()) {
+                obstacles.push_back(rect);
+            }
+        }
+    };
+    for (const auto* line : system->spannerSegments()) {
+        if (line->isHairpinSegment() || line->isTextLineSegment() || line->isGradualTempoChangeSegment()) {
+            add(line);
+        }
+    }
+    for (const auto* base : system->measures()) {
+        if (!base->isMeasure()) {
+            continue;
+        }
+        for (const auto* seg = toMeasure(base)->first(); seg; seg = seg->next()) {
+            if (!seg->enabled()) {
+                continue;
+            }
+            for (const auto* annotation : seg->annotations()) {
+                if (annotation->isDynamic() || annotation->isStaffText() || annotation->isExpression()) {
+                    add(annotation);
+                }
+            }
+            for (const auto* item : seg->elist()) {
+                if (item && item->isChordRest()) {
+                    for (const auto* lyric : toChordRest(item)->lyrics()) {
+                        add(lyric);
+                    }
+                }
+            }
+        }
+    }
+}
+
+QVariantList NotationRegionsBeingProcessedModel::markerObstacles(double width, double height) const
+{
+    const QRectF viewport(0, 0, width, height);
+    QVariantList result;
+    for (const auto& obstacle : m_markerObstacles) {
+        const auto rect = m_notationViewMatrix.mapRect(obstacle);
+        if (viewport.intersects(rect)) {
+            result.push_back(rect);
+        }
+    }
+    return result;
+}
+
 void NotationRegionsBeingProcessedModel::layoutFragments()
 {
     m_fragmentRects.clear();
+    m_markerObstacles.clear();
+    std::set<const System*> visited;
     const auto notation = projectSession()->currentNotation();
     if (notation) {
         for (size_t i = 0; i < m_locations.size(); ++i) {
@@ -1824,6 +1884,9 @@ void NotationRegionsBeingProcessedModel::layoutFragments()
                 }
                 if (rect.isValid()) {
                     m_fragmentRects.push_back({ int(i), rect });
+                    if (visited.insert(system).second) {
+                        collectMarkerObstacles(system, m_markerObstacles);
+                    }
                 }
             }
         }
@@ -1834,12 +1897,9 @@ void NotationRegionsBeingProcessedModel::layoutFragments()
 QVariantList NotationRegionsBeingProcessedModel::fragmentRects() const
 {
     QVariantList result;
-    std::map<std::tuple<int, int, int>, int> slotsByPosition;
     for (const auto& piece : m_fragmentRects) {
         const auto box = m_notationViewMatrix.mapRect(piece.rect);
-        const auto voice = m_locations.at(piece.row).voice;
-        const int slot = slotsByPosition[{ qRound(box.x()), qRound(box.y()), voice }]++;
-        result.push_back(QVariantMap{ { "row", piece.row }, { "box", box }, { "slot", slot } });
+        result.push_back(QVariantMap{ { "row", piece.row }, { "box", box } });
     }
     return result;
 }

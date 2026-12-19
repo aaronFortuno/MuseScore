@@ -50,6 +50,13 @@ Item {
         direction: NavigationPanel.Horizontal
         enabled: root.visible && regionsModel.hasCantai
 
+        onNavigationEvent: function(event) {
+            if (event.type === NavigationEvent.Escape && root.hasOpenPanel) {
+                event.accepted = true
+                root.escapePanel()
+            }
+        }
+
         // Two controls per pending job precede the currently open panel.
         readonly property int contentOrder: 20 + 2 * notice.waiting
     }
@@ -100,14 +107,15 @@ Item {
     readonly property var entries: regionsModel.fragments
     readonly property var pieces: review ? regionsModel.fragmentRects : []
     readonly property int chosen: entries.findIndex(entry => entry.code === selectedCode)
-    readonly property var piece: {
+    readonly property int pieceIndex: {
         if (!audioOpen || chosen < 0)
-            return null
+            return -1
         const anchored = pieces[activeIndex]
         if (anchored && anchored.row === chosen && onScreen(anchored.box))
-            return anchored
-        return pieces.find(p => p.row === chosen && onScreen(p.box)) || null
+            return activeIndex
+        return pieces.findIndex(p => p.row === chosen && onScreen(p.box))
     }
+    readonly property var piece: pieces[pieceIndex] || null
     signal moveRequested(real dx, real dy)
 
     function onScreen(box) {
@@ -118,8 +126,71 @@ Item {
         return Math.max(12, Math.min(width - 12, box.x + Math.min(box.width * 0.4, 6)))
     }
 
-    function pointX(part) {
-        return Math.min(width - 12, markerX(part.box) + 21 * (part.slot || 0))
+    // Reserve compact targets first. A long label must never push a later target away.
+    readonly property var placements: placeMarkers(pieces, entries, regionsModel.assignments, labels,
+                                                   review ? regionsModel.markerObstacles(width, height) : [])
+    readonly property real pillWidth: Math.max(50, smallSize * 4.5)
+
+    function placeMarkers(parts, rows, links, showIds, obstacles) {
+        const result = []
+        const occupied = []
+        const left = 2
+        const right = width - 2
+        if (right - left < 20 || height < 22)
+            return result
+
+        for (let i = 0; i < parts.length; ++i) {
+            const box = parts[i].box
+            const entry = rows[parts[i].row]
+            if (!entry || !onScreen(box))
+                continue
+
+            const direction = entry.voice % 2 === 0 ? 1 : -1
+            const x = Math.min(right - 20, Math.max(left, markerX(box) - 10))
+            const y = markerY(box, entry.voice)
+            let place = null
+            const other = direction > 0 ? box.y - 12 : box.y + box.height + 12
+            for (const cy of [y, y + 22 * direction, other, other - 22 * direction]) {
+                if (cy < 10 || cy > height - 10 || (cy > box.y - 10 && cy < box.y + box.height + 10))
+                    continue
+                for (const dx of [0, 22, -22, 44, -44]) {
+                    const start = x + dx
+                    if (start < left || start + 20 > right)
+                        continue
+                    if (occupied.some(p => Math.abs(p.y - cy) < 22 && Math.abs(p.x - start) < 22))
+                        continue
+                    if (obstacles.some(r => r.y < cy + 12 && r.y + r.height > cy - 12
+                                            && r.x < start + 22 && r.x + r.width > start - 2))
+                        continue
+                    place = { x: start, y: cy, room: 20, pill: false }
+                    break
+                }
+                if (place)
+                    break
+            }
+            if (!place)
+                continue // Entirely crowded targets remain available from the fragment list.
+            result[i] = place
+            occupied.push(place)
+        }
+
+        for (let i = 0; i < result.length; ++i) {
+            const p = result[i]
+            if (!p)
+                continue
+            let end = Math.min(right, parts[i].box.x + parts[i].box.width)
+            for (const next of occupied) {
+                if (next.x > p.x && Math.abs(next.y - p.y) < 22)
+                    end = Math.min(end, next.x - 2)
+            }
+            for (const r of obstacles) {
+                if (r.x > p.x && r.y < p.y + 12 && r.y + r.height > p.y - 12)
+                    end = Math.min(end, r.x - 2)
+            }
+            p.room = Math.max(20, end - p.x)
+            p.pill = !showIds && !!links[rows[parts[i].row].code] && p.room >= pillWidth
+        }
+        return result
     }
 
     function markerY(box, voice) {
@@ -127,7 +198,51 @@ Item {
         return Math.max(10, Math.min(height - 10, voice % 2 === 0 ? box.y + box.height + gap : box.y - gap))
     }
 
+    property var returnButton: null
+    property int returnRow: -1
+
+    function focusControl(item) {
+        if (item && item.visible && item.enabled)
+            item.navigation.requestActive(true)
+    }
+
+    function focusRow(row) {
+        if (!showList)
+            return
+        if (!list.count) {
+            focusControl(refreshList)
+            return
+        }
+        const index = Math.min(Math.max(0, row), list.count - 1)
+        list.positionViewAtIndex(index, ListView.Contain)
+        Qt.callLater(function() {
+            if (root.showList)
+                root.focusControl(list.itemAtIndex(index))
+        })
+    }
+
+    function escapePanel() {
+        if (audioOpen && clipPanel.action) {
+            clipPanel.closeAction()
+            return
+        }
+        const from = returnButton
+        const row = returnRow
+        const wasList = showList
+        const wasStorage = showStorage
+        notice.expanded = false
+        dismiss()
+        showStorage = false
+        showList = from === listButton
+        if (showList)
+            Qt.callLater(root.focusRow, row)
+        else
+            focusControl(from || (wasList ? listButton : wasStorage ? storageButton : null))
+    }
+
     function dismiss() {
+        returnButton = null
+        returnRow = -1
         enterDelay.stop()
         leaveDelay.stop()
         hoverIndex = -1
@@ -200,15 +315,21 @@ Item {
         }
     }
 
-    function openFromList(row) {
+    function openFromList(row, origin) {
         choose(row, true)
         const code = selectedCode
         Qt.callLater(function() {
             if (code !== root.selectedCode)
                 return
             const index = root.pieces.findIndex(p => p.row === root.chosen && root.onScreen(p.box))
-            if (index >= 0)
+            if (index >= 0) {
                 root.openAt(index, true)
+                if (origin) {
+                    root.returnButton = origin
+                    root.returnRow = row
+                    Qt.callLater(root.focusControl, fragmentButton)
+                }
+            }
         })
     }
 
@@ -225,15 +346,11 @@ Item {
                 root.dismiss()
         }
     }
+    readonly property bool hasOpenPanel: review && (audioOpen || showList || showStorage || selecting || notice.expanded)
     Shortcut {
         sequence: "Escape"
-        enabled: root.visible && root.review && (root.audioOpen || root.showList || root.showStorage || root.selecting || notice.expanded)
-        onActivated: {
-            notice.expanded = false
-            root.dismiss()
-            root.showList = false
-            root.showStorage = false
-        }
+        enabled: root.visible && root.hasOpenPanel && !cantaiPanel.active
+        onActivated: root.escapePanel()
     }
 
     onReviewChanged: {
@@ -289,7 +406,8 @@ Item {
                 readonly property var link: entry ? regionsModel.assignments[entry.code] : null
                 readonly property bool resolved: !!link
                 readonly property bool outdated: !!entry && !resolved && !!regionsModel.outdated[entry.code]
-                readonly property bool pill: resolved && !root.labels && width >= 64 && !(modelData.slot > 0)
+                readonly property var place: root.placements[index] || null
+                readonly property bool pill: !!place && place.pill
                 readonly property int voice: entry ? entry.voice : 1
                 readonly property color ink: outdated ? root.warningColor : entry ? entry.ink : ui.theme.accentColor
                 x: modelData.box.x
@@ -316,16 +434,17 @@ Item {
                 Item {
                     id: marker
                     objectName: "cantaiMarker" + band.index
-                    x: root.pointX(band.modelData) - band.x - (band.pill ? 8 : width / 2)
-                    y: root.markerY(band.modelData.box, band.voice) - band.y - height / 2
-                    width: band.pill ? 50 : 20
+                    visible: !!band.place
+                    x: band.place ? band.place.x - band.x : 0
+                    y: band.place ? band.place.y - band.y - height / 2 : 0
+                    width: band.pill ? root.pillWidth : 20
                     height: 20
                     Accessible.role: Accessible.Button
                     Accessible.name: band.entry ? qsTranslate("cantai", "%1, voice %2, %3").arg(band.entry.name).arg(band.voice).arg(band.entry.span) : ""
                     Accessible.onPressAction: root.openAt(band.index, true)
                     Rectangle {
                         anchors.centerIn: parent
-                        width: band.pill ? 50 : band.chosen || markerHit.containsMouse ? 20 : 17
+                        width: band.pill ? parent.width : band.chosen || markerHit.containsMouse ? 20 : 17
                         height: band.pill ? 19 : width
                         radius: height / 2
                         color: band.outdated ? root.warningColor : !band.resolved ? "transparent"
@@ -360,12 +479,17 @@ Item {
                     Rectangle {
                         anchors.left: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: root.labels && band.width > 95
+                        visible: root.labels && width >= 70
                         color: ui.theme.popupBackgroundColor
                         border.color: ui.theme.strokeColor
-                        width: Math.min(band.width - 22, idText.implicitWidth + 14)
+                        width: band.place ? Math.min(band.place.room - 20, Math.ceil(idMetrics.advanceWidth) + 14) : 0
                         height: 18
                         radius: 4
+                        TextMetrics {
+                            id: idMetrics
+                            font: idText.font
+                            text: idText.text
+                        }
                         LabelText {
                             id: idText
                             anchors.fill: parent
@@ -413,6 +537,7 @@ Item {
             toolTipDescription: qsTranslate("cantai", "Manual mode plays only linked WAVs, including on export. Auto lets MuseSampler synthesize audio.")
         }
         CantaiButton {
+            id: selectionButton
             navigation.order: 2
             text: buttons.compact ? "" : qsTranslate("cantai", "Selection")
             icon: IconCode.FIT_SELECTION
@@ -444,10 +569,12 @@ Item {
             accentButton: root.showList
             toolTipTitle: qsTranslate("cantai", "Cantai fragments")
             visible: root.review
-            onClicked: {
+            onClicked: function(mouse) {
                 root.dismiss()
                 root.showStorage = false
                 root.showList = !root.showList
+                if (!mouse && root.showList)
+                    Qt.callLater(root.focusRow, 0)
             }
         }
         CantaiButton {
@@ -459,11 +586,13 @@ Item {
             toolTipTitle: qsTranslate("cantai", "Review takes for this score")
             accentButton: root.showStorage
             visible: root.review
-            onClicked: {
+            onClicked: function(mouse) {
                 root.dismiss()
                 root.showList = false
                 regionsModel.clearMessage()
                 root.showStorage = !root.showStorage
+                if (!mouse && root.showStorage)
+                    Qt.callLater(root.focusControl, storageClose)
             }
         }
         CantaiButton {
@@ -521,11 +650,11 @@ Item {
                     required property int index
                     text: "V" + (index + 1)
                     width: 31
-                    onClicked: {
+                    onClicked: function(mouse) {
                         const code = regionsModel.selectionFragment(index + 1)
                         if (code) {
                             root.selecting = false
-                            root.openFromList(root.entries.findIndex(e => e.code === code))
+                            root.openFromList(root.entries.findIndex(e => e.code === code), mouse ? null : selectionButton)
                         }
                     }
                 }
@@ -710,10 +839,15 @@ Item {
                 onClicked: regionsModel.inspectStorage()
             }
             CantaiButton {
+                id: storageClose
                 navigation.order: cantaiPanel.contentOrder + 1
                 icon: IconCode.CROSS
                 toolTipTitle: qsTranslate("cantai", "Close")
-                onClicked: root.showStorage = false
+                onClicked: function(mouse) {
+                    root.showStorage = false
+                    if (!mouse)
+                        root.focusControl(storageButton)
+                }
             }
         }
         LabelText {
@@ -848,9 +982,9 @@ Item {
                     y: 30
                     icon: IconCode.CHEVRON_RIGHT
                     toolTipTitle: qsTranslate("cantai", "Open fragment")
-                    onClicked: {
+                    onClicked: function(mouse) {
                         root.showStorage = false
-                        root.openFromList(takeRow.fragment)
+                        root.openFromList(takeRow.fragment, mouse ? null : storageButton)
                     }
                 }
             }
@@ -915,7 +1049,8 @@ Item {
     Surface {
         id: panel
         visible: root.review && root.showList && !root.audioOpen && regionsModel.hasCantai
-        width: Math.min(328, Math.max(0, root.width - 32))
+        readonly property real grow: Math.max(0, ui.theme.bodyFont.pixelSize - 12)
+        width: Math.min(328 + 23 * grow, Math.max(0, root.width - 32))
         height: Math.max(0, Math.min(root.height - y - 18, 535, 112 + Math.max(98, list.contentHeight)))
         y: buttons.y + buttons.height + 6
         anchors.right: buttons.right
@@ -934,6 +1069,7 @@ Item {
             font: ui.theme.largeBodyBoldFont
         }
         CantaiButton {
+            id: refreshList
             navigation.order: cantaiPanel.contentOrder
             anchors.right: parent.right
             anchors.rightMargin: 10
@@ -963,9 +1099,9 @@ Item {
             id: list
             objectName: "cantaiList"
             x: 8
-            y: 67
+            y: 67 + 2 * panel.grow
             width: parent.width - 16
-            height: Math.max(0, parent.height - 110)
+            height: Math.max(0, parent.height - y - 45 - 2 * panel.grow)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: root.entries
@@ -982,7 +1118,7 @@ Item {
                 required property var modelData
                 readonly property bool chosen: index === root.chosen
                 width: list.width - 7
-                height: chosen ? 122 + details.implicitHeight : 52
+                height: chosen ? openFragment.y + openFragment.height + 10 : 52 + 3 * panel.grow
                 radius: 5
                 isSelected: chosen
                 normalColor: ui.theme.backgroundPrimaryColor
@@ -1019,7 +1155,7 @@ Item {
                 }
                 LabelText {
                     x: 15
-                    y: 28
+                    y: 28 + panel.grow
                     width: parent.width - 23
                     color: ui.theme.fontPrimaryColor
                     text: line.modelData.name.replace(/\s+/g, " ") + "   ·   "
@@ -1027,7 +1163,7 @@ Item {
                 }
                 LabelText {
                     x: 15
-                    y: 53
+                    y: 53 + 3 * panel.grow
                     visible: line.chosen
                     width: parent.width - 24
                     color: ui.theme.fontPrimaryColor
@@ -1037,7 +1173,7 @@ Item {
                 TextEdit {
                     id: details
                     x: 15
-                    y: 71
+                    y: 71 + 5 * panel.grow
                     width: parent.width - 22
                     visible: line.chosen
                     text: line.chosen ? line.modelData.requests.join("\n").replace(/   ·   /g, " · ") : ""
@@ -1049,21 +1185,22 @@ Item {
                     textFormat: TextEdit.PlainText
                 }
                 CantaiButton {
+                    id: openFragment
                     objectName: "cantaiOpenFragment"
                     navigation.order: cantaiPanel.contentOrder + 2 + line.index * 2
                     visible: line.chosen
                     x: 14
-                    y: 82 + details.implicitHeight
+                    y: details.y + 11 + details.implicitHeight
                     text: qsTranslate("cantai", "Open fragment")
                     icon: IconCode.CHEVRON_RIGHT
                     accentButton: true
-                    onClicked: root.openFromList(line.index)
+                    onClicked: function(mouse) { root.openFromList(line.index, mouse ? null : listButton) }
                 }
             }
         }
         LabelText {
             x: 14
-            y: parent.height - 38
+            y: parent.height - 38 - 2 * panel.grow
             width: parent.width - 28
             font.pixelSize: root.smallSize
             color: ui.theme.fontPrimaryColor
@@ -1111,8 +1248,9 @@ Item {
         objectName: "cantaiCard"
         z: 12
         readonly property var entry: root.entries[root.chosen] || null
-        readonly property real dotX: root.piece ? root.pointX(root.piece) : 0
-        readonly property real dotY: root.piece && entry ? root.markerY(root.piece.box, entry.voice) : 0
+        readonly property var anchor: root.piece ? root.placements[root.pieceIndex] : null
+        readonly property real dotX: anchor ? anchor.x + 10 : root.piece ? root.markerX(root.piece.box) : 0
+        readonly property real dotY: anchor ? anchor.y : root.piece && entry ? root.markerY(root.piece.box, entry.voice) : 0
         readonly property bool below: entry && (entry.voice % 2 === 0 ? dotY + height + 12 < root.height : dotY < height + 12)
         property string action: ""
         property string chosenId: ""
@@ -1185,22 +1323,34 @@ Item {
         }
         readonly property string info: !entry ? "" : entry.name.replace(/\s+/g," ") + " · V" + entry.voice + " · " + entry.span
         function reset() {
+            actionButton = null
             action = ""
             chosenId = ""
             chosenStamp = ""
             referenceStamp = alternativeStamp = ""
             page = 0
         }
-        function show(which) {
+        property var actionButton: null
+        function show(which, source, keyboard) {
             root.pinMenu()
             action = action === which ? "" : which
+            actionButton = keyboard && action ? source : null
+            if (actionButton)
+                Qt.callLater(root.focusControl, which === "render" ? retryButton : closeButton)
+        }
+        function closeAction() {
+            const target = actionButton
+            actionButton = null
+            action = ""
+            root.focusControl(target || (root.returnButton ? fragmentButton : null))
         }
         function render(separate, skipOoh) {
-            action = ""
+            closeAction()
             regionsModel.renderFragment(root.selectedCode, separate, !!skipOoh)
         }
         function select(w) {
             root.pinMenu()
+            actionButton = null
             action = "layers"
             if (comparing && w.stamp !== referenceStamp)
                 alternativeStamp = w.stamp
@@ -1218,7 +1368,8 @@ Item {
         x: Math.max(4, Math.min(root.width - width - 4, dotX - 7))
         y: Math.min(root.height - height - 4, Math.max(4, below ? dotY + 10 : dotY - height - 10))
         width: Math.min(root.width - 8, Math.max(strip.width + 12,
-                       inspecting ? Math.max(300, 210 + Math.min(7, layers.length) * 30) : action ? 322 : 0))
+                       inspecting ? Math.max(300, ui.theme.bodyFont.pixelSize * 22, 210 + Math.min(7, layers.length) * 30)
+                                  : action ? Math.max(322, ui.theme.bodyFont.pixelSize * 22) : 0))
         height: 36 + (action ? extra.height + 12 : 0)
         radius: action ? 6 : height / 2
         color: ui.theme.popupBackgroundColor
@@ -1247,12 +1398,14 @@ Item {
             x: 6
             spacing: 4
             Bubble {
+                id: fragmentButton
+                objectName: "cantaiFragmentButton"
                 navigation.order: cantaiPanel.contentOrder
                 width: Math.max(54, 4.5 * ui.theme.bodyFont.pixelSize)
                 text: root.selectedCode.slice(0, 4).toLowerCase() + "…"
                 tone: clipPanel.warning ? root.warningColor : ui.theme.accentColor
                 toolTipTitle: clipPanel.info + " · #" + root.selectedCode + "\n" + qsTranslate("cantai", "Click for details")
-                onClicked: clipPanel.show("info")
+                onClicked: function(mouse) { clipPanel.show("info", fragmentButton, !mouse) }
             }
             Bubble {
                 navigation.order: cantaiPanel.contentOrder + 1
@@ -1295,7 +1448,7 @@ Item {
                     border.width: sample.locked || modelData.some(w => w.starred) ? 2 : 0
                     border.color: sample.locked ? root.protectedColor : root.warningColor
                     toolTipTitle: qsTranslate("cantai", "Take %1").arg(num) + (warning ? " · " + warning : "")
-                    navigation.accessible.name: toolTipTitle + ", " + toolTipDescription
+                    navigation.accessible.name: toolTipTitle + (sample.starred ? ", " + qsTranslate("cantai", "Favorite") : "")
                     toolTipDescription: (inScore ? (clipPanel.link.replace ? qsTranslate("cantai", "In score") + " · " : qsTranslate("cantai", "Manual mode") + " · ") : "")
                           + (inScore && clipPanel.link.partial ? qsTranslate("cantai", "Only in gaps") + " · " : "")
                           + (sample.noOoh ? qsTranslate("cantai", "Take without Ooh") : sample.take ? qsTranslate("cantai", "Individual take") : qsTranslate("cantai", "Candidate WAV"))
@@ -1322,11 +1475,12 @@ Item {
                 }
             }
             Bubble {
+                id: unlinkedButton
                 navigation.order: cantaiPanel.contentOrder + 8
                 visible: !clipPanel.total
                 icon: regionsModel.scanning || regionsModel.clipScanning ? IconCode.CLOCK : IconCode.QUESTION_MARK
                 toolTipTitle: qsTranslate("cantai", "No WAV identified. Audio may still be available.")
-                onClicked: clipPanel.show("info")
+                onClicked: function(mouse) { clipPanel.show("info", unlinkedButton, !mouse) }
             }
             Bubble {
                 navigation.order: cantaiPanel.contentOrder + 9
@@ -1341,18 +1495,20 @@ Item {
             }
             Bubble {
                 navigation.order: cantaiPanel.contentOrder + 10
+                id: renderButton
                 objectName: "cantaiRender"
                 icon: IconCode.UPDATE
                 toolTipTitle: qsTranslate("cantai", "Render only this voice and range")
-                onClicked: clipPanel.show("render")
+                onClicked: function(mouse) { clipPanel.show("render", renderButton, !mouse) }
             }
             Bubble {
                 navigation.order: cantaiPanel.contentOrder + 11
+                id: trashButton
                 objectName: "cantaiTrash"
                 icon: IconCode.DELETE_TANK
                 tone: root.destructiveColor
                 toolTipTitle: qsTranslate("cantai", "Move the selected WAV to the Recycle Bin")
-                onClicked: clipPanel.show("trash")
+                onClicked: function(mouse) { clipPanel.show("trash", trashButton, !mouse) }
             }
         }
         Column {
@@ -1424,6 +1580,7 @@ Item {
                     accentButton: !!clipPanel.selected && clipPanel.selected.starred
                     toolTipTitle: accentButton ? qsTranslate("cantai", "Remove from favorites") : qsTranslate("cantai", "Add to favorites")
                     navigation.accessible.name: toolTipTitle
+                    navigation.accessible.description: clipPanel.sampleName(clipPanel.selected)
                     onClicked: regionsModel.toggleFavourite(clipPanel.chosenId)
                 }
                 CantaiButton {
@@ -1527,10 +1684,13 @@ Item {
                 text: qsTranslate("cantai", "New take without the Ooh marking")
                 onClicked: clipPanel.render(true, true)
             }
-            Row {
+            Flow {
+                width: parent.width
                 visible: !clipPanel.inspecting
                 spacing: 5
                 CantaiButton {
+                    id: retryButton
+                    objectName: "cantaiRetry"
                     navigation.order: clipPanel.actionOrder + 11
                     visible: clipPanel.action === "render"
                     text: qsTranslate("cantai", "Retry")
@@ -1548,7 +1708,7 @@ Item {
                     visible: clipPanel.action === "info" && !!clipPanel.entry && clipPanel.entry.hasChoice
                     text: qsTranslate("cantai", "Clear choice")
                     onClicked: {
-                        clipPanel.action = ""
+                        clipPanel.closeAction()
                         regionsModel.assignClip(root.selectedCode, "", "", false)
                     }
                 }
@@ -1560,14 +1720,15 @@ Item {
                     icon: IconCode.DELETE_TANK
                     iconColor: root.destructiveColor
                     onClicked: {
-                        clipPanel.action = ""
+                        clipPanel.closeAction()
                         regionsModel.trashClip(clipPanel.chosenId, clipPanel.chosenStamp)
                     }
                 }
                 CantaiButton {
+                    id: closeButton
                     navigation.order: clipPanel.actionOrder + 15
                     text: qsTranslate("cantai", "Close")
-                    onClicked: clipPanel.action = ""
+                    onClicked: clipPanel.closeAction()
                 }
             }
         }
