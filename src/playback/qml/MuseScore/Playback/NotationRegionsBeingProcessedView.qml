@@ -107,9 +107,15 @@ Item {
     readonly property var positions: regionsModel.queuePositions
     readonly property color waitingInk: "#7441bf"
     readonly property color activeInk: "#00776e"
-    readonly property var listed: entries.filter(e => rangeMode ? e.inSelection : !e.previewOnly)
-    readonly property var batch: listed.filter(e => !e.rangeIssue && marked.includes(e.code) && positions[e.code] === undefined)
-                                      .map(e => e.code)
+    property bool showExisting: false
+    readonly property var existing: regionsModel.withAudio
+    readonly property bool checking: regionsModel.scanning || regionsModel.preparing
+    readonly property var scoped: entries.filter(e => rangeMode ? e.inSelection : !e.previewOnly)
+    readonly property int existingCount: scoped.filter(e => existing[e.code]).length
+    readonly property var listed: showExisting ? scoped : scoped.filter(e => !existing[e.code])
+    readonly property var available: scoped.filter(e => !e.rangeIssue && !existing[e.code] && positions[e.code] === undefined)
+                                          .map(e => e.code)
+    readonly property var batch: available.filter(code => marked.includes(code))
 
     function queueLabel(position) {
         if (position === undefined)
@@ -134,6 +140,7 @@ Item {
         if (!showList) {
             marked = []
             rangeMode = false
+            showExisting = false
         } else {
             notice.expanded = false
         }
@@ -237,6 +244,7 @@ Item {
 
     property var returnButton: null
     property int returnRow: -1
+    property bool returnExisting: false
 
     function focusControl(item) {
         if (item && item.visible && item.enabled)
@@ -247,7 +255,7 @@ Item {
         if (!showList)
             return
         if (!list.count) {
-            focusControl(rangeMode ? scope : refreshList)
+            focusControl(existingCount ? audioFilter : rangeMode ? scope : refreshList)
             return
         }
         const index = Math.min(Math.max(0, row), list.count - 1)
@@ -271,6 +279,8 @@ Item {
         dismiss()
         showStorage = false
         showList = from === listButton
+        if (showList)
+            showExisting = returnExisting
         if (showList)
             Qt.callLater(root.focusRow, row)
         else
@@ -358,10 +368,13 @@ Item {
                 return
             const index = root.pieces.findIndex(p => p.row === root.chosen && root.onScreen(p.box))
             if (index >= 0) {
+                const expanded = root.showExisting
+                const listRow = root.listed.findIndex(e => e.code === code)
                 root.openAt(index, true)
                 if (origin) {
+                    root.returnExisting = expanded
                     root.returnButton = origin
-                    root.returnRow = root.listed.findIndex(e => e.code === code)
+                    root.returnRow = listRow
                     Qt.callLater(root.focusControl, fragmentButton)
                 }
             }
@@ -566,7 +579,7 @@ Item {
 
     Row {
         id: buttons
-        readonly property bool compact: root.width < 220 + 27 * ui.theme.bodyFont.pixelSize
+        readonly property bool compact: root.width < 260 + 30 * ui.theme.bodyFont.pixelSize
         anchors.right: parent.right
         anchors.rightMargin: 16
         y: 12
@@ -615,10 +628,11 @@ Item {
             id: listButton
             objectName: "cantaiListButton"
             navigation.order: 4
-            text: buttons.compact ? "" : qsTranslate("cantai", "List")
+            text: buttons.compact ? "" : qsTranslate("cantai", "Batch render")
             icon: IconCode.LIST
             accentButton: root.showList && !root.rangeMode
-            toolTipTitle: qsTranslate("cantai", "Cantai fragments")
+            toolTipTitle: qsTranslate("cantai", "Batch render")
+            toolTipDescription: qsTranslate("cantai", "Select missing passages or open a fragment to request another take.")
             visible: root.review
             onClicked: function(mouse) {
                 root.dismiss()
@@ -1083,7 +1097,7 @@ Item {
         visible: root.review && root.showList && !root.audioOpen && regionsModel.hasCantai
         readonly property real grow: Math.max(0, ui.theme.bodyFont.pixelSize - 12)
         width: Math.min(370 + 23 * grow, Math.max(0, root.width - 32))
-        height: Math.max(0, Math.min(root.height - y - 18, 535, 125 + Math.max(98, list.contentHeight)))
+        height: Math.max(0, Math.min(root.height - y - 18, 535, 125 + (audioFilter.visible ? audioFilter.height + 6 : 0) + Math.max(98, list.contentHeight)))
         y: buttons.y + buttons.height + 6
         anchors.right: buttons.right
 
@@ -1132,22 +1146,39 @@ Item {
                                    + "   ·   " + qsTranslate("cantai", "Passages: %1").arg(root.listed.length)
                                  : qsTranslate("cantai", "Passages: %1").arg(root.listed.length) + "   ·   " + regionsModel.inventoryInfo
         }
+        CantaiButton {
+            id: audioFilter
+            objectName: "cantaiShowExisting"
+            navigation.order: cantaiPanel.contentOrder + 3 + list.count * 3
+            x: 12
+            y: 64 + 2 * panel.grow
+            visible: root.existingCount > 0
+            text: root.showExisting ? qsTranslate("cantai", "Only missing audio")
+                                    : qsTranslate("cantai", "Show existing audio (%1)").arg(root.existingCount)
+            accentButton: root.showExisting
+            onClicked: {
+                root.selectedCode = ""
+                root.showExisting = !root.showExisting
+                list.positionViewAtBeginning()
+            }
+        }
         LabelText {
             visible: !root.listed.length
             x: 16
-            y: 74
+            y: list.y + 7
             width: parent.width - 32
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
-            text: root.rangeMode ? qsTranslate("cantai", "No Cantai notes in this range.") :
-                  regionsModel.scanning ? qsTranslate("cantai", "Finding matches…") :
+            text: root.checking ? qsTranslate("cantai", "Finding matches…") :
+                  root.existingCount ? qsTranslate("cantai", "All passages in this view have audio candidates.") :
+                  root.rangeMode ? qsTranslate("cantai", "No Cantai notes in this range.") :
                   qsTranslate("cantai", "No unique match for the current notes. Press Refresh when synthesis finishes.")
         }
         ListView {
             id: list
             objectName: "cantaiList"
             x: 8
-            y: 67 + 2 * panel.grow
+            y: 67 + 2 * panel.grow + (audioFilter.visible ? audioFilter.height + 6 : 0)
             width: parent.width - 16
             height: Math.max(0, parent.height - y - 58 - 2 * panel.grow)
             clip: true
@@ -1161,7 +1192,8 @@ Item {
                 navigation.panel: cantaiPanel
                 navigation.order: cantaiPanel.contentOrder + 1 + index * 2
                 navigation.accessible.name: qsTranslate("cantai", "%1, voice %2, %3").arg(modelData.name).arg(modelData.voice).arg(modelData.span)
-                                            + (queued ? ", " + root.queueLabel(position) : modelData.rangeIssue ? ", " + modelData.rangeIssue : "")
+                                            + (queued ? ", " + root.queueLabel(position) : modelData.rangeIssue ? ", " + modelData.rangeIssue
+                                               : hasAudio ? ", " + qsTranslate("cantai", "Has audio") : "")
                 onNavigationActivated: list.positionViewAtIndex(line.index, ListView.Contain)
                 required property int index
                 required property var modelData
@@ -1169,6 +1201,7 @@ Item {
                 readonly property bool chosen: modelData.code === root.selectedCode
                 readonly property var position: root.positions[modelData.code]
                 readonly property bool queued: position !== undefined
+                readonly property bool hasAudio: !!root.existing[modelData.code]
                 readonly property bool picked: root.batch.includes(modelData.code)
                 width: list.width - 7
                 height: chosen ? openFragment.y + openFragment.height + 10 : 52 + 3 * panel.grow
@@ -1198,7 +1231,7 @@ Item {
                     x: 13
                     y: 15
                     checked: line.picked
-                    enabled: !line.queued && !line.modelData.rangeIssue
+                    enabled: !root.checking && !line.queued && !line.hasAudio && !line.modelData.rangeIssue
                     navigation.panel: cantaiPanel
                     navigation.order: cantaiPanel.contentOrder + 1 + list.count * 2 + line.index
                     navigation.accessible.name: line.navigation.accessible.name
@@ -1220,7 +1253,8 @@ Item {
                     anchors.rightMargin: 11
                     y: 8
                     color: line.modelData.rangeIssue ? root.warningColor : ui.theme.fontPrimaryColor
-                    text: line.modelData.rangeIssue || (line.queued ? root.queueLabel(line.position) : "#" + line.modelData.code)
+                    text: line.modelData.rangeIssue || (line.queued ? root.queueLabel(line.position)
+                          : line.hasAudio ? qsTranslate("cantai", "Has audio") : "#" + line.modelData.code)
                     font.pixelSize: root.smallSize
                 }
                 LabelText {
@@ -1274,33 +1308,25 @@ Item {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 11
             spacing: 6
-            visible: root.rangeMode || root.batch.length > 0
+            visible: root.listed.length > 0
             CantaiButton {
                 navigation.order: cantaiPanel.contentOrder + 1 + list.count * 3
                 text: root.batch.length ? qsTranslate("cantai", "Clear selection") : qsTranslate("cantai", "Select all")
-                onClicked: root.marked = root.batch.length ? [] : root.listed.filter(e => !e.rangeIssue && root.positions[e.code] === undefined).map(e => e.code)
+                enabled: !root.checking && root.available.length > 0
+                onClicked: root.marked = root.batch.length ? [] : root.available.slice()
             }
             CantaiButton {
                 objectName: "cantaiQueueBatch"
                 navigation.order: cantaiPanel.contentOrder + 2 + list.count * 3
-                text: qsTranslate("cantai", "Queue (%1)").arg(root.batch.length)
+                text: root.checking ? qsTranslate("cantai", "Reading…") : qsTranslate("cantai", "Queue (%1)").arg(root.batch.length)
                 accentButton: true
-                enabled: root.batch.length > 0
+                enabled: !root.checking && root.batch.length > 0
                 onClicked: {
                     regionsModel.enqueueFragments(root.batch)
                     root.showList = false
                     root.dismiss()
                 }
             }
-        }
-        LabelText {
-            visible: !root.rangeMode && !root.batch.length
-            x: 14
-            y: parent.height - 44 - 2 * panel.grow
-            width: parent.width - 28
-            font.pixelSize: root.smallSize
-            color: ui.theme.fontPrimaryColor
-            text: qsTranslate("cantai", "Linked by notes and timing. The ID identifies\nthe passage, not the active WAV.")
         }
     }
 
@@ -1340,7 +1366,7 @@ Item {
 
     Rectangle {
         id: clipPanel
-        readonly property int actionOrder: cantaiPanel.contentOrder + 12 + layers.length
+        readonly property int actionOrder: cantaiPanel.contentOrder + 13 + layers.length
         objectName: "cantaiCard"
         z: 12
         readonly property var entry: root.entries[root.chosen] || null
@@ -1374,7 +1400,7 @@ Item {
         function layerName(i) {
             return i < 26 ? String.fromCharCode(65 + i) : String(i + 1)
         }
-        readonly property int perPage: Math.max(1, Math.min(5, Math.floor((root.width - 228) / 30)))
+        readonly property int perPage: Math.max(1, Math.min(5, Math.floor((root.width - 252) / 30)))
         readonly property bool paged: total > perPage
         readonly property var selected: regionsModel.clips.find(w => w.id === chosenId && w.stamp === chosenStamp) || null
         readonly property var reference: referenceStamp ? regionsModel.clips.find(w => w.stamp === referenceStamp) : null
@@ -1594,11 +1620,25 @@ Item {
                 id: renderButton
                 objectName: "cantaiRender"
                 icon: IconCode.UPDATE
-                toolTipTitle: qsTranslate("cantai", "Render only this voice and range")
-                onClicked: function(mouse) { clipPanel.show("render", renderButton, !mouse) }
+                enabled: root.positions[root.selectedCode] === undefined
+                toolTipTitle: qsTranslate("cantai", "New take")
+                toolTipDescription: qsTranslate("cantai", "Render only this voice and range")
+                onClicked: {
+                    root.pinMenu()
+                    clipPanel.render(true)
+                }
             }
             Bubble {
                 navigation.order: cantaiPanel.contentOrder + 11
+                id: renderOptions
+                objectName: "cantaiRenderOptions"
+                width: 20
+                icon: IconCode.SMALL_ARROW_DOWN
+                toolTipTitle: qsTranslate("cantai", "Synthesis options")
+                onClicked: function(mouse) { clipPanel.show("render", renderOptions, !mouse) }
+            }
+            Bubble {
+                navigation.order: cantaiPanel.contentOrder + 12
                 id: trashButton
                 objectName: "cantaiTrash"
                 icon: IconCode.DELETE_TANK
@@ -1763,11 +1803,11 @@ Item {
                              + " " + qsTranslate("cantai", "Move it to the Recycle Bin?")
                     }
                     if (clipPanel.warning)
-                        return clipPanel.warning + " " + qsTranslate("cantai", "Orange samples are for preview only. Press Regenerate and choose New take to update the fragment.")
+                        return clipPanel.warning + " " + qsTranslate("cantai", "Orange samples are for preview only. Press the circular arrow to generate a new take.")
                     if (clipPanel.action === "render")
                         return clipPanel.entry && clipPanel.entry.ooh
                                ? qsTranslate("cantai", "This fragment includes or inherits Ooh. If Cantai stalls, try a take without it. The score will stay unchanged.")
-                               : qsTranslate("cantai", "Retry using the cache or generate a new take. Compatible choices take priority.")
+                               : qsTranslate("cantai", "Retry uses the cache. Use the circular arrow for a new take.")
                     return regionsModel.clipStatus || (clipPanel.link
                             ? (clipPanel.link.partial ? qsTranslate("cantai", "Green · Plays only where no other take has priority.")
                                : clipPanel.link.replace ? qsTranslate("cantai", "Green · Take linked to the score.") : qsTranslate("cantai", "Green · Estimated match for manual mode."))
@@ -1777,6 +1817,7 @@ Item {
             CantaiButton {
                 navigation.order: clipPanel.actionOrder + 10
                 visible: clipPanel.action === "render" && !!clipPanel.entry && clipPanel.entry.ooh
+                enabled: renderButton.enabled
                 text: qsTranslate("cantai", "New take without the Ooh marking")
                 onClicked: clipPanel.render(true, true)
             }
@@ -1789,15 +1830,9 @@ Item {
                     objectName: "cantaiRetry"
                     navigation.order: clipPanel.actionOrder + 11
                     visible: clipPanel.action === "render"
+                    enabled: renderButton.enabled
                     text: qsTranslate("cantai", "Retry")
                     onClicked: clipPanel.render(false)
-                }
-                CantaiButton {
-                    navigation.order: clipPanel.actionOrder + 12
-                    visible: clipPanel.action === "render"
-                    text: regionsModel.rendering ? qsTranslate("cantai", "+ Queue") : qsTranslate("cantai", "New take")
-                    accentButton: true
-                    onClicked: clipPanel.render(true)
                 }
                 CantaiButton {
                     navigation.order: clipPanel.actionOrder + 13

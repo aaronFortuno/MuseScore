@@ -40,10 +40,6 @@
         <translation>Mostra la veu, els compassos i el codi del fragment</translation>
     </message>
     <message>
-        <source>List</source>
-        <translation>Llista</translation>
-    </message>
-    <message>
         <source>Cantai fragments</source>
         <translation>Fragments de Cantai</translation>
     </message>
@@ -206,12 +202,6 @@
     <message>
         <source>Request ID   ·   start   ·   language   ·   layers</source>
         <translation>ID de petició   ·   inici   ·   idioma   ·   capes</translation>
-    </message>
-    <message>
-        <source>Linked by notes and timing. The ID identifies
-the passage, not the active WAV.</source>
-        <translation>Vincle per notes i temps. El codi identifica el
-passatge, no confirma quin WAV està actiu.</translation>
     </message>
     <message>
         <source>Click for details</source>
@@ -386,16 +376,8 @@ passatge, no confirma quin WAV està actiu.</translation>
         <translation>Vols enviar-lo a la paperera?</translation>
     </message>
     <message>
-        <source>Orange samples are for preview only. Press Regenerate and choose New take to update the fragment.</source>
-        <translation>Les mostres taronges només es poden preescoltar. Prem el botó de regeneració i tria Presa nova per actualitzar el fragment.</translation>
-    </message>
-    <message>
         <source>This fragment includes or inherits Ooh. If Cantai stalls, try a take without it. The score will stay unchanged.</source>
         <translation>El fragment inclou o hereta Ooh. Si Cantai no avança, pots provar una presa sense aquesta indicació. La partitura es conserva.</translation>
-    </message>
-    <message>
-        <source>Retry using the cache or generate a new take. Compatible choices take priority.</source>
-        <translation>Reintenta amb la memòria cau o genera una presa nova. Les tries compatibles tenen prioritat.</translation>
     </message>
     <message>
         <source>Green · Plays only where no other take has priority.</source>
@@ -424,10 +406,6 @@ passatge, no confirma quin WAV està actiu.</translation>
     <message>
         <source>Retry</source>
         <translation>Reintenta</translation>
-    </message>
-    <message>
-        <source>+ Queue</source>
-        <translation>+ A la cua</translation>
     </message>
     <message>
         <source>New take</source>
@@ -788,6 +766,42 @@ passatge, no confirma quin WAV està actiu.</translation>
     <message>
         <source>Tie or repeat</source>
         <translation>Lligadura o repetició</translation>
+    </message>
+    <message>
+        <source>Batch render</source>
+        <translation>Genera en lot</translation>
+    </message>
+    <message>
+        <source>Select missing passages or open a fragment to request another take.</source>
+        <translation>Marca els fragments sense àudio o obre un fragment per demanar una altra presa.</translation>
+    </message>
+    <message>
+        <source>Only missing audio</source>
+        <translation>Només els que no tenen àudio</translation>
+    </message>
+    <message>
+        <source>Show existing audio (%1)</source>
+        <translation>Mostra també els que tenen àudio (%1)</translation>
+    </message>
+    <message>
+        <source>All passages in this view have audio candidates.</source>
+        <translation>Tots els fragments d’aquesta vista tenen una presa candidata.</translation>
+    </message>
+    <message>
+        <source>Has audio</source>
+        <translation>Amb àudio</translation>
+    </message>
+    <message>
+        <source>Synthesis options</source>
+        <translation>Opcions de síntesi</translation>
+    </message>
+    <message>
+        <source>Orange samples are for preview only. Press the circular arrow to generate a new take.</source>
+        <translation>Les mostres taronges només es poden preescoltar. Prem la fletxa circular per generar una presa nova.</translation>
+    </message>
+    <message>
+        <source>Retry uses the cache. Use the circular arrow for a new take.</source>
+        <translation>El reintent utilitza la memòria cau. Per generar una presa nova, prem la fletxa circular.</translation>
     </message>
 </context>
 </TS>

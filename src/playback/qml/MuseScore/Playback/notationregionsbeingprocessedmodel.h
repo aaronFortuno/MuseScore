@@ -62,6 +62,7 @@ class NotationRegionsBeingProcessedModel : public QAbstractListModel, public mus
     Q_PROPERTY(bool clipScanning READ clipScanning NOTIFY clipsChanged)
     Q_PROPERTY(bool clipError READ clipError NOTIFY clipsChanged)
     Q_PROPERTY(QString clipStatus READ clipStatus NOTIFY clipsChanged)
+    Q_PROPERTY(QVariantMap withAudio READ withAudio NOTIFY assignmentsChanged)
     Q_PROPERTY(QVariantMap assignments READ assignments NOTIFY assignmentsChanged)
     Q_PROPERTY(QVariantMap outdated READ outdated NOTIFY assignmentsChanged)
     Q_PROPERTY(bool offerNoOoh READ offerNoOoh NOTIFY jobChanged)
@@ -128,6 +129,7 @@ public:
     int jobProgress() const { return m_rendering ? m_highestProgress : 0; }
     Q_INVOKABLE void clearMessage();
     Q_INVOKABLE void assignClip(const QString& code, const QString& id, const QString& stamp, bool protect);
+    QVariantMap withAudio() const { return m_withAudio; }
     QVariantMap assignments() const { return m_assignments; }
     bool preparing() const { return m_preparing; }
     bool manual() const;
@@ -145,7 +147,7 @@ public:
     QVariantList fragmentRects() const;
     QString inventoryInfo() const { return m_inventoryInfo; }
     bool hasCantai() const { return !m_onlineSounds.empty() || !m_fragments.empty(); }
-    bool scanning() const { return m_scanning; }
+    bool scanning() const { return m_scanning || m_scanTimer.isActive(); }
 
     QVariant notationViewMatrix() const;
 
@@ -247,6 +249,7 @@ private:
     QString m_clipStatus;
     QString m_playingClip;
     QTimer m_clipTimer;
+    QVariantMap m_withAudio;
     QVariantMap m_assignments;
     QVariantMap m_outdated;
     bool m_preparing = false;

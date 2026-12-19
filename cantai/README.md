@@ -1,4 +1,4 @@
-# Cantai Manager 0.17 · Windows x64
+# Cantai Manager 0.18 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
 
@@ -18,11 +18,11 @@ El ZIP d'ús personal conté el programa compilat i la prova sintètica. Les veu
 
 Cantai follows the language in MuseScore’s general preferences. Restart MuseScore after a change. The controls support Catalan, English, French and Spanish. Other languages use English unless MuseScore loads a supported fallback. Changing the interface language does not translate lyrics or change the singing language.
 
-Open **Cantai → List**, choose a passage and select **Open fragment**. Use MuseScore’s panel navigation and arrow keys to reach the controls. Press **Enter** to activate a button. In **List**, use Left and Right to move through the rows. Press Enter to expand a row, then Right and Enter to open its fragment. Press **Esc** to go back one level at a time. In manual mode, generate missing takes before exporting.
+Open **Cantai → Batch render**, choose a passage and select **Open fragment**. Use MuseScore’s panel navigation and arrow keys to reach the controls. Press **Enter** to activate a button. In **Batch render**, use Left and Right to move through the rows. Press Enter to expand a row, then Right and Enter to open its fragment. Press **Esc** to go back one level at a time. In manual mode, generate missing takes before exporting.
 
 ## Idioma i teclat
 
-La interfície segueix l’idioma de les preferències generals de MuseScore. Reinicia el programa després de canviar-lo. La lletra, l’idioma de cant i les vinculacions de les preses es mantenen. Per accedir als fragments amb el teclat, entra al panell **Cantai** amb la navegació de MuseScore, utilitza les fletxes i activa els botons amb **Retorn**. A **Llista** tria el passatge i prem **Obre el fragment**. En obrir **Llista** amb Retorn, el focus passa al primer passatge. Amb **←** i **→** et pots moure entre files. Prem **Retorn** per desplegar-ne una i **→** per arribar a **Obre el fragment**. Prem **Retorn** i utilitza les fletxes per recórrer la càpsula. **Esc** desfà un pas cada vegada i et permet tornar a la fila i, després, a la barra.
+La interfície segueix l’idioma de les preferències generals de MuseScore. Reinicia el programa després de canviar-lo. La lletra, l’idioma de cant i les vinculacions de les preses es mantenen. Per accedir als fragments amb el teclat, entra al panell **Cantai** amb la navegació de MuseScore, utilitza les fletxes i activa els botons amb **Retorn**. A **Genera en lot** tria el passatge i prem **Obre el fragment**. En obrir **Genera en lot** amb Retorn, el focus passa al primer passatge. Amb **←** i **→** et pots moure entre files. Prem **Retorn** per desplegar-ne una i **→** per arribar a **Obre el fragment**. Prem **Retorn** i utilitza les fletxes per recórrer la càpsula. **Esc** desfà un pas cada vegada i et permet tornar a la fila i, després, a la barra.
 
 En seleccionar una presa, el botó ★ marca o desmarca la mostra seleccionada com a preferida. Si hi ha diverses capes, comprova la lletra seleccionada. El clic dret continua disponible. Marcar una preferida evita que s’elimini i conserva la tria de reproducció.
 
@@ -38,9 +38,9 @@ Prem **Cantai** per desplegar la barra. El recompte indica quants fragments tene
 | Número verd | Aquesta presa sona a la partitura. El detall de la capa indica si està fixada. |
 | Vora turquesa | La presa està protegida. |
 
-Passa el ratolí per damunt d'un fragment per veure'n els controls. Fes clic per mantenir-los oberts. La fletxa circular obre les opcions de síntesi i la paperera demana confirmació. També pots obrir **Llista**, triar un passatge i prémer **Obre el fragment**. Fes clic fora o prem **Esc** per tancar el desplegable.
+Passa el ratolí per damunt d'un fragment per veure'n els controls. Fes clic per mantenir-los oberts. Prem la **fletxa circular** per enviar immediatament una presa nova. Si ja n’hi ha una en curs, la nova es posa a la cua. El botó es desactiva si aquest fragment ja està en espera o en procés. La fletxa petita del costat obre el reintent amb memòria cau i, si escau, l’opció **Sense Ooh**. La paperera continua demanant confirmació. També pots obrir **Genera en lot**, triar un passatge i prémer **Obre el fragment**. Fes clic fora o prem **Esc** per tancar el desplegable.
 
-Quan els fragments queden molt junts, el gestor reserva primer l'espai dels cercles i després amplia els que tenen lloc per al codi. Evita els altres indicadors, les dinàmiques, el text de pentagrama, les expressions i les síl·labes visibles. En una vista molt comprimida pot faltar espai fins i tot per al cercle. Amplia el zoom o utilitza **Llista** per accedir al fragment. La posició del cercle no modifica l'interval de síntesi.
+Quan els fragments queden molt junts, el gestor reserva primer l'espai dels cercles i després amplia els que tenen lloc per al codi. Evita els altres indicadors, les dinàmiques, el text de pentagrama, les expressions i les síl·labes visibles. En una vista molt comprimida pot faltar espai fins i tot per al cercle. Amplia el zoom o utilitza **Genera en lot** per accedir al fragment. La posició del cercle no modifica l'interval de síntesi.
 
 ## Comparar i conservar preses
 
@@ -53,15 +53,19 @@ La comparació és temporal. Les preses desactualitzades es poden escoltar, per�
 
 ## Síntesi per lots
 
+**Genera en lot** i **Selecció** amaguen els fragments que ja tenen àudio candidat. Això inclou els trams coberts per més d’una presa compatible de la mateixa veu. Una petició sense WAV, una presa que ja no coincideix amb la lletra o les notes i un tram cobert només en part continuen disponibles si no hi ha cap altra candidata vigent.
+
+Prem **Mostra també els que tenen àudio** per consultar els fragments amagats. Queden exclosos de la generació col·lectiva fins i tot si prems **Tria-les totes**. Per demanar una altra presa, obre el fragment concret i prem la fletxa circular. Una candidata estimada pot requerir que en comprovis la vinculació. El recompte de la barra indica les vinculacions actives.
+
 - **Selecció**. A la partitura general, selecciona uns compassos en un o més pentagrames. Prem **Selecció** per revisar les veus que hi tenen notes de Cantai. Activa **Tots els pentagrames** per aplicar els mateixos compassos a la resta del cor. Canviar l’abast torna a marcar totes les veus disponibles. Desmarca les que vulguis excloure.
-- **Llista**. Marca les caselles de diversos fragments, encara que no siguin consecutius. Fes clic al text d’una fila per obrir el detall individual.
+- **Genera en lot**. Marca les caselles de diversos fragments, encara que no siguin consecutius. Fes clic al text d’una fila per obrir el detall individual.
 - **A la cua (n)**. Revisa el recompte i prem el botó. Cada veu del tram seleccionat genera una petició independent. Si el tram talla una lligadura, amplia la selecció. Les repeticions ambigües també es descarten. Les peticions que ja són a la cua queden excloses.
 
 A la partitura, el **violeta** indica una petició pendent i el número n’indica la posició. El **verd blavós** identifica la presa activa amb el percentatge de síntesi o un triangle si hi ha poc espai. En acabar o retirar una petició, el marcador torna a indicar l’estat del vincle.
 
 ## Cua de síntesi durant la reproducció
 
-En mode **Manual**, demana una presa i afegeix-ne dues més amb **+ A la cua**. Pots continuar escoltant la partitura. **Cua · 2** indica dues peticions pendents, a banda de la que s'està processant. Desplega la cua per veure el fragment actiu i l'ordre de les peticions.
+En mode **Manual**, prem el cercle d’un fragment i la fletxa circular. Repeteix els dos clics amb dos fragments més. Pots continuar escoltant la partitura. **Cua · 2** indica dues peticions pendents, a banda de la que s'està processant. Desplega la cua per veure el fragment actiu i l'ordre de les peticions.
 
 - **Fes-la primera** situa una petició just després de l'activa. Les altres mantenen l'ordre relatiu.
 - **Salta aquesta** deixa d'esperar la petició activa i passa a la següent. Si el motor ja ha rebut una petició, encara la pot acabar. El botó només apareix si hi ha alguna petició pendent.
@@ -70,6 +74,10 @@ En mode **Manual**, demana una presa i afegeix-ne dues més amb **+ A la cua**. 
 Si un fragment amb la indicació Ooh no avança en 15 segons, pots reintentar-lo amb **Sense Ooh**. Després de tres minuts sense cap augment del percentatge, el gestor registra la incidència i continua amb la següent petició. Revisa les preses abans de repetir-la. Si edites la partitura, es retiren les peticions pendents per evitar sintetitzar una versió antiga.
 
 Per provar-ho, demana A, B i C durant la reproducció. Mentre A està activa, avança C i comprova que l'ordre sigui A, C, B. Repeteix la prova saltant A. En acabar, torna a iniciar la reproducció per comprovar les preses vinculades.
+
+## Conservació d’àudios
+
+**Àudios** revisa les preses manuals registrades per a la partitura oberta. El filtre de síntesi només serveix per evitar repetir peticions. Un cercle buit no demostra que un WAV sigui prescindible. La proposta per inventariar referències de diverses partitures es troba a [cantai/audio-ownership.md](https://github.com/aaronFortuno/MuseScore/blob/cantai/cantai/audio-ownership.md). La purga global queda pendent.
 
 ## Descàrregues de Windows
 

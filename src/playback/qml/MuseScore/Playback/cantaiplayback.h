@@ -4,6 +4,8 @@
 #include <QCoreApplication>
 #include "musesampler/internal/cantailocalclips.h"
 #include <atomic>
+#include <set>
+#include <tuple>
 
 namespace mu::playback::cantai {
 namespace local = muse::musesampler::localclips;
@@ -22,6 +24,7 @@ struct Target {
 struct Prepared {
     std::shared_ptr<local::Plan> plan = std::make_shared<local::Plan>();
     QVariantMap active;
+    QVariantMap withAudio;
     QVariantMap stale;
     QMap<QString, QString> observed;
 };
@@ -103,6 +106,13 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
     });
     qint64 available = 256LL * 1024 * 1024;
     const auto files = QDir(inv.chunksPath).entryInfoList({ "*.wav" }, QDir::Files | QDir::NoSymLinks);
+    // A selected range may span multiple existing takes or only part of one.
+    // Key by score events from the same snapshot, never by approximate WAV length.
+    using NoteKey = std::tuple<local::Layer, double, double, int>;
+    std::set<NoteKey> covered;
+    const auto key = [](const Target& t, const Note& n) {
+        return NoteKey { t.layer, n.start, n.end, n.pitch };
+    };
     for (const Target& t : targets) {
         if (cancelled.load()) {
             return {};
@@ -141,6 +151,17 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
         }
         if (t.notes.empty()) {
             continue;
+        }
+        // Candidate availability is independent of playback priority, the
+        // selected layer and the PCM budget. An empty request is not audio.
+        std::vector<Wave> existing;
+        if (eligible.empty() && !t.indices.empty() && !out.stale.contains(t.code)) {
+            existing = candidates(inv, t.indices, &files);
+        }
+        if (!eligible.empty() || !existing.empty()) {
+            for (const auto& note : t.notes) {
+                covered.insert(key(t, note));
+            }
         }
         auto& lane = (*out.plan)[t.layer];
         lane.signature = t.signature;
@@ -193,8 +214,10 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
             }
         }
         if (clip.id.empty() && !t.indices.empty() && !out.stale.contains(t.code)) {
-            const auto waves = candidates(inv, t.indices, &files);
-            for (const auto& wave : waves) {
+            if (!eligible.empty()) {
+                existing = candidates(inv, t.indices, &files);
+            }
+            for (const auto& wave : existing) {
                 if (accept(wave)) {
                     break;
                 }
@@ -214,6 +237,13 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
                 out.active[t.code] = QVariantMap{ { "id", QString::fromStdString(clip.id) },
                                                  { "partial", partial }, { "fixed", !choice.isEmpty() }, { "replace", clip.replace } };
             }
+        }
+    }
+    for (const auto& t : targets) {
+        if (!t.notes.empty() && std::all_of(t.notes.begin(), t.notes.end(), [&](const Note& n) {
+            return covered.count(key(t, n)) != 0;
+        })) {
+            out.withAudio.insert(t.code, true);
         }
     }
     return out;

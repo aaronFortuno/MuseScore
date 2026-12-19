@@ -271,6 +271,7 @@ void NotationRegionsBeingProcessedModel::clear()
     invalidateStorage();
     m_planLifetime.reset();
     m_assignments.clear();
+    m_withAudio.clear();
     m_outdated.clear();
     m_preparing = false;
     emit assignmentsChanged();
@@ -1074,19 +1075,28 @@ void NotationRegionsBeingProcessedModel::cancelRender()
 
 int NotationRegionsBeingProcessedModel::enqueueFragments(const QStringList& codes)
 {
+    if (!m_inventory || scanning() || m_preparing) {
+        notice(QCoreApplication::translate("cantai", "Wait for the score to be ready."));
+        return 0;
+    }
     if (!rendering()) {
         m_failures.clear();
     }
     int accepted = 0;
     for (const auto& code : codes) {
+        // A refresh can complete after the user has checked a row. Only the
+        // explicit per-fragment command may request another take in this case.
+        if (m_withAudio.contains(code)) {
+            continue;
+        }
         if (appendRequest(code, true, false)) {
             ++accepted;
         } else {
             m_failures.push_back(code + " · " + m_message);
         }
     }
-    if (!accepted && !codes.empty()) {
-        notice(QCoreApplication::translate("cantai", "Issues (%1) · %2").arg(codes.size()).arg(m_failures.last()));
+    if (!accepted && !m_failures.empty()) {
+        notice(QCoreApplication::translate("cantai", "Issues (%1) · %2").arg(m_failures.size()).arg(m_failures.last()));
     } else if (accepted && !m_rendering && !m_nextJob.isActive()) {
         startNextJob();
     } else if (accepted) {
@@ -1500,7 +1510,11 @@ QString NotationRegionsBeingProcessedModel::cacheId() const
 
 void NotationRegionsBeingProcessedModel::scheduleScan()
 {
+    const bool notify = !scanning();
     m_scanTimer.start(450);
+    if (notify) {
+        emit scanningChanged();
+    }
 }
 
 void NotationRegionsBeingProcessedModel::refreshFragments()
@@ -1776,25 +1790,23 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
             }
         }
         const auto choice = prefs.value(selectedKey(cacheId(), tag)).toString();
-        if (!takes.empty() || !pair.second.empty()) {
-            const auto layer = muse::mpe::makeLayerIdx(staff, voice);
-            cantai::Target t { tag, layer, fingerprints[layer], takes, choice, {}, m_phraseIndices.at(tag), {}, {} };
-            if (!takes.empty()) {
-                const auto passage = cantai::extract(play->trackPlaybackData(track), staff, voice, from, to,
-                                                      [play](double time) { return int(play->secToTick(time)); });
-                t.content = cantai::contentKey(passage);
-                for (const auto& take : takes) {
-                    t.recorded[take] = prefs.value("content/" + take).toString();
-                }
+        const auto layer = muse::mpe::makeLayerIdx(staff, voice);
+        cantai::Target t { tag, layer, fingerprints[layer], takes, choice, {}, m_phraseIndices.at(tag), {}, {} };
+        if (!takes.empty()) {
+            const auto passage = cantai::extract(play->trackPlaybackData(track), staff, voice, from, to,
+                                                  [play](double time) { return int(play->secToTick(time)); });
+            t.content = cantai::contentKey(passage);
+            for (const auto& take : takes) {
+                t.recorded[take] = prefs.value("content/" + take).toString();
             }
-            for (const auto& note : lines.at(line)) {
-                const int start = play->secToTick(note.start);
-                if (start >= from && start < to) {
-                    t.notes.push_back(note);
-                }
-            }
-            targets.push_back(std::move(t));
         }
+        for (const auto& note : lines.at(line)) {
+            const int start = play->secToTick(note.start);
+            if (start >= from && start < to) {
+                t.notes.push_back(note);
+            }
+        }
+        targets.push_back(std::move(t));
         m_locations.push_back({ track, from, to, localStaff, voice });
         m_fragments.push_back(QVariantMap{
             { "code", QString::fromLatin1(code) }, { "span", span }, { "name", name },
@@ -1826,6 +1838,7 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         m_planLifetime = prepared.plan;
         cantai::local::publish(eid.toStdString(), prepared.plan);
         m_assignments = prepared.active;
+        m_withAudio = prepared.withAudio;
         m_outdated = prepared.stale;
         if (!prepared.observed.isEmpty()) {
             QSettings storage(favouritesPath(), QSettings::IniFormat);

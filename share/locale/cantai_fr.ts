@@ -40,10 +40,6 @@
         <translation>Afficher la voix, les mesures et l’identifiant du fragment</translation>
     </message>
     <message>
-        <source>List</source>
-        <translation>Liste</translation>
-    </message>
-    <message>
         <source>Cantai fragments</source>
         <translation>Fragments Cantai</translation>
     </message>
@@ -206,12 +202,6 @@
     <message>
         <source>Request ID   ·   start   ·   language   ·   layers</source>
         <translation>ID de demande   ·   début   ·   langue   ·   couches</translation>
-    </message>
-    <message>
-        <source>Linked by notes and timing. The ID identifies
-the passage, not the active WAV.</source>
-        <translation>Lien par notes et durée. Le code identifie
-le passage, pas le WAV actif.</translation>
     </message>
     <message>
         <source>Click for details</source>
@@ -386,16 +376,8 @@ le passage, pas le WAV actif.</translation>
         <translation>Le placer dans la corbeille ?</translation>
     </message>
     <message>
-        <source>Orange samples are for preview only. Press Regenerate and choose New take to update the fragment.</source>
-        <translation>Les échantillons orange sont réservés à l’écoute. Cliquez sur Régénérer puis sur Nouvelle prise pour actualiser le fragment.</translation>
-    </message>
-    <message>
         <source>This fragment includes or inherits Ooh. If Cantai stalls, try a take without it. The score will stay unchanged.</source>
         <translation>Ce fragment contient ou hérite de l’indication Ooh. Si Cantai se bloque, essayez une prise sans cette indication. La partition restera intacte.</translation>
-    </message>
-    <message>
-        <source>Retry using the cache or generate a new take. Compatible choices take priority.</source>
-        <translation>Réessayez avec le cache ou générez une nouvelle prise. Les choix compatibles sont prioritaires.</translation>
     </message>
     <message>
         <source>Green · Plays only where no other take has priority.</source>
@@ -424,10 +406,6 @@ le passage, pas le WAV actif.</translation>
     <message>
         <source>Retry</source>
         <translation>Réessayer</translation>
-    </message>
-    <message>
-        <source>+ Queue</source>
-        <translation>+ File</translation>
     </message>
     <message>
         <source>New take</source>
@@ -788,6 +766,42 @@ le passage, pas le WAV actif.</translation>
     <message>
         <source>Tie or repeat</source>
         <translation>Liaison ou reprise</translation>
+    </message>
+    <message>
+        <source>Batch render</source>
+        <translation>Synthèse par lot</translation>
+    </message>
+    <message>
+        <source>Select missing passages or open a fragment to request another take.</source>
+        <translation>Cochez les passages sans audio ou ouvrez un passage pour demander une autre prise.</translation>
+    </message>
+    <message>
+        <source>Only missing audio</source>
+        <translation>Seulement les passages sans audio</translation>
+    </message>
+    <message>
+        <source>Show existing audio (%1)</source>
+        <translation>Afficher aussi les passages avec audio (%1)</translation>
+    </message>
+    <message>
+        <source>All passages in this view have audio candidates.</source>
+        <translation>Tous les passages de cette vue ont une prise candidate.</translation>
+    </message>
+    <message>
+        <source>Has audio</source>
+        <translation>Avec audio</translation>
+    </message>
+    <message>
+        <source>Synthesis options</source>
+        <translation>Options de synthèse</translation>
+    </message>
+    <message>
+        <source>Orange samples are for preview only. Press the circular arrow to generate a new take.</source>
+        <translation>Les échantillons orange sont réservés à la préécoute. Cliquez sur la flèche circulaire pour créer une nouvelle prise.</translation>
+    </message>
+    <message>
+        <source>Retry uses the cache. Use the circular arrow for a new take.</source>
+        <translation>Le nouvel essai utilise le cache. Pour une nouvelle prise, cliquez sur la flèche circulaire.</translation>
     </message>
 </context>
 </TS>

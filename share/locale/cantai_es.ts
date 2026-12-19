@@ -40,10 +40,6 @@
         <translation>Muestra la voz, los compases y el código del fragmento</translation>
     </message>
     <message>
-        <source>List</source>
-        <translation>Lista</translation>
-    </message>
-    <message>
         <source>Cantai fragments</source>
         <translation>Fragmentos de Cantai</translation>
     </message>
@@ -206,12 +202,6 @@
     <message>
         <source>Request ID   ·   start   ·   language   ·   layers</source>
         <translation>ID de petición   ·   inicio   ·   idioma   ·   capas</translation>
-    </message>
-    <message>
-        <source>Linked by notes and timing. The ID identifies
-the passage, not the active WAV.</source>
-        <translation>Vínculo por notas y tiempo. El código identifica
-el pasaje, no el WAV activo.</translation>
     </message>
     <message>
         <source>Click for details</source>
@@ -386,16 +376,8 @@ el pasaje, no el WAV activo.</translation>
         <translation>¿Quieres enviarlo a la papelera?</translation>
     </message>
     <message>
-        <source>Orange samples are for preview only. Press Regenerate and choose New take to update the fragment.</source>
-        <translation>Las muestras naranjas solo permiten la preescucha. Pulsa Regenerar y elige Nueva toma para actualizar el fragmento.</translation>
-    </message>
-    <message>
         <source>This fragment includes or inherits Ooh. If Cantai stalls, try a take without it. The score will stay unchanged.</source>
         <translation>El fragmento incluye o hereda Ooh. Si Cantai no avanza, prueba una toma sin esta indicación. Se conserva la partitura.</translation>
-    </message>
-    <message>
-        <source>Retry using the cache or generate a new take. Compatible choices take priority.</source>
-        <translation>Reintenta con la caché o genera una toma nueva. Las elecciones compatibles tienen prioridad.</translation>
     </message>
     <message>
         <source>Green · Plays only where no other take has priority.</source>
@@ -424,10 +406,6 @@ el pasaje, no el WAV activo.</translation>
     <message>
         <source>Retry</source>
         <translation>Reintentar</translation>
-    </message>
-    <message>
-        <source>+ Queue</source>
-        <translation>+ A la cola</translation>
     </message>
     <message>
         <source>New take</source>
@@ -788,6 +766,42 @@ el pasaje, no el WAV activo.</translation>
     <message>
         <source>Tie or repeat</source>
         <translation>Ligadura o repetición</translation>
+    </message>
+    <message>
+        <source>Batch render</source>
+        <translation>Generar en lote</translation>
+    </message>
+    <message>
+        <source>Select missing passages or open a fragment to request another take.</source>
+        <translation>Marca los fragmentos sin audio o abre uno para pedir otra toma.</translation>
+    </message>
+    <message>
+        <source>Only missing audio</source>
+        <translation>Solo los que no tienen audio</translation>
+    </message>
+    <message>
+        <source>Show existing audio (%1)</source>
+        <translation>Mostrar también los que tienen audio (%1)</translation>
+    </message>
+    <message>
+        <source>All passages in this view have audio candidates.</source>
+        <translation>Todos los fragmentos de esta vista tienen una toma candidata.</translation>
+    </message>
+    <message>
+        <source>Has audio</source>
+        <translation>Con audio</translation>
+    </message>
+    <message>
+        <source>Synthesis options</source>
+        <translation>Opciones de síntesis</translation>
+    </message>
+    <message>
+        <source>Orange samples are for preview only. Press the circular arrow to generate a new take.</source>
+        <translation>Las muestras naranjas solo permiten la escucha previa. Pulsa la flecha circular para generar una toma nueva.</translation>
+    </message>
+    <message>
+        <source>Retry uses the cache. Use the circular arrow for a new take.</source>
+        <translation>El reintento usa la caché. Para generar una toma nueva, pulsa la flecha circular.</translation>
     </message>
 </context>
 </TS>
