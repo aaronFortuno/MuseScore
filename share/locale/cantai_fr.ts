@@ -859,5 +859,9 @@
         <source>The audio could not be loaded. Check the files and available playback memory.</source>
         <translation>Impossible de charger l’audio. Vérifiez les fichiers et la mémoire disponible pour la lecture.</translation>
     </message>
+    <message>
+        <source>Playback memory limit reached (%1 MiB). The WAV is saved. Regenerating will not free memory.</source>
+        <translation>Limite de mémoire de lecture atteinte (%1 Mio). Le WAV est enregistré. Le régénérer ne libérera pas de mémoire.</translation>
+    </message>
 </context>
 </TS>

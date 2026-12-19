@@ -130,6 +130,72 @@ static bool checkSplit()
     return splitLayout(inv, { files[1], files[3] }).empty();
 }
 
+static bool checkDivisi()
+{
+    const std::vector<Note> notes { { 1, 2, 60 }, { 2, 4, 62 }, { 2, 4, 65 }, { 4, 5, 64 }, { 4, 5, 67 } };
+    Inventory inv;
+    Phrase a;
+    a.request = "1";
+    a.offset = 1;
+    a.layers = 1;
+    a.notes = { notes[0], notes[2], notes[4] };
+    a.preRollMs.insert(180);
+    a.frameCounts.insert(190000);
+    Phrase b = a;
+    b.request = "2";
+    b.offset = 2;
+    b.notes = { notes[1], notes[3] };
+    b.frameCounts = { 145000 };
+    inv.phrases = { b, a };
+    const std::vector<WaveTiming> files { { 145000, 180 }, { 190000, 180 } };
+    auto parts = splitLayout(inv, files);
+    if (!coversNotes(parts, inv, notes, true) || parts.front().lastNote != 4 || parts.back().lastNote != 3
+        || coversNotes(parts, inv, notes, false) || !splitLayout(inv, { files.front() }).empty()) {
+        return false;
+    }
+    auto changed = notes;
+    changed.back().pitch++;
+    if (coversNotes(parts, inv, changed, true)) {
+        return false;
+    }
+    changed = notes;
+    changed[1].pitch = changed[2].pitch;
+    if (coversNotes(parts, inv, changed, true)) {
+        return false;
+    }
+    changed = notes;
+    changed[2].end -= 0.6;
+    if (coversNotes(parts, inv, changed, true)) {
+        return false;
+    }
+    changed = notes;
+    changed.push_back({ 4, 5, 72 });
+    return !coversNotes(parts, inv, changed, true);
+}
+
+static bool checkInternalBreath()
+{
+    std::vector<Note> notes { { 1, 4, 60, true }, { 4, 6, 62 } };
+    Phrase p;
+    p.offset = 1;
+    p.notes = { { 1, 3.61, 60 }, { 4.02, 6, 62 } };
+    if (match(p, notes, true) != 0 || match(p, notes, false) != -1) {
+        return false;
+    }
+    notes[0].breath = false;
+    if (match(p, notes, true) != -1) {
+        return false;
+    }
+    notes[0].breath = true;
+    p.notes[1].start = 4.1;
+    if (match(p, notes, true) != -1) {
+        return false;
+    }
+    p.notes[1].start = 4;
+    p.notes[0].end = 3.3;
+    return match(p, notes, true) == -1;
+}
+
 int main()
 {
     const std::vector<Note> notes { { 1, 2, 60 }, { 2, 3, 62 }, { 3, 5, 64 } };
@@ -185,6 +251,10 @@ int main()
     interior["note_dur"] = "0.1 1 0.58 2.42 0.1 0.1";
     auto interiorBreath = notes;
     interiorBreath[1].breath = true;
+    if (!checkDivisi() || !checkInternalBreath()) {
+        std::fprintf(stderr, "Cantai divisi or internal breath check failed\n");
+        return 1;
+    }
     if (!checkSplit()) {
         std::fprintf(stderr, "Cantai split phrase check failed\n");
         return 1;

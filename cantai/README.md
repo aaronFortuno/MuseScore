@@ -1,6 +1,10 @@
-# Cantai Manager 0.19.5 · Windows x64
+# Cantai Manager 0.19.6 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
+
+La 0.19.6 revisa les preses existents en obrir la partitura. Quan els dos canals d’un WAV són idèntics mostra per mostra, el gestor en conserva un a la memòria i el reprodueix pels dos canals. Si difereixen, conserva tots dos. El límit de 256 MiB s’aplica a les mostres en memòria i el gestor avisa si s’exhaureix. Els WAV del disc queden intactes.
+
+També es reconeixen les respiracions dins d’una frase si la nota següent entra a temps. En acords que Cantai reparteix en línies simultànies, el gestor comprova que cada nota escrita es pugui assignar una sola vegada i que cada línia tingui àudio identificable a la mateixa presa. A la partitura sonen juntes. La preescolta manté cada WAV separat.
 
 La 0.19.5 reconeix les preses que Cantai divideix en diverses frases, per exemple en una cesura. Obre la partitura i espera la revisió dels vincles. Per a cada presa individual amb les mateixes notes i lletra, el gestor verifica que les frases cobreixin totes les notes en ordre i que els WAV corresponguin inequívocament a cada frase. Conserva la pausa entre frases. Si falta una frase o hi ha ambigüitat, el gestor avisa i evita activar una presa incompleta.
 

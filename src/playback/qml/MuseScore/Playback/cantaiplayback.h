@@ -34,9 +34,14 @@ inline QString waveId(const Wave& w)
     return w.take.isEmpty() ? w.id : w.take + "-" + w.id;
 }
 
-inline bool readAudio(local::Clip& clip, const Wave& w, const QString& dir, qint64& remaining)
+inline bool readAudio(local::Clip& clip, const Wave& w, const QString& dir, qint64& remaining, bool& overBudget)
 {
-    if (w.bytes > remaining || w.bytes <= 68) {
+    const qint64 monoBytes = qint64(w.frames) * sizeof(int16_t);
+    if (monoBytes > remaining) {
+        overBudget = true;
+        return false;
+    }
+    if (w.bytes <= 68 || w.frames < 2) {
         return false;
     }
     const QFileInfo f(QDir(dir), w.id + ".wav");
@@ -48,12 +53,44 @@ inline bool readAudio(local::Clip& clip, const Wave& w, const QString& dir, qint
     if (!loadWave(file, info) || info.frames != w.frames || !file.seek(44)) {
         return false;
     }
-    auto samples = std::make_shared<std::vector<int16_t>>(size_t(w.frames) * 2);
-    const auto bytes = qint64(w.frames) * 4;
-    if (file.read(reinterpret_cast<char*>(samples->data()), bytes) != bytes) {
+    // Most local renders contain two bit-identical channels. Store one
+    // channel only after a full comparison. Even one differing sample
+    // requires the original stereo data. No conversion on disk.
+    bool mono = true;
+    auto samples = std::make_shared<std::vector<int16_t>>(size_t(w.frames));
+    std::array<int16_t, 8192> block;
+    for (int offset = 0; offset < w.frames;) {
+        const int count = std::min(int(block.size() / 2), w.frames - offset);
+        if (file.read(reinterpret_cast<char*>(block.data()), count * 4) != count * 4) {
+            return false;
+        }
+        auto* dst = samples->data() + offset;
+        const auto* src = block.data();
+        for (int i = 0; i < count; ++i) {
+            if (src[2 * i] != src[2 * i + 1]) {
+                mono = false;
+                break;
+            }
+            dst[i] = src[2 * i];
+        }
+        if (!mono) {
+            break;
+        }
+        offset += count;
+    }
+    const auto bytes = mono ? monoBytes : 2 * monoBytes;
+    if (bytes > remaining) {
+        overBudget = true;
         return false;
     }
+    if (!mono) {
+        samples->resize(size_t(w.frames) * 2);
+        if (!file.seek(44) || file.read(reinterpret_cast<char*>(samples->data()), bytes) != bytes) {
+            return false;
+        }
+    }
     qFromLittleEndian<qint16>(samples->data(), qsizetype(samples->size()), samples->data());
+    clip.mono = mono;
     clip.pcm = std::move(samples);
     remaining -= bytes;
     clip.id = waveId(w).toStdString();
@@ -132,7 +169,7 @@ inline TakeResult matchingTake(const Target& t, const QString& take, const QStri
                 w.part = int(i);
                 w.partCount = int(parts.size());
                 w.start = t.notes[part.firstNote].start;
-                w.end = t.notes[part.firstNote + inv.phrases[part.phrase].notes.size() - 1].end;
+                w.end = t.notes[part.lastNote].end;
                 result.waves.push_back(std::move(w));
             }
         }
@@ -169,7 +206,8 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
         };
         return span(a) < span(b);
     });
-    qint64 available = 256LL * 1024 * 1024;
+    constexpr int budgetMiB = 256;
+    qint64 available = qint64(budgetMiB) * 1024 * 1024;
     const auto files = QDir(inv.chunksPath).entryInfoList({ "*.wav" }, QDir::Files | QDir::NoSymLinks);
     // A selected range may span multiple existing takes or only part of one.
     // Key by score events from the same snapshot, never by approximate WAV length.
@@ -261,6 +299,7 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
         std::vector<local::Clip> loaded;
         QString selected;
         bool loadFailed = false;
+        bool overBudget = false;
         auto accept = [&](const Wave& w) {
             const bool fixed = !choice.isEmpty() && choice == waveId(w) + "/" + QString::number(w.modified);
             if (!choice.isEmpty() && !fixed) {
@@ -290,7 +329,7 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
                     part.start = source->start;
                     part.end = source->end;
                 }
-                if (!readAudio(part, *source, dir, remaining)) {
+                if (!readAudio(part, *source, dir, remaining, overBudget)) {
                     loadFailed = true;
                     return false;
                 }
@@ -318,7 +357,9 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
             }
         }
         if (loaded.empty() && loadFailed) {
-            out.stale[t.code] = QCoreApplication::translate("cantai", "The audio could not be loaded. Check the files and available playback memory.");
+            out.stale[t.code] = overBudget
+                                ? QCoreApplication::translate("cantai", "Playback memory limit reached (%1 MiB). The WAV is saved. Regenerating will not free memory.").arg(budgetMiB)
+                                : QCoreApplication::translate("cantai", "The audio could not be loaded. Check the files and available playback memory.");
         }
         QStringList playing;
         for (const auto& part : loaded) {

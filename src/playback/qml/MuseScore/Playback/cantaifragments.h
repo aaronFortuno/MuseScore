@@ -217,10 +217,11 @@ inline int match(const Phrase& phrase, const std::vector<Note>& line, bool sameC
         const double length = b.end - b.start;
         const bool drift = phrase.notes.size() >= 3 && onset <= 0.30 && release <= (last ? 0.15 : 0.30)
                            && std::abs((a.end - a.start) - length) <= 0.015 + 0.045 * length;
-        // A breath mark can shorten the last sung note before the written
-        // rest. Allow only a bounded early release on an unchanged, isolated
-        // take. Unidentified cache entries still need the ordinary match.
-        const bool breathRelease = sameContent && last && b.breath && onset <= 0.125
+        // A breath can end a phrase or introduce a silence inside it.
+        // For an internal release, the next note must still start on time.
+        const bool resumes = !last && phrase.notes[i + 1].start - a.end >= 0.15
+                             && std::abs(phrase.notes[i + 1].start - start[i + 1].start) <= 0.035;
+        const bool breathRelease = sameContent && (last || resumes) && b.breath && onset <= 0.125
                                    && a.end < b.end && release <= std::min(0.5, length / 3);
         if (a.pitch != b.pitch || (!drift && !breathRelease && (onset > 0.125 || release > 0.15))
             || (start + i + 1 != line.end() && start[i + 1].start < b.end - 0.0001)) {
@@ -277,6 +278,7 @@ struct PhrasePart {
     size_t phrase;
     std::vector<size_t> files;
     size_t firstNote = 0;
+    size_t lastNote = 0;
 };
 
 using WaveTiming = std::pair<qint64, int>;
@@ -290,7 +292,7 @@ inline std::vector<PhrasePart> splitLayout(const Inventory& inv, const std::vect
     std::map<WaveTiming, size_t> owner;
     for (size_t i = 0; i < inv.phrases.size(); ++i) {
         const auto& p = inv.phrases[i];
-        if (p.request != inv.phrases.front().request || p.frameCounts.size() != 1 || p.preRollMs.size() != 1
+        if (p.notes.empty() || p.frameCounts.size() != 1 || p.preRollMs.size() != 1
             || !owner.emplace(WaveTiming { *p.frameCounts.begin(), *p.preRollMs.begin() }, i).second) {
             return {};
         }
@@ -311,13 +313,66 @@ inline std::vector<PhrasePart> splitLayout(const Inventory& inv, const std::vect
     std::sort(layout.begin(), layout.end(), [&](const PhrasePart& a, const PhrasePart& b) {
         return inv.phrases[a.phrase].offset < inv.phrases[b.phrase].offset;
     });
+    // Cantai writes one request per simultaneous line of a chord. Never
+    // splice unrelated sequential requests from the same directory.
+    double until = inv.phrases[layout.front().phrase].notes.back().end;
+    const auto& request = inv.phrases[layout.front().phrase].request;
+    for (const auto& part : layout) {
+        const auto& p = inv.phrases[part.phrase];
+        if (p.request != request && p.offset >= until - 0.035) {
+            return {};
+        }
+        until = std::max(until, p.notes.back().end);
+    }
     return layout;
+}
+
+// For divisi, a phrase may skip over simultaneous score events belonging
+// to another line. Require a unique written event for every rendered note,
+// then check the full rhythm of each line with the normal matcher.
+inline bool coversChord(std::vector<PhrasePart>& parts, const Inventory& inv, const std::vector<Note>& notes)
+{
+    std::vector<bool> used(notes.size(), false);
+    for (auto& part : parts) {
+        const auto& phrase = inv.phrases[part.phrase];
+        std::vector<Note> line;
+        for (const auto& sung : phrase.notes) {
+            size_t index = notes.size();
+            for (size_t i = 0; i < notes.size(); ++i) {
+                if (notes[i].pitch != sung.pitch || std::abs(notes[i].start - sung.start) > 0.125) {
+                    continue;
+                }
+                if (index != notes.size() || used[i]) {
+                    return false;
+                }
+                index = i;
+            }
+            if (index == notes.size() || (!line.empty() && index <= part.lastNote)) {
+                return false;
+            }
+            if (line.empty()) {
+                part.firstNote = index;
+            }
+            part.lastNote = index;
+            line.push_back(notes[index]);
+            used[index] = true;
+        }
+        if (match(phrase, line, true) != 0) {
+            return false;
+        }
+    }
+    return std::all_of(used.begin(), used.end(), [](bool covered) { return covered; });
 }
 
 inline bool coversNotes(std::vector<PhrasePart>& parts, const Inventory& inv, const std::vector<Note>& notes, bool sameContent)
 {
     if (!sameContent || parts.empty() || notes.empty()) {
         return false;
+    }
+    for (size_t i = 1; i < notes.size(); ++i) {
+        if (notes[i].start < notes[i - 1].end - 0.0001) {
+            return coversChord(parts, inv, notes);
+        }
     }
     size_t next = 0;
     for (auto& part : parts) {
@@ -327,6 +382,7 @@ inline bool coversNotes(std::vector<PhrasePart>& parts, const Inventory& inv, co
         }
         part.firstNote = next;
         next += p.notes.size();
+        part.lastNote = next - 1;
     }
     return next == notes.size();
 }

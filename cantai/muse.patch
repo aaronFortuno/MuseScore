@@ -307,10 +307,10 @@ index f976c8782b0014ed67231b80fadb0a05dd0a2bc1..be5ca534b2f3c7b1a7def7108bc5e977
  };
 diff --git a/framework/musesampler/internal/cantailocalclips.h b/framework/musesampler/internal/cantailocalclips.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..250afa7b86d2cfe82680c0f2ed95013a2f666066
+index 0000000000000000000000000000000000000000..b9bb9282ebbd048cbf22a15a62856d89ca359070
 --- /dev/null
 +++ b/framework/musesampler/internal/cantailocalclips.h
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,192 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +#pragma once
 +#include "mpe/events.h"
@@ -333,6 +333,7 @@ index 0000000000000000000000000000000000000000..250afa7b86d2cfe82680c0f2ed95013a
 +    double end = 0;
 +    double fileStart = 0;
 +    bool replace = false;
++    bool mono = false;
 +    // Multiple non-overlapping intervals may share a single original WAV.
 +    std::shared_ptr<const std::vector<int16_t>> pcm;
 +};
@@ -452,16 +453,28 @@ index 0000000000000000000000000000000000000000..250afa7b86d2cfe82680c0f2ed95013a
 +        return false;
 +    }
 +
-+    // Planar bus, interleaved stereo PCM16 input at 44100 Hz. Use absolute
++    // Planar bus, mono or interleaved stereo PCM16 at 44100 Hz. Use absolute
 +    // transport position for seeks, count-in and loop restarts.
 +    void mix(float* left, float* right, int frames, double time, double rate, bool manual) const
 +    {
 +        if (rate <= 0 || frames <= 0) {
 +            return;
 +        }
++        // Fade out the native bus before summing local clips. Otherwise the
++        // second note of a divisi would erase the first in automatic mode.
++        if (!manual) {
++            mixPass(left, right, frames, time, rate, true);
++        }
++        mixPass(left, right, frames, time, rate, false);
++    }
++
++private:
++    void mixPass(float* left, float* right, int frames, double time, double rate, bool attenuate) const
++    {
 +        const double until = time + frames / rate;
 +        for (const Clip* c : clips) {
-+            if (until <= c->start || time >= c->end || !c->pcm || c->pcm->size() < 4) {
++            const size_t channels = c->mono ? 1 : 2;
++            if (until <= c->start || time >= c->end || !c->pcm || c->pcm->size() < 2 * channels) {
 +                continue;
 +            }
 +            const int begin = std::max(0, int(std::ceil((c->start - time) * rate)));
@@ -469,16 +482,22 @@ index 0000000000000000000000000000000000000000..250afa7b86d2cfe82680c0f2ed95013a
 +            for (int i = begin; i < end; ++i) {
 +                const double t = time + i / rate;
 +                const double pos = (t - c->fileStart) * 44100.0;
-+                if (pos < 0 || pos + 1 >= c->pcm->size() / 2) {
++                if (pos < 0 || pos + 1 >= c->pcm->size() / channels) {
 +                    continue;
 +                }
-+                const auto idx = size_t(pos) * 2;
++                const auto idx = size_t(pos) * channels;
 +                const float f = float(pos - std::floor(pos));
 +                const float gain = float(std::clamp(std::min(t - c->start, c->end - t) / 0.006, 0.0, 1.0));
-+                const float original = manual ? 1.f : 1.f - gain;
++                if (attenuate) {
++                    left[i] *= 1.f - gain;
++                    right[i] *= 1.f - gain;
++                    continue;
++                }
 +                const auto* p = c->pcm->data() + idx;
-+                left[i] = left[i] * original + (p[0] + f * (p[2] - p[0])) * (gain / 32768.f);
-+                right[i] = right[i] * original + (p[1] + f * (p[3] - p[1])) * (gain / 32768.f);
++                const float l = p[0] + f * (p[channels] - p[0]);
++                const float r = c->mono ? l : p[1] + f * (p[3] - p[1]);
++                left[i] += l * (gain / 32768.f);
++                right[i] += r * (gain / 32768.f);
 +            }
 +        }
 +    }

@@ -859,5 +859,9 @@
         <source>The audio could not be loaded. Check the files and available playback memory.</source>
         <translation>No s’ha pogut carregar l’àudio. Comprova els fitxers i la memòria disponible per a la reproducció.</translation>
     </message>
+    <message>
+        <source>Playback memory limit reached (%1 MiB). The WAV is saved. Regenerating will not free memory.</source>
+        <translation>S’ha arribat al límit de memòria de reproducció (%1 MiB). El WAV està desat. Regenerar-lo no alliberarà memòria.</translation>
+    </message>
 </context>
 </TS>
