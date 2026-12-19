@@ -9,6 +9,10 @@ namespace mu::playback::cantai {
 // filenames, durations or a match in the general MuseSampler cache.
 struct StorageReport {
     QVariantList rows;
+    QVariantList scores;
+    QVariantList history;
+    QJsonObject links;
+    bool unique = false;
     QVariantMap preferences;
     bool valid = false;
 };
@@ -30,6 +34,181 @@ inline bool directPath(const QFileInfo& entry)
     return !entry.isSymLink() && !entry.isJunction()
            && !entry.canonicalFilePath().isEmpty()
            && entry.canonicalFilePath().compare(entry.absoluteFilePath(), Qt::CaseInsensitive) == 0;
+}
+
+// An EID is a cache namespace. Multiple saved paths in one namespace make
+// ownership ambiguous, even if only one of the files is currently open.
+struct ReferenceIndex {
+    QMap<QString, QSet<QString>> documents;
+    QMap<QString, QSet<QString>> owners;
+    QMap<QString, QSet<QString>> takes;
+    QMap<QString, QSet<QString>> codes;
+    QSet<QString> retained;
+    QMap<QString, QJsonObject> snapshots;
+    bool valid = true;
+
+    bool unique(const QString& eid, const QString& document) const
+    {
+        return valid && !document.isEmpty() && documents.value(eid) == QSet<QString>{ document };
+    }
+
+    bool exclusive(const QString& eid, const QString& code, const QString& take) const
+    {
+        return validTake(take) && !retained.contains(take)
+               && owners.value(take) == QSet<QString>{ eid + "/" + code };
+    }
+};
+
+inline ReferenceIndex references(const QVariantMap& prefs)
+{
+    ReferenceIndex index;
+    auto record = [&](const QString& eid, const QString& code, const QString& take) {
+        if (eid.isEmpty() || code.isEmpty() || !validTake(take)) {
+            index.valid = false;
+            return;
+        }
+        index.owners[take].insert(eid + "/" + code);
+        index.takes[eid].insert(take);
+        index.codes[eid].insert(code);
+    };
+    for (auto it = prefs.cbegin(); it != prefs.cend(); ++it) {
+        const auto key = it.key();
+        const auto eid = key.section('/', 1, 1);
+        const auto code = key.section('/', 2, 2);
+        if (key.startsWith("documents/")) {
+            index.documents[eid].insert(code);
+        } else if (key.startsWith("takes/")) {
+            for (const auto& take : it.value().toStringList()) {
+                record(eid, code, take);
+            }
+        } else if (key.startsWith("play/") && it.value().toString().startsWith("CM")) {
+            const auto take = it.value().toString().section('-', 0, 0);
+            record(eid, code, take);
+            index.retained.insert(take);
+        } else if (key.startsWith("snapshots/")) {
+            const auto snapshot = QJsonDocument::fromJson(it.value().toByteArray()).object();
+            const auto links = snapshot["links"].toObject();
+            if (snapshot["version"].toInt() != 1 || snapshot["score"].toString() != eid || links.isEmpty()
+                || snapshot["document"].toString().isEmpty() || snapshot["count"].toInt() != links.size()
+                || key.count('/') != 2 || code.isEmpty()) {
+                index.valid = false;
+                continue;
+            }
+            index.documents[eid].insert(snapshot["document"].toString());
+            index.snapshots.insert(key, snapshot);
+            for (auto link = links.begin(); link != links.end(); ++link) {
+                const auto take = link.value().toObject()["choice"].toString().section('-', 0, 0);
+                record(eid, link.key(), take);
+                index.retained.insert(take);
+            }
+        } else if (key.contains("/CM") && key.contains('-') && it.value().toBool()) {
+            index.retained.insert(key.section('/', -1).section('-', 0, 0));
+        }
+    }
+    return index;
+}
+
+// Snapshot only isolated links. Resolve every file through the current cache,
+// never through a path supplied by a saved snapshot.
+inline QJsonObject captureLinks(const QVariantMap& prefs, const QString& eid, const QString& chunks,
+                                const QVariantMap& active)
+{
+    QJsonObject links;
+    static const QRegularExpression numeric(QStringLiteral("^[0-9]{1,20}$"));
+    for (auto it = active.cbegin(); it != active.cend(); ++it) {
+        const auto row = it.value().toMap();
+        const auto id = row["id"].toString();
+        const auto take = id.section('-', 0, 0);
+        if (!validTake(take)) {
+            continue;
+        }
+        const auto key = eid + "/" + it.key();
+        const auto content = prefs.value("content/" + take).toString();
+        const auto range = prefs.value("ranges/" + key).toStringList();
+        if (content.isEmpty() || range.size() != 5 || !prefs.value("takes/" + key).toStringList().contains(take)) {
+            return {};
+        }
+        QString choice;
+        QJsonArray files;
+        auto parts = row["parts"].toStringList();
+        if (parts.isEmpty()) {
+            parts.append(id);
+        }
+        for (const auto& part : parts) {
+            const auto number = part.mid(take.size() + 1);
+            if (!part.startsWith(take + "-") || !numeric.match(number).hasMatch()) {
+                return {};
+            }
+            const QFileInfo file(takePath(take, chunks) + "/" + number + ".wav");
+            if (!file.isFile() || !directPath(file) || file.size() <= 44) {
+                return {};
+            }
+            const auto stamp = QString::number(file.lastModified().toMSecsSinceEpoch());
+            files.append(QJsonArray{ part, QString::number(file.size()), stamp });
+            if (part == id) {
+                choice = part + "/" + stamp;
+            }
+        }
+        if (choice.isEmpty()) {
+            return {};
+        }
+        links[it.key()] = QJsonObject{ { "choice", choice }, { "files", files }, { "content", content },
+                                      { "range", QJsonArray::fromStringList(range) }, { "partial", row["partial"].toBool() } };
+    }
+    return links;
+}
+
+inline QJsonObject makeSnapshot(const QString& eid, const QString& document, const QJsonObject& links)
+{
+    return { { "version", 1 }, { "score", eid }, { "document", document },
+             { "date", QDateTime::currentDateTime().toString("dd/MM/yyyy HH:mm:ss") },
+             { "count", int(links.size()) }, { "links", links } };
+}
+
+inline void describeStorage(StorageReport& report, const ReferenceIndex& index, const QString& eid, const QString& document,
+                            const QString& chunks)
+{
+    report.unique = index.unique(eid, document);
+    auto scores = index.takes.keys();
+    scores.removeAll(eid);
+    scores.prepend(eid);
+    for (const auto& score : scores) {
+        QStringList names;
+        for (const auto& doc : index.documents.value(score)) {
+            const auto name = report.preferences.value("documents/" + score + "/" + doc).toString();
+            if (!name.isEmpty()) {
+                names.append(name);
+            }
+        }
+        names.sort();
+        int shared = 0;
+        int files = 0;
+        qint64 bytes = 0;
+        for (const auto& take : index.takes.value(score)) {
+            const auto folder = takePath(take, chunks);
+            if (!folder.isEmpty() && directPath(QFileInfo(folder))) {
+                const auto waves = QDir(folder).entryInfoList({ "*.wav" }, QDir::Files | QDir::NoSymLinks);
+                for (const auto& file : waves) {
+                    bytes += file.size();
+                    ++files;
+                }
+            }
+            if (index.owners.value(take).size() > 1 || index.documents.value(score).size() > 1) {
+                ++shared;
+            }
+        }
+        report.scores.append(QVariantMap{ { "name", names.join(" / ") }, { "eid", score }, { "current", score == eid },
+                                          { "files", files }, { "bytes", bytes },
+                                          { "takes", index.takes.value(score).size() }, { "shared", shared },
+                                          { "fragments", index.codes.value(score).size() } });
+    }
+    for (auto it = index.snapshots.cbegin(); it != index.snapshots.cend(); ++it) {
+        const auto& snap = it.value();
+        if (snap["score"].toString() == eid && snap["document"].toString() == document) {
+            report.history.prepend(QVariantMap{ { "key", it.key() }, { "date", snap["date"].toString() },
+                                                { "count", snap["count"].toInt() } });
+        }
+    }
 }
 
 inline QVariantList storageFiles(const QString& take, const QString& chunks, bool& verified)
@@ -67,7 +246,7 @@ inline QVariantList storageFiles(const QString& take, const QString& chunks, boo
 
 inline StorageReport storageReport(const QString& settings, const QString& eid, const QString& chunks,
                                    const QVariantList& fragments, const QVariantMap& assignments,
-                                   const QVariantMap& outdated)
+                                   const QVariantMap& outdated, const QString& document)
 {
     StorageReport report;
     if (eid.isEmpty() || chunks.isEmpty()) {
@@ -78,9 +257,13 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
     if (prefs.isEmpty() && QFileInfo(settings).size() > 0) {
         return report;
     }
+    const auto index = references(prefs);
+    describeStorage(report, index, eid, document, chunks);
+    if (report.unique) {
+        report.links = captureLinks(prefs, eid, chunks, assignments);
+    }
     const QString prefix = "takes/" + eid + "/";
     QMap<QString, QStringList> byCode;
-    QMap<QString, int> owners;
     QSet<QString> kept, choices, stars;
     for (const auto& link : assignments) {
         kept.insert(link.toMap().value("id").toString().section('-', 0, 0));
@@ -92,7 +275,6 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
                 if (!validTake(take)) {
                     continue;
                 }
-                ++owners[take];
                 if (key.startsWith(prefix)) {
                     byCode[key.mid(prefix.size())].append(take);
                 }
@@ -159,8 +341,11 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
             if (stars.contains(take)) {
                 reasons << QCoreApplication::translate("cantai", "Favorite");
             }
-            if (owners.value(take) != 1) {
+            if (!report.unique || index.owners.value(take).size() != 1) {
                 reasons << QCoreApplication::translate("cantai", "Shared");
+            }
+            if (reasons.isEmpty() && index.retained.contains(take)) {
+                reasons << QCoreApplication::translate("cantai", "Snapshot");
             }
             if (!verified || label.isEmpty()) {
                 reasons << QCoreApplication::translate("cantai", "Unverified");

@@ -42,7 +42,7 @@
 #include "notation/inotationconfiguration.h"
 
 namespace mu::playback {
-namespace cantai { struct Inventory; struct Passage; struct StorageReport; }
+namespace cantai { struct Inventory; struct Passage; struct StorageReport; struct Target; }
 class NotationRegionsBeingProcessedModel : public QAbstractListModel, public muse::async::Asyncable, public muse::Contextable
 {
     Q_OBJECT
@@ -58,6 +58,7 @@ class NotationRegionsBeingProcessedModel : public QAbstractListModel, public mus
     Q_PROPERTY(QVariantList fragmentRects READ fragmentRects NOTIFY fragmentRectsChanged)
     Q_PROPERTY(QVariantList clips READ clips NOTIFY clipsChanged)
     Q_PROPERTY(QVariantList storageRows READ storageRows NOTIFY storageChanged)
+    Q_PROPERTY(QVariantMap linkHistory READ linkHistory NOTIFY storageChanged)
     Q_PROPERTY(bool storageBusy READ storageBusy NOTIFY storageChanged)
     Q_PROPERTY(QString storageStatus READ storageStatus NOTIFY storageChanged)
     Q_PROPERTY(bool clipScanning READ clipScanning NOTIFY clipsChanged)
@@ -113,6 +114,8 @@ public:
     Q_INVOKABLE void trashClip(const QString& id, const QString& stamp);
     Q_INVOKABLE void setProtected(const QString& id, const QString& stamp, bool protect);
     Q_INVOKABLE void inspectStorage();
+    Q_INVOKABLE void changeSnapshot(const QString& action, const QString& key);
+    QVariantMap linkHistory() const;
     Q_INVOKABLE void trashTakes(const QStringList& ids);
     QVariantList storageRows() const;
     bool storageBusy() const { return m_storageBusy; }
@@ -242,6 +245,9 @@ private:
     bool m_storageBusy = false;
     QString m_storageStatus;
     QString m_storageScore;
+    QString m_storageDocument;
+    QString documentId() const;
+    std::shared_ptr<const std::vector<cantai::Target>> m_linkTargets;
     void invalidateStorage();
     bool canCleanStorage() const;
     void scanStorage(const QStringList& ids, const QString& result = {});

@@ -1,6 +1,16 @@
 # Local Cantai audio ownership
 
-Design proposal for a future read-only inventory. Version 0.18 leaves the storage format and cleanup commands unchanged.
+Version 0.21 builds a read-only view of references from the local profile. No global deletion is available. The SQLite proposal below remains future work.
+
+## Registered scores and link snapshots
+
+A saved score with Cantai fragments adds a local display name under `documents/<score>/<path digest>`. The digest identifies a canonical Windows path within this profile. A move can therefore look like a copy. Multiple paths under one score ID block snapshot changes and removal. Scores never opened in this version may only have an ID. Unregistered documents cannot be discovered this way.
+
+The inventory counts distinct fragment codes and request IDs per cache namespace. Requests may be unfinished or missing audio. Shared counts include multiple fragment owners and ambiguous document paths. The current score’s take list checks the actual files. Neither view identifies global orphans.
+
+`snapshots/<score>/<timestamp-uuid>` stores versioned JSON with the document digest and per-fragment link evidence. Each isolated link records its choice, range, recorded content signature and the names, byte lengths and modification times of its playing files. These are identity checks, not a byte-for-byte backup. Snapshots retain the entire take until explicitly removed. General cache matches are excluded.
+
+Restoring runs the playback planner before writing choices. It requires the saved links to match and unrelated active assignments to stay intact. The profile stores a return point and explicit playback choices together, then the model rebuilds and checks playback. This does not roll back notes, lyrics, the cache, protections or other scores. External file changes can still race playback. The index cannot protect against manual file deletion or clearing the native cache.
 
 ## What we can establish today
 
@@ -17,7 +27,7 @@ The local profile stores a partial index in `cantai-favourites.ini`. The table d
 
 The existing bulk review checks other registered references, explicit choices, protections, favorites and the presence of a verified linked replacement. It considers isolated takes belonging to the open score. The single-WAV command has separate checks. Neither command establishes a complete history of every document. A candidate in the batch renderer is evidence for avoiding duplicate synthesis only.
 
-## First milestone
+## Proposed persistent inventory
 
 Build a local, rebuildable SQLite index alongside the current preferences. Start with read-only scans of the audio cache and preferences. Update the index when a score is opened, saved or copied, when a request starts or completes, and when a choice or protection changes. Keep file I/O and transactions off the audio thread. Store no score text, lyrics or audio in the index. Keep local paths private and exclude them from diagnostic exports by default.
 

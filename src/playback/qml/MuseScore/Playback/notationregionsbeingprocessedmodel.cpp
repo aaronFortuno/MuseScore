@@ -562,6 +562,158 @@ static QString favouriteKey(const QString& eid, const QVariantMap& row)
            + "_" + row.value("mtime").toString();
 }
 
+QString NotationRegionsBeingProcessedModel::documentId() const
+{
+    const auto master = projectSession()->masterNotation();
+    if (!master || !master->masterScore() || !master->masterScore()->fileInfo()) {
+        return {};
+    }
+    const auto info = master->masterScore()->fileInfo();
+    const auto path = QFileInfo(info->path().toString().toQString()).canonicalFilePath();
+    if (info->isNewlyCreated() || path.isEmpty()) {
+        return {};
+    }
+    return QString::fromLatin1(QCryptographicHash::hash(path.toCaseFolded().toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+QVariantMap NotationRegionsBeingProcessedModel::linkHistory() const
+{
+    if (!m_storage) {
+        return {};
+    }
+    return { { "scores", m_storage->scores }, { "entries", m_storage->history },
+             { "unique", m_storage->unique }, { "count", m_storage->links.size() } };
+}
+
+void NotationRegionsBeingProcessedModel::changeSnapshot(const QString& action, const QString& key)
+{
+    if (m_storageBusy) {
+        return;
+    }
+    if (!canCleanStorage() || !m_storage->unique || !m_linkTargets) {
+        m_storageStatus = QCoreApplication::translate("cantai", "Stop playback, wait for the queue to finish and refresh.");
+        emit storageChanged();
+        return;
+    }
+    const auto path = favouritesPath();
+    const auto eid = m_storageScore;
+    const auto document = m_storageDocument;
+    const auto& prefs = m_storage->preferences;
+    const auto index = cantai::references(prefs);
+    const auto snap = index.snapshots.value(key);
+    if ((action != "save" && action != "restore" && action != "forget")
+        || (action != "save" && (snap["score"].toString() != eid || snap["document"].toString() != document))
+        || (action == "save" && (!key.isEmpty() || m_storage->links.isEmpty()))
+        || cantai::storagePreferences(path) != prefs) {
+        invalidateStorage();
+        return;
+    }
+
+    const auto revision = ++m_storageRevision;
+    const auto wanted = snap["links"].toObject();
+    auto finish = [this, revision, path, eid, document, key, action, wanted](const QVariantMap& restored) {
+        if (revision != m_storageRevision) {
+            return;
+        }
+        m_storageBusy = false;
+        if (!canCleanStorage() || cantai::storagePreferences(path) != m_storage->preferences) {
+            invalidateStorage();
+            return;
+        }
+        const auto& links = m_storage->links;
+        if ((action == "restore" && (restored.isEmpty() || wanted != cantai::captureLinks(
+                                         m_storage->preferences, eid, m_inventory->chunksPath, restored)))
+            || (action != "forget" && links != cantai::captureLinks(
+                                m_storage->preferences, eid, m_inventory->chunksPath, m_assignments))) {
+            m_storageStatus = QCoreApplication::translate("cantai", "Score or audio mismatch. No links changed. Refresh and check the takes.");
+            emit storageChanged();
+            return;
+        }
+        QSettings settings(path, QSettings::IniFormat);
+        if (action == "forget") {
+            settings.remove(key);
+        } else {
+            // Save a return point and apply all pins in the same atomic INI sync.
+            if (!links.isEmpty()) {
+                const auto id = QString::number(QDateTime::currentMSecsSinceEpoch()) + "-" + QUuid::createUuid().toString(QUuid::Id128);
+                settings.setValue("snapshots/" + eid + "/" + id,
+                                  QJsonDocument(cantai::makeSnapshot(eid, document, links)).toJson(QJsonDocument::Compact));
+            }
+            if (action == "restore") {
+                for (auto it = wanted.begin(); it != wanted.end(); ++it) {
+                    settings.setValue("play/" + eid + "/" + it.key(), it.value().toObject()["choice"].toString());
+                }
+            }
+        }
+        settings.sync();
+        if (settings.status() != QSettings::NoError) {
+            invalidateStorage();
+            m_storageStatus = QCoreApplication::translate("cantai", "Could not save the choice.");
+            emit storageChanged();
+            return;
+        }
+        if (action != "restore") {
+            scanStorage({}, action == "save" ? QCoreApplication::translate("cantai", "Snapshot saved.")
+                                              : QCoreApplication::translate("cantai", "Snapshot removed. Audio kept."));
+            return;
+        }
+        stopClip();
+        rebuildFragments();
+        const auto expected = m_storageRevision;
+        connect(this, &NotationRegionsBeingProcessedModel::assignmentsChanged, this, [this, expected, wanted]() {
+            if (expected == m_storageRevision && !m_preparing) {
+                bool matched = true;
+                for (auto it = wanted.begin(); it != wanted.end(); ++it) {
+                    const auto row = m_assignments.value(it.key()).toMap();
+                    matched &= row["fixed"].toBool() && row["id"].toString() == it.value().toObject()["choice"].toString().section('/', 0, 0);
+                }
+                scanStorage({}, matched ? QCoreApplication::translate("cantai", "Links restored and verified.")
+                                         : QCoreApplication::translate("cantai", "Check playback. Some restored links are inactive."));
+            }
+        }, Qt::SingleShotConnection);
+    };
+    if (action != "restore") {
+        finish({});
+        return;
+    }
+
+    // Exercise the real playback planner before persisting a single choice.
+    // Overlaps, stale lyrics, split parts and the PCM budget all matter here.
+    m_storageBusy = true;
+    m_storageStatus = QCoreApplication::translate("cantai", "Checking selection…");
+    emit storageChanged();
+    auto* watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [watcher, finish]() {
+        watcher->deleteLater();
+        finish(watcher->result());
+    });
+    watcher->setFuture(QtConcurrent::run([wanted, prefs, eid, inventory = m_inventory, current = m_assignments,
+                                          source = m_linkTargets, cancel = m_cancelPlan, previous = m_storage->links]() {
+        auto targets = *source;
+        for (auto& target : targets) {
+            if (wanted.contains(target.code)) {
+                target.choice = wanted[target.code].toObject()["choice"].toString();
+            }
+        }
+        const auto plan = cantai::prepare(*inventory, std::move(targets), *cancel);
+        QVariantMap restored;
+        for (auto it = wanted.begin(); it != wanted.end(); ++it) {
+            const auto row = plan.active.value(it.key()).toMap();
+            if (!row["fixed"].toBool() || (!previous.contains(it.key())
+                && (current.contains(it.key()) || prefs.contains("play/" + eid + "/" + it.key())))) {
+                return QVariantMap{};
+            }
+            restored.insert(it.key(), row);
+        }
+        for (auto it = current.cbegin(); it != current.cend(); ++it) {
+            if (!wanted.contains(it.key()) && plan.active.value(it.key()) != it.value()) {
+                return QVariantMap{};
+            }
+        }
+        return cancel->load() ? QVariantMap{} : restored;
+    }));
+}
+
 QVariantList NotationRegionsBeingProcessedModel::storageRows() const
 {
     return m_storage ? m_storage->rows : QVariantList{};
@@ -580,7 +732,8 @@ void NotationRegionsBeingProcessedModel::invalidateStorage()
 
 bool NotationRegionsBeingProcessedModel::canCleanStorage() const
 {
-    return m_inventory && m_storage && m_storageScore == cacheId() && !isPlaying() && !rendering()
+    return m_inventory && m_storage && m_storageScore == cacheId() && m_storageDocument == documentId()
+           && !isPlaying() && !rendering()
            && !m_scanning && !m_preparing && !m_scanTimer.isActive() && m_tracksBeingProcessed.empty();
 }
 
@@ -631,6 +784,7 @@ void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, con
         m_storage.reset();
     }
     m_storageScore = eid;
+    m_storageDocument = documentId();
     const auto revision = ++m_storageRevision;
     m_storageBusy = true;
     m_storageStatus = ids.isEmpty() ? QCoreApplication::translate("cantai", "Reading takes…") : QCoreApplication::translate("cantai", "Checking selection…");
@@ -661,8 +815,8 @@ void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, con
         emit storageChanged();
     });
     watcher->setFuture(QtConcurrent::run([eid, chunks = m_inventory->chunksPath, path = favouritesPath(),
-                                          fragments = m_fragments, links = m_assignments, stale = m_outdated]() {
-        return cantai::storageReport(path, eid, chunks, fragments, links, stale);
+                                          fragments = m_fragments, links = m_assignments, stale = m_outdated, document = m_storageDocument]() {
+        return cantai::storageReport(path, eid, chunks, fragments, links, stale, document);
     }));
 }
 
@@ -934,7 +1088,7 @@ void NotationRegionsBeingProcessedModel::setProtected(const QString& id, const Q
 
 void NotationRegionsBeingProcessedModel::trashClip(const QString& id, const QString& stamp)
 {
-    if (rendering() || isPlaying() || !m_tracksBeingProcessed.empty() || m_scanning) {
+    if (rendering() || isPlaying() || !m_tracksBeingProcessed.empty() || scanning() || m_preparing || m_storageBusy) {
         notice(QCoreApplication::translate("cantai", "Wait for processing to finish and stop playback."));
         return;
     }
@@ -948,6 +1102,15 @@ void NotationRegionsBeingProcessedModel::trashClip(const QString& id, const QStr
         prefs.sync();
         if (prefs.status() != QSettings::NoError || row["locked"].toBool() || prefs.value(protectionKey(row), false).toBool()) {
             notice(QCoreApplication::translate("cantai", "Protection active or unverifiable. No WAV was moved."));
+            return;
+        }
+        const auto take = row["take"].toString();
+        const auto index = cantai::references(cantai::storagePreferences(favouritesPath()));
+        if (!index.unique(cacheId(), documentId()) || !index.exclusive(cacheId(), m_clipCode, take)
+            || std::any_of(m_assignments.cbegin(), m_assignments.cend(), [&](const QVariant& link) {
+                return link.toMap()["id"].toString().startsWith(take + "-");
+            })) {
+            notice(QCoreApplication::translate("cantai", "Linked, shared, saved or unverified take. No WAV was moved."));
             return;
         }
         if (isChosenWave(chosenWaves(prefs, cacheId()), row)) {
@@ -1393,6 +1556,12 @@ void NotationRegionsBeingProcessedModel::inspectClips(const QString& code)
         QSettings prefs(favouritesPath(), QSettings::IniFormat);
         const QString eid = cacheId();
         const auto chosen = chosenWaves(prefs, eid);
+        const auto index = cantai::references(cantai::storagePreferences(favouritesPath()));
+        const bool unique = index.unique(eid, documentId());
+        QSet<QString> playing;
+        for (const auto& link : std::as_const(m_assignments)) {
+            playing.insert(link.toMap()["id"].toString().section('-', 0, 0));
+        }
         for (const auto& w : watcher->result()) {
             QVariantMap row {
                 { "take", w.take }, { "file", w.id }, { "id", w.take.isEmpty() ? w.id : w.take + "-" + w.id }, { "bytes", w.bytes }, { "mtime", w.modified },
@@ -1407,6 +1576,7 @@ void NotationRegionsBeingProcessedModel::inspectClips(const QString& code)
                              : w.layered ? QVariant(w.take) : row.value("id");
             row["locked"] = prefs.value(protectionKey(row), false).toBool();
             row["chosen"] = isChosenWave(chosen, row);
+            row["retained"] = !unique || !index.exclusive(eid, m_clipCode, w.take) || playing.contains(w.take);
             row["starred"] = prefs.value(favouriteKey(eid, row), false).toBool();
             m_clips.append(row);
         }
@@ -1853,6 +2023,7 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
     const auto eid = cacheId();
     const auto cancel = std::make_shared<std::atomic_bool>(false);
     m_cancelPlan = cancel;
+    m_linkTargets = std::make_shared<const std::vector<cantai::Target>>(targets);
     m_preparing = true;
     emit assignmentsChanged();
     using PlanWatcher = QFutureWatcher<cantai::Prepared>;
@@ -1868,8 +2039,16 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         m_assignments = prepared.active;
         m_withAudio = prepared.withAudio;
         m_outdated = prepared.stale;
-        if (!prepared.observed.isEmpty()) {
+        const auto doc = documentId();
+        if (!prepared.observed.isEmpty() || (!doc.isEmpty() && !m_fragments.isEmpty())) {
             QSettings storage(favouritesPath(), QSettings::IniFormat);
+            if (!doc.isEmpty()) {
+                const auto key = "documents/" + eid + "/" + doc;
+                const auto name = projectSession()->masterNotation()->masterScore()->fileInfo()->fileName(false).toString().toQString();
+                if (storage.value(key).toString() != name) {
+                    storage.setValue(key, name);
+                }
+            }
             for (auto it = prepared.observed.cbegin(); it != prepared.observed.cend(); ++it) {
                 const auto key = "content/" + it.key();
                 if (!storage.contains(key)) {

@@ -887,5 +887,77 @@
         <source>Enable automatic processing</source>
         <translation>Activer le mode automatique</translation>
     </message>
+    <message>
+        <source>Snapshot</source>
+        <translation>Instantané</translation>
+    </message>
+    <message>
+        <source>Linked, shared, saved or unverified take. No WAV was moved.</source>
+        <translation>Prise liée, partagée, enregistrée ou non vérifiée. Aucun WAV déplacé.</translation>
+    </message>
+    <message>
+        <source>Score or audio mismatch. No links changed. Refresh and check the takes.</source>
+        <translation>Partition ou audio incompatible. Liens inchangés. Actualisez et vérifiez les prises.</translation>
+    </message>
+    <message>
+        <source>Snapshot saved.</source>
+        <translation>Instantané enregistré.</translation>
+    </message>
+    <message>
+        <source>Snapshot removed. Audio kept.</source>
+        <translation>Instantané supprimé. Audio conservé.</translation>
+    </message>
+    <message>
+        <source>Links restored and verified.</source>
+        <translation>Liens restaurés et vérifiés.</translation>
+    </message>
+    <message>
+        <source>Check playback. Some restored links are inactive.</source>
+        <translation>Vérifiez la lecture. Des liens restaurés sont inactifs.</translation>
+    </message>
+    <message>
+        <source>Scores and links</source>
+        <translation>Partitions et liens</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>Liens</translation>
+    </message>
+    <message>
+        <source>%1 fragments · %2 takes · %3 shared</source>
+        <translation>%1 fragments · %2 prises · %3 partagées</translation>
+    </message>
+    <message>
+        <source>Links: %1</source>
+        <translation>Liens : %1</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Restaurer</translation>
+    </message>
+    <message>
+        <source>Remove snapshot</source>
+        <translation>Supprimer l’instantané</translation>
+    </message>
+    <message>
+        <source>Pin these links? Current links will be saved first. No audio will be generated.</source>
+        <translation>Fixer ces liens ? Les liens actuels seront enregistrés au préalable. Aucun audio ne sera généré.</translation>
+    </message>
+    <message>
+        <source>Remove only this snapshot? WAV files and current links will be kept.</source>
+        <translation>Supprimer cet instantané ? Les WAV et les liens actuels seront conservés.</translation>
+    </message>
+    <message>
+        <source>Save the score and refresh. Shared score IDs or invalid records block changes.</source>
+        <translation>Enregistrez puis actualisez. Les identifiants partagés ou données invalides bloquent les modifications.</translation>
+    </message>
+    <message>
+        <source>Counts include registered requests. Snapshots keep on-demand links only. They do not copy WAV files.</source>
+        <translation>Le total inclut les demandes enregistrées. Les instantanés gardent les liens des prises à la demande sans copier les WAV.</translation>
+    </message>
+    <message>
+        <source>Save links · %1</source>
+        <translation>Enregistrer les liens · %1</translation>
+    </message>
 </context>
 </TS>

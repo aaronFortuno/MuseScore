@@ -887,5 +887,77 @@
         <source>Enable automatic processing</source>
         <translation>Activa el mode automàtic</translation>
     </message>
+    <message>
+        <source>Snapshot</source>
+        <translation>Instantània</translation>
+    </message>
+    <message>
+        <source>Linked, shared, saved or unverified take. No WAV was moved.</source>
+        <translation>Presa vinculada, compartida, desada o sense verificar. No s’ha mogut cap WAV.</translation>
+    </message>
+    <message>
+        <source>Score or audio mismatch. No links changed. Refresh and check the takes.</source>
+        <translation>La partitura o els àudios no coincideixen. Es mantenen els vincles. Actualitza i revisa les preses.</translation>
+    </message>
+    <message>
+        <source>Snapshot saved.</source>
+        <translation>Instantània desada.</translation>
+    </message>
+    <message>
+        <source>Snapshot removed. Audio kept.</source>
+        <translation>Instantània eliminada. Es conserven els àudios.</translation>
+    </message>
+    <message>
+        <source>Links restored and verified.</source>
+        <translation>Vincles restaurats i verificats.</translation>
+    </message>
+    <message>
+        <source>Check playback. Some restored links are inactive.</source>
+        <translation>Revisa la reproducció. Hi ha vincles restaurats inactius.</translation>
+    </message>
+    <message>
+        <source>Scores and links</source>
+        <translation>Partitures i vincles</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>Vincles</translation>
+    </message>
+    <message>
+        <source>%1 fragments · %2 takes · %3 shared</source>
+        <translation>%1 fragments · %2 preses · %3 compartides</translation>
+    </message>
+    <message>
+        <source>Links: %1</source>
+        <translation>Vincles: %1</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Restaura</translation>
+    </message>
+    <message>
+        <source>Remove snapshot</source>
+        <translation>Elimina la instantània</translation>
+    </message>
+    <message>
+        <source>Pin these links? Current links will be saved first. No audio will be generated.</source>
+        <translation>Vols fixar aquests vincles? Primer es desaran els actuals. No es generarà cap àudio.</translation>
+    </message>
+    <message>
+        <source>Remove only this snapshot? WAV files and current links will be kept.</source>
+        <translation>Vols eliminar només aquesta instantània? Es conservaran els WAV i els vincles actuals.</translation>
+    </message>
+    <message>
+        <source>Save the score and refresh. Shared score IDs or invalid records block changes.</source>
+        <translation>Desa la partitura i actualitza. Si dues còpies comparteixen ID o hi ha dades invàlides, es bloquegen els canvis.</translation>
+    </message>
+    <message>
+        <source>Counts include registered requests. Snapshots keep on-demand links only. They do not copy WAV files.</source>
+        <translation>El recompte inclou les peticions registrades. Les instantànies desen els vincles de les preses a demanda sense copiar els WAV.</translation>
+    </message>
+    <message>
+        <source>Save links · %1</source>
+        <translation>Desa els vincles · %1</translation>
+    </message>
 </context>
 </TS>

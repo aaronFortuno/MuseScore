@@ -887,5 +887,77 @@
         <source>Enable automatic processing</source>
         <translation>Activar el modo automático</translation>
     </message>
+    <message>
+        <source>Snapshot</source>
+        <translation>Instantánea</translation>
+    </message>
+    <message>
+        <source>Linked, shared, saved or unverified take. No WAV was moved.</source>
+        <translation>Toma vinculada, compartida, guardada o sin verificar. No se ha movido ningún WAV.</translation>
+    </message>
+    <message>
+        <source>Score or audio mismatch. No links changed. Refresh and check the takes.</source>
+        <translation>La partitura o los audios no coinciden. Se mantienen los vínculos. Actualiza y revisa las tomas.</translation>
+    </message>
+    <message>
+        <source>Snapshot saved.</source>
+        <translation>Instantánea guardada.</translation>
+    </message>
+    <message>
+        <source>Snapshot removed. Audio kept.</source>
+        <translation>Instantánea eliminada. Se conservan los audios.</translation>
+    </message>
+    <message>
+        <source>Links restored and verified.</source>
+        <translation>Vínculos restaurados y verificados.</translation>
+    </message>
+    <message>
+        <source>Check playback. Some restored links are inactive.</source>
+        <translation>Revisa la reproducción. Hay vínculos restaurados inactivos.</translation>
+    </message>
+    <message>
+        <source>Scores and links</source>
+        <translation>Partituras y vínculos</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>Vínculos</translation>
+    </message>
+    <message>
+        <source>%1 fragments · %2 takes · %3 shared</source>
+        <translation>%1 fragmentos · %2 tomas · %3 compartidas</translation>
+    </message>
+    <message>
+        <source>Links: %1</source>
+        <translation>Vínculos: %1</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Restaurar</translation>
+    </message>
+    <message>
+        <source>Remove snapshot</source>
+        <translation>Eliminar instantánea</translation>
+    </message>
+    <message>
+        <source>Pin these links? Current links will be saved first. No audio will be generated.</source>
+        <translation>¿Fijar estos vínculos? Primero se guardarán los actuales. No se generará audio.</translation>
+    </message>
+    <message>
+        <source>Remove only this snapshot? WAV files and current links will be kept.</source>
+        <translation>¿Eliminar solo esta instantánea? Se conservarán los WAV y los vínculos actuales.</translation>
+    </message>
+    <message>
+        <source>Save the score and refresh. Shared score IDs or invalid records block changes.</source>
+        <translation>Guarda la partitura y actualiza. Los ID compartidos o registros no válidos bloquean los cambios.</translation>
+    </message>
+    <message>
+        <source>Counts include registered requests. Snapshots keep on-demand links only. They do not copy WAV files.</source>
+        <translation>El recuento incluye las solicitudes registradas. Las instantáneas guardan los vínculos de las tomas a demanda sin copiar los WAV.</translation>
+    </message>
+    <message>
+        <source>Save links · %1</source>
+        <translation>Guardar vínculos · %1</translation>
+    </message>
 </context>
 </TS>

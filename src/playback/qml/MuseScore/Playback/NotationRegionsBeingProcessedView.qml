@@ -952,12 +952,16 @@ Item {
         anchors.right: buttons.right
         y: buttons.y + buttons.height + 6
         width: Math.min(405, Math.max(0, root.width - 32))
-        height: Math.max(0, Math.min(root.height - y - 16, 580, 204 + Math.max(94, takesView.contentHeight)))
+        height: Math.max(0, Math.min(root.height - y - 16, 580, historyOpen ? 480 : 204 + Math.max(94, takesView.contentHeight)))
 
         clip: true
         property var selected: []
         property bool confirming: false
         property bool candidatesOnly: false
+        property bool historyOpen: false
+        property string action: ""
+        property var pending: ({})
+        readonly property var history: regionsModel.linkHistory
         readonly property var rows: regionsModel.storageRows
         readonly property var eligible: rows.filter(r => !r.reason)
         readonly property var chosen: eligible.filter(r => selected.includes(r.take))
@@ -974,8 +978,10 @@ Item {
             selected = []
             confirming = false
             candidatesOnly = false
+            action = ""
         }
         onVisibleChanged: {
+            historyOpen = false
             reset()
             if (visible)
                 regionsModel.inspectStorage()
@@ -998,7 +1004,7 @@ Item {
             height: 28
             width: parent.width - 155
             font: ui.theme.largeBodyBoldFont
-            text: storage.confirming ? qsTranslate("cantai", "Review selection") : qsTranslate("cantai", "Takes in this score")
+            text: storage.historyOpen ? qsTranslate("cantai", "Scores and links") : storage.confirming ? qsTranslate("cantai", "Review selection") : qsTranslate("cantai", "Takes in this score")
         }
         Row {
             anchors.right: parent.right
@@ -1025,198 +1031,329 @@ Item {
                 }
             }
         }
-        LabelText {
-            x: 14
-            y: 44
-            width: parent.width - 28
-            color: ui.theme.fontPrimaryColor
-            visible: storage.rows.length > 0 || !regionsModel.storageStatus
-            text: storage.summary(storage.confirming ? storage.chosen : storage.rows)
-        }
-        Row {
-            x: 12
-            y: 69
-            visible: !storage.confirming && !storage.busy && storage.rows.length > 0
-            spacing: 6
-            CantaiButton {
-                navigation.order: cantaiPanel.contentOrder + 2
-                text: qsTranslate("cantai", "All")
-                accentButton: !storage.candidatesOnly
-                onClicked: storage.candidatesOnly = false
+        Item {
+            anchors.fill: parent
+            visible: !storage.historyOpen
+            LabelText {
+                x: 14
+                y: 44
+                width: parent.width - 28
+                color: ui.theme.fontPrimaryColor
+                visible: storage.rows.length > 0 || !regionsModel.storageStatus
+                text: storage.summary(storage.confirming ? storage.chosen : storage.rows)
             }
-            CantaiButton {
-                navigation.order: cantaiPanel.contentOrder + 3
-                text: qsTranslate("cantai", "Removable · %1").arg(storage.eligible.length)
-                accentButton: storage.candidatesOnly
-                onClicked: storage.candidatesOnly = true
-            }
-            CantaiButton {
-                navigation.order: cantaiPanel.contentOrder + 4
-                visible: storage.eligible.length > 0
-                text: storage.chosen.length === storage.eligible.length ? qsTranslate("cantai", "Deselect all") : qsTranslate("cantai", "Select all")
-                onClicked: storage.selected = storage.chosen.length === storage.eligible.length ? [] : storage.eligible.map(r => r.take)
-            }
-        }
-        LabelText {
-            x: 14
-            y: 67
-            visible: storage.confirming
-            width: parent.width - 28
-            color: root.warningColor
-            text: qsTranslate("cantai", "All layers of these takes will go to the Recycle Bin.")
-            wrapMode: Text.WordWrap
-        }
-        ListView {
-            id: takesView
-            x: 9
-            y: 106
-            width: parent.width - 18
-            height: Math.max(0, parent.height - y - 87)
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            spacing: 4
-            model: storage.confirming ? storage.chosen : storage.candidatesOnly ? storage.eligible : storage.rows
-            QQC.ScrollBar.vertical: StyledScrollBar { policy: QQC.ScrollBar.AsNeeded }
-            delegate: ListItemBlank {
-                id: takeRow
-                objectName: "cantaiTake" + index
-                navigation.panel: cantaiPanel
-                navigation.order: cantaiPanel.contentOrder + 5 + index * 2
-                navigation.accessible.name: modelData.title + " " + modelData.take.slice(2, 8) + " " + modelData.reason
-                onNavigationActivated: takesView.positionViewAtIndex(takeRow.index, ListView.Contain)
-                required property var modelData
-                required property int index
-                function toggle() {
-                    if (allowed)
-                        storage.selected = picked ? storage.selected.filter(t => t !== modelData.take)
-                                                  : storage.selected.concat([modelData.take])
-                }
-                readonly property bool picked: storage.selected.includes(modelData.take)
-                readonly property bool allowed: !modelData.reason && !storage.confirming && !storage.busy
-                readonly property int fragment: root.entries.findIndex(e => e.code === modelData.code)
-                width: takesView.width - 8
-                height: 67 + (storage.confirming ? names.implicitHeight + 4 : 0)
-                normalColor: ui.theme.backgroundPrimaryColor
-                isSelected: picked
-                hint: storage.confirming ? "" : modelData.title + " · " + modelData.take + "\n" + names.text
-                onClicked: takeRow.toggle()
-                radius: 6
-                CheckBox {
-                    x: 7
-                    y: 10
-                    visible: !takeRow.modelData.reason
-                    checked: takeRow.picked
-                    enabled: takeRow.allowed
-                    navigation.enabled: false
-                    onClicked: takeRow.toggle()
-                }
-                LabelText {
-                    x: 35
-                    y: 6
-                    width: parent.width - 145
-                    font.weight: Font.DemiBold
-                    text: takeRow.modelData.title
-                }
-                LabelText {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 10
-                    y: 6
-                    text: takeRow.modelData.files.length + " WAV · " + storage.size(takeRow.modelData.bytes)
-                }
-                LabelText {
-                    x: 35
-                    y: 25
-                    width: parent.width - 74
-                    font.pixelSize: root.smallSize
-                    color: ui.theme.fontPrimaryColor
-                    text: "#" + takeRow.modelData.code.slice(0, 4) + " · " + takeRow.modelData.take.slice(2, 8)
-                          + " · " + takeRow.modelData.date + (takeRow.modelData.noOoh ? " · " + qsTranslate("cantai", "Without Ooh") : "")
-                }
-                LabelText {
-                    x: 35
-                    y: 43
-                    width: parent.width - 74
-                    color: takeRow.modelData.reason ? root.linkedColor : root.warningColor
-                    text: takeRow.modelData.reason || regionsModel.outdated[takeRow.modelData.take]
-                          || qsTranslate("cantai", "Unlinked alternative")
-                }
-                LabelText {
-                    id: names
-                    x: 35
-                    y: 63
-                    visible: storage.confirming
-                    width: parent.width - 42
-                    color: ui.theme.fontPrimaryColor
-                    font.pixelSize: root.smallSize
-                    text: takeRow.modelData.files.map(w => w.file + ".wav").join("\n")
+            Row {
+                x: 12
+                y: 69
+                visible: !storage.confirming && !storage.busy && storage.rows.length > 0
+                spacing: 6
+                CantaiButton {
+                    navigation.order: cantaiPanel.contentOrder + 2
+                    text: qsTranslate("cantai", "All")
+                    accentButton: !storage.candidatesOnly
+                    onClicked: storage.candidatesOnly = false
                 }
                 CantaiButton {
-                    navigation.order: cantaiPanel.contentOrder + 6 + takeRow.index * 2
-                    visible: !storage.confirming && takeRow.fragment >= 0
-                    anchors.right: parent.right
-                    anchors.rightMargin: 7
-                    y: 30
-                    icon: IconCode.CHEVRON_RIGHT
-                    toolTipTitle: qsTranslate("cantai", "Open fragment")
-                    onClicked: function(mouse) {
-                        root.showStorage = false
-                        root.openFromList(takeRow.fragment, mouse ? null : storageButton)
+                    navigation.order: cantaiPanel.contentOrder + 3
+                    text: qsTranslate("cantai", "Removable · %1").arg(storage.eligible.length)
+                    accentButton: storage.candidatesOnly
+                    onClicked: storage.candidatesOnly = true
+                }
+                CantaiButton {
+                    navigation.order: cantaiPanel.contentOrder + 4
+                    visible: storage.eligible.length > 0
+                    text: storage.chosen.length === storage.eligible.length ? qsTranslate("cantai", "Deselect all") : qsTranslate("cantai", "Select all")
+                    onClicked: storage.selected = storage.chosen.length === storage.eligible.length ? [] : storage.eligible.map(r => r.take)
+                }
+            }
+            LabelText {
+                x: 14
+                y: 67
+                visible: storage.confirming
+                width: parent.width - 28
+                color: root.warningColor
+                text: qsTranslate("cantai", "All layers of these takes will go to the Recycle Bin.")
+                wrapMode: Text.WordWrap
+            }
+            ListView {
+                id: takesView
+                x: 9
+                y: 106
+                width: parent.width - 18
+                height: Math.max(0, parent.height - y - 87)
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                spacing: 4
+                model: storage.confirming ? storage.chosen : storage.candidatesOnly ? storage.eligible : storage.rows
+                QQC.ScrollBar.vertical: StyledScrollBar { policy: QQC.ScrollBar.AsNeeded }
+                delegate: ListItemBlank {
+                    id: takeRow
+                    objectName: "cantaiTake" + index
+                    navigation.panel: cantaiPanel
+                    navigation.order: cantaiPanel.contentOrder + 5 + index * 2
+                    navigation.accessible.name: modelData.title + " " + modelData.take.slice(2, 8) + " " + modelData.reason
+                    onNavigationActivated: takesView.positionViewAtIndex(takeRow.index, ListView.Contain)
+                    required property var modelData
+                    required property int index
+                    function toggle() {
+                        if (allowed)
+                            storage.selected = picked ? storage.selected.filter(t => t !== modelData.take)
+                                                      : storage.selected.concat([modelData.take])
+                    }
+                    readonly property bool picked: storage.selected.includes(modelData.take)
+                    readonly property bool allowed: !modelData.reason && !storage.confirming && !storage.busy
+                    readonly property int fragment: root.entries.findIndex(e => e.code === modelData.code)
+                    width: takesView.width - 8
+                    height: 67 + (storage.confirming ? names.implicitHeight + 4 : 0)
+                    normalColor: ui.theme.backgroundPrimaryColor
+                    isSelected: picked
+                    hint: storage.confirming ? "" : modelData.title + " · " + modelData.take + "\n" + names.text
+                    onClicked: takeRow.toggle()
+                    radius: 6
+                    CheckBox {
+                        x: 7
+                        y: 10
+                        visible: !takeRow.modelData.reason
+                        checked: takeRow.picked
+                        enabled: takeRow.allowed
+                        navigation.enabled: false
+                        onClicked: takeRow.toggle()
+                    }
+                    LabelText {
+                        x: 35
+                        y: 6
+                        width: parent.width - 145
+                        font.weight: Font.DemiBold
+                        text: takeRow.modelData.title
+                    }
+                    LabelText {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        y: 6
+                        text: takeRow.modelData.files.length + " WAV · " + storage.size(takeRow.modelData.bytes)
+                    }
+                    LabelText {
+                        x: 35
+                        y: 25
+                        width: parent.width - 74
+                        font.pixelSize: root.smallSize
+                        color: ui.theme.fontPrimaryColor
+                        text: "#" + takeRow.modelData.code.slice(0, 4) + " · " + takeRow.modelData.take.slice(2, 8)
+                              + " · " + takeRow.modelData.date + (takeRow.modelData.noOoh ? " · " + qsTranslate("cantai", "Without Ooh") : "")
+                    }
+                    LabelText {
+                        x: 35
+                        y: 43
+                        width: parent.width - 74
+                        color: takeRow.modelData.reason ? root.linkedColor : root.warningColor
+                        text: takeRow.modelData.reason || regionsModel.outdated[takeRow.modelData.take]
+                              || qsTranslate("cantai", "Unlinked alternative")
+                    }
+                    LabelText {
+                        id: names
+                        x: 35
+                        y: 63
+                        visible: storage.confirming
+                        width: parent.width - 42
+                        color: ui.theme.fontPrimaryColor
+                        font.pixelSize: root.smallSize
+                        text: takeRow.modelData.files.map(w => w.file + ".wav").join("\n")
+                    }
+                    CantaiButton {
+                        navigation.order: cantaiPanel.contentOrder + 6 + takeRow.index * 2
+                        visible: !storage.confirming && takeRow.fragment >= 0
+                        anchors.right: parent.right
+                        anchors.rightMargin: 7
+                        y: 30
+                        icon: IconCode.CHEVRON_RIGHT
+                        toolTipTitle: qsTranslate("cantai", "Open fragment")
+                        onClicked: function(mouse) {
+                            root.showStorage = false
+                            root.openFromList(takeRow.fragment, mouse ? null : storageButton)
+                        }
+                    }
+                }
+            }
+            LabelText {
+                visible: !takesView.count && !regionsModel.storageStatus
+                x: 17
+                y: 119
+                width: parent.width - 34
+                wrapMode: Text.WordWrap
+                text: storage.candidatesOnly ? qsTranslate("cantai", "No takes can be removed in bulk.") : qsTranslate("cantai", "This score has no individual takes with WAV files yet.")
+            }
+            LabelText {
+                x: 14
+                y: parent.height - 80
+                width: parent.width - 28
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                color: ui.theme.fontPrimaryColor
+                text: storage.confirming ? qsTranslate("cantai", "Empty the Windows Recycle Bin to free up disk space.")
+                      : regionsModel.storageStatus && (storage.busy || !storage.chosen.length) ? regionsModel.storageStatus
+                      : storage.chosen.length ? storage.summary(storage.chosen)
+                      : storage.eligible.length ? qsTranslate("cantai", "Select alternatives to discard. Press › to open a fragment.")
+                      : storage.rows.length ? qsTranslate("cantai", "All takes are retained. No alternatives can be removed.") : qsTranslate("cantai", "Only on-demand takes are shown.")
+            }
+            Row {
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                y: parent.height - 40
+                spacing: 6
+                CantaiButton {
+                    navigation.order: storage.footerOrder
+                    visible: storage.confirming
+                    text: qsTranslate("cantai", "Back")
+                    onClicked: storage.confirming = false
+                }
+                CantaiButton {
+                    navigation.order: storage.footerOrder + 1
+                    objectName: "cantaiReviewBatch"
+                    visible: storage.chosen.length > 0 && !storage.confirming
+                    text: qsTranslate("cantai", "Review selection")
+                    accentButton: true
+                    onClicked: storage.confirming = true
+                }
+                CantaiButton {
+                    navigation.order: storage.footerOrder + 2
+                    objectName: "cantaiConfirmBatch"
+                    visible: storage.confirming
+                    text: qsTranslate("cantai", "Move to Recycle Bin")
+                    icon: IconCode.DELETE_TANK
+                    iconColor: root.destructiveColor
+                    onClicked: {
+                        const ids = storage.chosen.map(r => r.take)
+                        storage.confirming = false
+                        storage.selected = []
+                        regionsModel.trashTakes(ids)
                     }
                 }
             }
         }
-        LabelText {
-            visible: !takesView.count && !regionsModel.storageStatus
-            x: 17
-            y: 119
-            width: parent.width - 34
-            wrapMode: Text.WordWrap
-            text: storage.candidatesOnly ? qsTranslate("cantai", "No takes can be removed in bulk.") : qsTranslate("cantai", "This score has no individual takes with WAV files yet.")
-        }
-        LabelText {
-            x: 14
-            y: parent.height - 80
-            width: parent.width - 28
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-            color: ui.theme.fontPrimaryColor
-            text: storage.confirming ? qsTranslate("cantai", "Empty the Windows Recycle Bin to free up disk space.")
-                  : regionsModel.storageStatus && (storage.busy || !storage.chosen.length) ? regionsModel.storageStatus
-                  : storage.chosen.length ? storage.summary(storage.chosen)
-                  : storage.eligible.length ? qsTranslate("cantai", "Select alternatives to discard. Press › to open a fragment.")
-                  : storage.rows.length ? qsTranslate("cantai", "All takes are retained. No alternatives can be removed.") : qsTranslate("cantai", "Only on-demand takes are shown.")
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: 12
+        CantaiButton {
+            objectName: "cantaiLinks"
+            navigation.order: storage.footerOrder + 3
+            x: 12
             y: parent.height - 40
-            spacing: 6
-            CantaiButton {
-                navigation.order: storage.footerOrder
-                visible: storage.confirming
-                text: qsTranslate("cantai", "Back")
-                onClicked: storage.confirming = false
+            visible: !storage.confirming && !storage.action
+            text: storage.historyOpen ? qsTranslate("cantai", "Back") : qsTranslate("cantai", "Links")
+            onClicked: {
+                storage.reset()
+                storage.historyOpen = !storage.historyOpen
             }
-            CantaiButton {
-                navigation.order: storage.footerOrder + 1
-                objectName: "cantaiReviewBatch"
-                visible: storage.chosen.length > 0 && !storage.confirming
-                text: qsTranslate("cantai", "Review selection")
-                accentButton: true
-                onClicked: storage.confirming = true
+        }
+        Item {
+            anchors.fill: parent
+            visible: storage.historyOpen
+            ListView {
+                id: historyList
+                x: 12
+                y: 50
+                width: parent.width - 24
+                height: Math.max(0, parent.height - y - 122)
+                clip: true
+                spacing: 5
+                boundsBehavior: Flickable.StopAtBounds
+                QQC.ScrollBar.vertical: StyledScrollBar { policy: QQC.ScrollBar.AsNeeded }
+                objectName: "cantaiLinkHistory"
+                model: storage.action ? [storage.pending] : Array.from(storage.history.scores || []).concat(Array.from(storage.history.entries || []))
+                delegate: Rectangle {
+                    id: entry
+                    required property var modelData
+                    required property int index
+                    readonly property bool score: !!modelData.eid
+                    width: historyList.width - 9
+                    height: score ? 78 : 56
+                    radius: 5
+                    color: ui.theme.backgroundPrimaryColor
+                    LabelText {
+                        x: 8
+                        y: 6
+                        width: parent.width - 16 - (actions.visible ? actions.width : 0)
+                        font: ui.theme.bodyBoldFont
+                        elide: Text.ElideRight
+                        text: entry.score ? (entry.modelData.current ? "● " : "") + (entry.modelData.name || entry.modelData.eid)
+                                          : entry.modelData.date
+                    }
+                    LabelText {
+                        x: 8
+                        y: 30
+                        width: parent.width - 16 - (actions.visible ? actions.width : 0)
+                        text: entry.score ? qsTranslate("cantai", "%1 fragments · %2 takes · %3 shared")
+                                                .arg(entry.modelData.fragments).arg(entry.modelData.takes).arg(entry.modelData.shared)
+                                          : qsTranslate("cantai", "Links: %1").arg(entry.modelData.count)
+                    }
+                    LabelText {
+                        x: 8
+                        y: 52
+                        width: parent.width - 16
+                        visible: entry.score
+                        text: entry.score ? entry.modelData.files + " WAV · " + storage.size(entry.modelData.bytes)
+                                            + " · " + entry.modelData.eid.slice(0, 8) : ""
+                    }
+                    Row {
+                        id: actions
+                        visible: !entry.score && !storage.action && !!storage.history.unique
+                        anchors.right: parent.right
+                        anchors.rightMargin: 7
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 5
+                        CantaiButton {
+                            navigation.order: cantaiPanel.contentOrder + 2 + entry.index * 2
+                            text: qsTranslate("cantai", "Restore")
+                            onClicked: {
+                                storage.pending = entry.modelData
+                                storage.action = "restore"
+                            }
+                        }
+                        CantaiButton {
+                            navigation.order: cantaiPanel.contentOrder + 3 + entry.index * 2
+                            icon: IconCode.DELETE_TANK
+                            toolTipTitle: qsTranslate("cantai", "Remove snapshot")
+                            onClicked: {
+                                storage.pending = entry.modelData
+                                storage.action = "forget"
+                            }
+                        }
+                    }
+                }
             }
-            CantaiButton {
-                navigation.order: storage.footerOrder + 2
-                objectName: "cantaiConfirmBatch"
-                visible: storage.confirming
-                text: qsTranslate("cantai", "Move to Recycle Bin")
-                icon: IconCode.DELETE_TANK
-                iconColor: root.destructiveColor
-                onClicked: {
-                    const ids = storage.chosen.map(r => r.take)
-                    storage.confirming = false
-                    storage.selected = []
-                    regionsModel.trashTakes(ids)
+            LabelText {
+                x: 14
+                y: parent.height - 113
+                width: parent.width - 28
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                text: storage.action === "restore" ? qsTranslate("cantai", "Pin these links? Current links will be saved first. No audio will be generated.")
+                      : storage.action === "forget" ? qsTranslate("cantai", "Remove only this snapshot? WAV files and current links will be kept.")
+                      : regionsModel.storageStatus || (!storage.history.unique
+                          ? qsTranslate("cantai", "Save the score and refresh. Shared score IDs or invalid records block changes.")
+                          : qsTranslate("cantai", "Counts include registered requests. Snapshots keep on-demand links only. They do not copy WAV files."))
+            }
+            Row {
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                y: parent.height - 40
+                spacing: 5
+                CantaiButton {
+                    navigation.order: cantaiPanel.contentOrder + 4 + historyList.count * 2
+                    visible: !!storage.action
+                    text: qsTranslate("cantai", "Back")
+                    onClicked: storage.action = ""
+                }
+                CantaiButton {
+                    objectName: "cantaiSnapshot"
+                    navigation.order: cantaiPanel.contentOrder + 5 + historyList.count * 2
+                    enabled: !storage.busy && !!storage.history.unique && (!!storage.action || storage.history.count > 0)
+                    accentButton: storage.action !== "forget"
+                    text: storage.action === "restore" ? qsTranslate("cantai", "Restore")
+                          : storage.action === "forget" ? qsTranslate("cantai", "Remove snapshot")
+                          : qsTranslate("cantai", "Save links · %1").arg(storage.history.count || 0)
+                    onClicked: {
+                        const action = storage.action
+                        storage.action = ""
+                        regionsModel.changeSnapshot(action || "save", action ? storage.pending.key : "")
+                    }
                 }
             }
         }
@@ -1967,6 +2104,8 @@ Item {
                             return qsTranslate("cantai", "This WAV is a saved choice. Choose another sample or open the fragment ID and clear the choice before deleting it.")
                         if (w.starred)
                             return qsTranslate("cantai", "Remove this sample from favorites before deleting it.")
+                        if (w.retained)
+                            return qsTranslate("cantai", "Linked, shared, saved or unverified take. No WAV was moved.")
                         return w.file + ".wav · " + (w.bytes / 1000000).toFixed(2) + " MB\n"
                              + (clipPanel.layers.length > 1 ? qsTranslate("cantai", "Only layer %1 will be deleted.").arg(clipPanel.layerName(clipPanel.layers.findIndex(l => l.id === w.id)))
                                 : w.take ? qsTranslate("cantai", "Individual take.") : qsTranslate("cantai", "This is an estimated match. Other fragments may use this WAV."))
@@ -2027,7 +2166,7 @@ Item {
                 CantaiButton {
                     navigation.order: clipPanel.actionOrder + 14
                     visible: clipPanel.action === "trash" && !!clipPanel.selected && !clipPanel.selected.starred
-                             && !clipPanel.selected.locked && !clipPanel.selected.chosen
+                             && !clipPanel.selected.locked && !clipPanel.selected.chosen && !clipPanel.selected.retained
                     text: qsTranslate("cantai", "Move to Recycle Bin")
                     icon: IconCode.DELETE_TANK
                     iconColor: root.destructiveColor

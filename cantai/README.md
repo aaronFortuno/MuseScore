@@ -1,6 +1,16 @@
-# Cantai Manager 0.20.0 · Windows x64
+# Cantai Manager 0.21.0 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
+
+## Partitures i instantànies de vincles
+
+1. Obre i desa cada partitura amb un nom diferent. Deixa que el gestor acabi de revisar les preses. A **Àudios → Vincles**, el punt marca la partitura oberta. Les peces antigues poden aparèixer amb l’ID fins que les tornis a obrir.
+2. El recompte de preses inclou les sol·licituds registrades, encara que no hagin acabat. La línia de WAV mostra els fitxers trobats i la mida al disc. Un mateix àudio pot aparèixer en més d’una peça. Evita sumar les mides per calcular l’espai que es pot alliberar.
+3. Atura la reproducció i espera que acabi la cua. Prem **Desa els vincles**. El número indica quants fragments a demanda quedaran registrats. La instantània és local i conserva referències als WAV. Si esborres els fitxers fora del gestor o buides la memòria cau, no en podràs recuperar el so amb aquesta funció.
+4. Si canvies de presa, tria la instantània per data i prem **Restaura**. En confirmar, el gestor prova la reproducció internament, desa els vincles actuals si n’hi ha i fixa les preses de la instantània. Per tornar a la tria automàtica d’un fragment, treu-ne la selecció fixa des de la càpsula. Les notes, els WAV i les altres partitures es mantenen.
+5. La paperera de la instantània elimina només aquell registre. A **Àudios**, revisa les alternatives abans de moure-les a la paperera de Windows. El gestor conserva les preses compartides, vinculades, protegides, preferides o guardades en instantànies. Si detecta diversos camins per al mateix ID de partitura, bloqueja tant la restauració com l’eliminació. Un canvi de nom també pot provocar aquest bloqueig.
+
+L’inventari només coneix les referències d’aquest perfil. No pot determinar si una altra instal·lació o una còpia que encara no s’ha obert fa servir el mateix àudio.
 
 ## Abans d'enviar tota la partitura
 
@@ -111,7 +121,7 @@ Per provar-ho, demana A, B i C durant la reproducció. Mentre A està activa, av
 
 ## Conservació d’àudios
 
-**Àudios** revisa les preses manuals registrades per a la partitura oberta. El filtre de síntesi només serveix per evitar repetir peticions. Un cercle buit no demostra que un WAV sigui prescindible. La proposta per inventariar referències de diverses partitures es troba a [cantai/audio-ownership.md](https://github.com/aaronFortuno/MuseScore/blob/cantai/cantai/audio-ownership.md). La purga global queda pendent.
+**Àudios** revisa les preses manuals registrades per a la partitura oberta. El filtre de síntesi només serveix per evitar repetir peticions. Un cercle buit no demostra que un WAV sigui prescindible. El format de l’inventari i les limitacions es descriuen a [cantai/audio-ownership.md](https://github.com/aaronFortuno/MuseScore/blob/cantai/cantai/audio-ownership.md). La purga global queda pendent.
 
 ## Descàrregues de Windows
 

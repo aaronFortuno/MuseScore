@@ -2,7 +2,7 @@
 // Regression tests for the Windows bundle. Use generated metadata only.
 #include <QTemporaryDir>
 #include <cstdio>
-#include "../src/playback/qml/MuseScore/Playback/cantaifragments.h"
+#include "../src/playback/qml/MuseScore/Playback/cantaistorage.h"
 
 using namespace mu::playback::cantai;
 
@@ -196,6 +196,80 @@ static bool checkInternalBreath()
     return match(p, notes, true) == -1;
 }
 
+static bool checkStorage()
+{
+    QTemporaryDir root;
+    if (!root.isValid()) {
+        return false;
+    }
+    const auto path = root.filePath("test.ini");
+    const auto chunks = root.filePath("A/render_cache/chunks");
+    const QString take = "CMaaaaaaaaaaaaaaaaaaaa";
+    const QString other = "CMbbbbbbbbbbbbbbbbbbbb";
+    const QStringList range { "1", "0", "0", "20", "60" };
+    const QStringList ids { take + "-1", take + "-2" };
+    const QVariantMap active { { "F1", QVariantMap{ { "id", ids.first() }, { "parts", ids } } } };
+    const auto folder = takePath(take, chunks);
+    if (!QDir().mkpath(folder) || !QDir().mkpath(chunks)) {
+        return false;
+    }
+    for (const auto& file : { "1.wav", "2.wav" }) {
+        QFile wav(folder + "/" + file);
+        if (!wav.open(QIODevice::WriteOnly) || wav.write(QByteArray(100, 'a')) != 100) {
+            return false;
+        }
+    }
+    QJsonObject links;
+    {
+        QSettings p(path, QSettings::IniFormat);
+        p.setValue("documents/A/doc", "First");
+        p.setValue("documents/B/doc2", "Second");
+        p.setValue("takes/A/F1", QStringList{ take, other });
+        p.setValue("takes/B/F2", QStringList{ other });
+        p.setValue("ranges/A/F1", range);
+        p.setValue("content/" + take, "original");
+        p.sync();
+        const auto prefs = storagePreferences(path);
+        const auto index = references(prefs);
+        if (!index.unique("A", "doc") || !index.exclusive("A", "F1", take)
+            || index.exclusive("A", "F1", other) || index.exclusive("B", "F2", other)
+            || index.exclusive("B", "F2", take) || index.exclusive("A", "F1", "unknown")) {
+            return false;
+        }
+        links = captureLinks(prefs, "A", chunks, active);
+        if (links.size() != 1 || links["F1"].toObject()["files"].toArray().size() != 2) {
+            return false;
+        }
+        p.setValue("snapshots/A/first", QJsonDocument(makeSnapshot("A", "doc", links)).toJson(QJsonDocument::Compact));
+    }
+    auto prefs = storagePreferences(path);
+    auto index = references(prefs);
+    StorageReport report;
+    report.preferences = prefs;
+    describeStorage(report, index, "A", "doc", chunks);
+    if (report.scores.first().toMap()["files"].toInt() != 2 || report.scores.first().toMap()["bytes"].toLongLong() != 200
+        || index.exclusive("A", "F1", take) || !report.unique || report.history.size() != 1 || report.scores.size() != 2
+        || report.scores.first().toMap()["shared"].toInt() != 1 || captureLinks(prefs, "A", chunks, active) != links
+        || !captureLinks(prefs, "B", chunks, active).isEmpty()) {
+        return false;
+    }
+    prefs.insert("documents/A/copy", "Copy");
+    if (references(prefs).unique("A", "doc")) {
+        return false;
+    }
+    prefs.remove("documents/A/copy");
+    prefs["content/" + take] = "changed";
+    if (links == captureLinks(prefs, "A", chunks, active)) {
+        return false;
+    }
+    prefs["content/" + take] = "original";
+    prefs["snapshots/A/first"] = QByteArray("broken");
+    if (references(prefs).valid || !QFile::remove(folder + "/2.wav")) {
+        return false;
+    }
+    return captureLinks(prefs, "A", chunks, active).isEmpty() && QFileInfo::exists(folder + "/1.wav");
+}
+
 int main()
 {
     const std::vector<Note> notes { { 1, 2, 60 }, { 2, 3, 62 }, { 3, 5, 64 } };
@@ -263,7 +337,7 @@ int main()
         std::fprintf(stderr, "Cantai link diagnostics failed\n");
         return 1;
     }
-    const bool ok = check("melisma with one consonant", single, notes, true)
+    const bool ok = checkStorage() && check("melisma with one consonant", single, notes, true)
                     && check("melisma with two consonants", doubled, notes, true)
                     && check("syllabic phrase", plain, notes, true)
                     && check("changed melody", single, changed, false)
