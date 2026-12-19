@@ -20,6 +20,10 @@ struct Wave {
     int heard = 0;
     QString take;
     bool layered = false;
+    int part = 0;
+    int partCount = 1;
+    double start = 0;
+    double end = 0;
 };
 
 // This reader deliberately supports only the local 44.1 kHz PCM16 stereo
@@ -203,13 +207,32 @@ inline std::vector<Wave> isolatedWaves(const QStringList& takes, const QString& 
                 result.push_back(w);
             }
         }
-        // Only collapse complete, single-phrase requests in the inspector.
+        // Group layers within each uniquely identified phrase.
         // Leave playback order and the keys of existing choices untouched.
         const auto count = result.size() - first;
         if (!identifyLayers || count < 2 || count != size_t(files.size())) {
             continue;
         }
         const auto data = readPrepared(QDir::cleanPath(folder + "/../prepared"));
+        if (data.phrases.size() > 1) {
+            std::vector<WaveTiming> times;
+            for (size_t i = first; i < result.size(); ++i) {
+                times.emplace_back(result[i].frames, result[i].leadMs);
+            }
+            const auto parts = splitLayout(data, times);
+            for (size_t i = 0; i < parts.size(); ++i) {
+                for (auto index : parts[i].files) {
+                    auto& w = result[first + index];
+                    w.part = int(i);
+                    w.partCount = int(parts.size());
+                    w.layered = true;
+                }
+            }
+            std::stable_sort(result.begin() + first, result.end(), [](const Wave& a, const Wave& b) {
+                return a.part < b.part;
+            });
+            continue;
+        }
         if (data.skipped || data.phrases.size() != 1) {
             continue;
         }

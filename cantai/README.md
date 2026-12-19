@@ -1,6 +1,10 @@
-# Cantai Manager 0.19.4 · Windows x64
+# Cantai Manager 0.19.5 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
+
+La 0.19.5 reconeix les preses que Cantai divideix en diverses frases, per exemple en una cesura. Obre la partitura i espera la revisió dels vincles. Per a cada presa individual amb les mateixes notes i lletra, el gestor verifica que les frases cobreixin totes les notes en ordre i que els WAV corresponguin inequívocament a cada frase. Conserva la pausa entre frases. Si falta una frase o hi ha ambigüitat, el gestor avisa i evita activar una presa incompleta.
+
+En una presa dividida, cada número correspon a una frase i les lletres indiquen les capes d’aquella frase. El detall mostra «Frase 1 de 2», per exemple. La preescolta reprodueix el WAV seleccionat. **✓** fixa la capa triada i completa les altres frases amb una capa disponible de la mateixa presa. Els números en verd indiquen les frases actives. Per eliminar-ne un WAV cal desfer la tria de la presa. **Revisa els vincles** torna a comprovar els fitxers i mostra el resultat a la càpsula, sense demanar cap renderització.
 
 La 0.19.4 mostra el motiu del signe **!** en passar per sobre del fragment. **Revisa els vincles** torna a llegir les dades desades de la partitura sense demanar cap síntesi. Si has canviat la lletra o les notes, desfés el canvi o genera una presa nova amb la fletxa circular. Si les dades de síntesi són incompletes o no coincideixen amb el WAV, espera que acabi la petició i revisa els vincles. Si l’avís persisteix, escolta la presa per separat i demana’n una de nova si cal. El gestor conserva l’anterior. Quan hi ha diversos avisos, es mostra el de la presa fixada o el de la més recent amb àudio. Cada número permet consultar-ne el motiu específic.
 

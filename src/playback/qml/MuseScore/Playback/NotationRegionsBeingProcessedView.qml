@@ -1536,11 +1536,34 @@ Item {
         readonly property var reference: referenceStamp ? regionsModel.clips.find(w => w.stamp === referenceStamp) : null
         readonly property var alternative: alternativeStamp ? regionsModel.clips.find(w => w.stamp === alternativeStamp) : null
         readonly property bool comparing: !!reference && !!alternative
-        readonly property bool current: !!selected && !!link && selected.id === link.id
-        readonly property bool fixed: current && !!link.fixed
+        function isLinked(id) {
+            return !!link && (link.id === id || (!!link.parts && link.parts.indexOf(id) >= 0))
+        }
+        readonly property bool current: !!selected && isLinked(selected.id)
+        readonly property bool fixed: current && !!link.fixed && selected.id === link.id
         readonly property string selectedWarning: selected ? regionsModel.outdated[selected.take || root.selectedCode] || "" : ""
         readonly property bool stale: !!selectedWarning
-        readonly property bool showWarning: !!warning && (!action || action === "info")
+        property string rechecking: ""
+        property string checked: ""
+        readonly property bool checkedHere: !!checked && checked === root.selectedCode
+        readonly property bool showWarning: (!!warning || checkedHere) && (!action || action === "info")
+        Connections {
+            target: root
+            function onSelectedCodeChanged() {
+                clipPanel.rechecking = ""
+                clipPanel.checked = ""
+            }
+            function onCheckingChanged() {
+                if (root.checking || !clipPanel.rechecking)
+                    return
+                Qt.callLater(function() {
+                    if (!root.checking && clipPanel.rechecking && clipPanel.rechecking === root.selectedCode) {
+                        clipPanel.checked = clipPanel.rechecking
+                        clipPanel.rechecking = ""
+                    }
+                })
+            }
+        }
         readonly property bool canAssign: !!selected && !stale && !regionsModel.preparing
         function sampleName(w) {
             if (!w)
@@ -1680,7 +1703,7 @@ Item {
                     required property var modelData
                     required property int index
                     readonly property int num: clipPanel.page * clipPanel.perPage + index + 1
-                    readonly property var linked: clipPanel.link && modelData.find(w => w.id === clipPanel.link.id)
+                    readonly property var linked: clipPanel.link && modelData.find(w => clipPanel.isLinked(w.id))
                     readonly property var chosen: modelData.find(w => w.id === clipPanel.chosenId)
                     readonly property var sample: chosen || linked || modelData[0]
                     readonly property bool playing: modelData.some(w => w.id === regionsModel.playingClip)
@@ -1803,7 +1826,7 @@ Item {
                         required property int index
                         required property var modelData
                         objectName: "cantaiLayer" + index
-                        readonly property bool linked: !!clipPanel.link && clipPanel.link.id === modelData.id
+                        readonly property bool linked: clipPanel.isLinked(modelData.id)
                         allowFavourite: true
                         text: regionsModel.playingClip === modelData.id ? "" : clipPanel.layerName(index)
                         icon: regionsModel.playingClip === modelData.id ? IconCode.STOP : IconCode.NONE
@@ -1895,6 +1918,8 @@ Item {
                       + (clipPanel.stale ? " · " + qsTranslate("cantai", "Unlinked") : clipPanel.fixed ? " · " + qsTranslate("cantai", "Pinned")
                          : clipPanel.current ? " · " + qsTranslate("cantai", "Linked") : " · " + qsTranslate("cantai", "Preview"))
                       + (clipPanel.selected && clipPanel.selected.locked ? " · " + qsTranslate("cantai", "Protected") : "")
+                      + (clipPanel.selected && clipPanel.selected.partCount > 1
+                         ? "\n" + qsTranslate("cantai", "Phrase %1 of %2 · Preview plays this phrase. Pinning it links the whole take.").arg(clipPanel.selected.part).arg(clipPanel.selected.partCount) : "")
                       + (clipPanel.stale ? "\n" + clipPanel.selectedWarning : "")
                       + (clipPanel.comparing ? "\n" + qsTranslate("cantai", "Choose another number or layer to change the test.") : "")
                 wrapMode: Text.WordWrap
@@ -1920,8 +1945,15 @@ Item {
                 elide: Text.ElideNone
 
                 objectName: "cantaiLinkMessage"
-                color: clipPanel.showWarning ? root.warningColor : ui.theme.fontPrimaryColor
+                color: clipPanel.showWarning ? (clipPanel.link ? root.linkedColor : root.warningColor) : ui.theme.fontPrimaryColor
                 text: {
+                    if (clipPanel.showWarning && clipPanel.checkedHere && !root.checking) {
+                        if (clipPanel.link)
+                            return qsTranslate("cantai", "Link verified.")
+                        if (!clipPanel.warning)
+                            return qsTranslate("cantai", "No active link. Check the saved choice and other overlapping takes.")
+                        return qsTranslate("cantai", "Still unlinked. %1").arg(clipPanel.warning)
+                    }
                     if (clipPanel.showWarning)
                         return clipPanel.warning + (clipPanel.action ? " " + qsTranslate("cantai", "Preview only. Recheck the links or use the circular arrow to generate a new take.") : "")
                     const w = clipPanel.selected
@@ -1973,12 +2005,13 @@ Item {
                 CantaiButton {
                     objectName: "cantaiRecheck"
                     navigation.order: clipPanel.actionOrder + 12
-                    visible: clipPanel.showWarning
+                    visible: clipPanel.showWarning && !clipPanel.link
                     enabled: !root.checking
                     text: root.checking ? qsTranslate("cantai", "Reading…") : qsTranslate("cantai", "Recheck links")
                     toolTipTitle: qsTranslate("cantai", "Check saved audio again without generating a new take.")
                     onClicked: {
                         root.pinMenu()
+                        clipPanel.rechecking = root.selectedCode
                         regionsModel.refreshFragments()
                     }
                 }

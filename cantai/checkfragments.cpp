@@ -81,6 +81,55 @@ static bool checkDiagnostics()
     return expect(TakeIssue::Ready) && checkWave(inv, {}, true, 44100, 100) == TakeIssue::Range;
 }
 
+static bool checkSplit()
+{
+    const std::vector<Note> notes { { 1, 2, 60 }, { 2, 3.5, 62, true }, { 4.5, 5, 64 } };
+    Inventory inv;
+    Phrase a;
+    a.request = "1";
+    a.offset = 1;
+    a.layers = 2;
+    a.notes = { notes[0], { 2, 3.08, 62 } };
+    a.preRollMs.insert(180);
+    a.frameCounts.insert(100000);
+    Phrase b = a;
+    b.notes = { notes[2] };
+    b.offset = 4.5;
+    b.frameCounts = { 34000 };
+    inv.phrases = { b, a };
+    const std::vector<WaveTiming> files { { 34000, 180 }, { 100000, 180 }, { 34000, 180 }, { 100000, 180 } };
+    auto parts = splitLayout(inv, files);
+    if (parts.size() != 2 || parts[0].files != std::vector<size_t> { 1, 3 }
+        || parts[1].files != std::vector<size_t> { 0, 2 } || !coversNotes(parts, inv, notes, true)
+        || parts[0].firstNote != 0 || parts[1].firstNote != 2 || coversNotes(parts, inv, notes, false)
+        || !splitLayout(inv, { files[0], files[2] }).empty()
+        || !splitLayout(inv, { files[0], { 100000, 100 } }).empty()) {
+        return false;
+    }
+    auto changed = notes;
+    changed.back().pitch++;
+    if (coversNotes(parts, inv, changed, true)) {
+        return false;
+    }
+    changed = notes;
+    changed[1].breath = false;
+    if (coversNotes(parts, inv, changed, true)) {
+        return false;
+    }
+    changed = notes;
+    changed.insert(changed.begin() + 2, { 3.6, 4, 60 });
+    if (coversNotes(parts, inv, changed, true)) {
+        return false;
+    }
+    inv.phrases[0].request = "2";
+    if (!splitLayout(inv, files).empty()) {
+        return false;
+    }
+    inv.phrases[0].request = "1";
+    inv.phrases[0].frameCounts = a.frameCounts;
+    return splitLayout(inv, { files[1], files[3] }).empty();
+}
+
 int main()
 {
     const std::vector<Note> notes { { 1, 2, 60 }, { 2, 3, 62 }, { 3, 5, 64 } };
@@ -136,6 +185,10 @@ int main()
     interior["note_dur"] = "0.1 1 0.58 2.42 0.1 0.1";
     auto interiorBreath = notes;
     interiorBreath[1].breath = true;
+    if (!checkSplit()) {
+        std::fprintf(stderr, "Cantai split phrase check failed\n");
+        return 1;
+    }
     if (!checkDiagnostics()) {
         std::fprintf(stderr, "Cantai link diagnostics failed\n");
         return 1;

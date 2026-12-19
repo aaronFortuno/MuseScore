@@ -821,6 +821,19 @@ static QSet<QString> chosenWaves(QSettings& prefs, const QString& eid)
     return result;
 }
 
+// A pinned phrase also needs its companion WAVs to replay the full take.
+static bool isChosenWave(const QSet<QString>& chosen, const QVariantMap& row)
+{
+    if (chosen.contains(row.value("id").toString())) {
+        return true;
+    }
+    if (row.value("partCount").toInt() > 1) {
+        const auto prefix = row.value("take").toString() + "-";
+        return std::any_of(chosen.cbegin(), chosen.cend(), [&](const QString& id) { return id.startsWith(prefix); });
+    }
+    return false;
+}
+
 void NotationRegionsBeingProcessedModel::assignClip(const QString& code, const QString& id, const QString& stamp, bool protect)
 {
     if (isPlaying() || rendering() || m_storageBusy || m_scanning || m_scanTimer.isActive() || m_preparing) {
@@ -923,7 +936,7 @@ void NotationRegionsBeingProcessedModel::trashClip(const QString& id, const QStr
             notice(QCoreApplication::translate("cantai", "Protection active or unverifiable. No WAV was moved."));
             return;
         }
-        if (chosenWaves(prefs, cacheId()).contains(id)) {
+        if (isChosenWave(chosenWaves(prefs, cacheId()), row)) {
             notice(QCoreApplication::translate("cantai", "This WAV is a saved choice. Clear the choice before deleting it."));
             return;
         }
@@ -1374,9 +1387,12 @@ void NotationRegionsBeingProcessedModel::inspectClips(const QString& code)
             };
             row["noOoh"] = !w.take.isEmpty() && prefs.value("noOoh/" + w.take, false).toBool();
             row["stamp"] = favouriteKey(eid, row);
-            row["groupId"] = w.layered ? QVariant(w.take) : row.value("id");
+            row["part"] = w.part + 1;
+            row["partCount"] = w.partCount;
+            row["groupId"] = w.partCount > 1 ? QVariant(w.take + "/" + QString::number(w.part))
+                             : w.layered ? QVariant(w.take) : row.value("id");
             row["locked"] = prefs.value(protectionKey(row), false).toBool();
-            row["chosen"] = chosen.contains(row["id"].toString());
+            row["chosen"] = isChosenWave(chosen, row);
             row["starred"] = prefs.value(favouriteKey(eid, row), false).toBool();
             m_clips.append(row);
         }

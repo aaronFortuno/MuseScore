@@ -232,7 +232,7 @@ inline int match(const Phrase& phrase, const std::vector<Note>& line, bool sameC
 
 // Only a stored fingerprint can prove an edit. A rejected render can also
 // be an unchanged score with incomplete or incompatible synthesis data.
-enum class TakeIssue { Ready, Range, Lyrics, Notes, Metadata, Count, Melody, Wave };
+enum class TakeIssue { Ready, Range, Lyrics, Notes, Metadata, Count, Melody, Wave, SplitFiles, SplitNotes };
 
 inline TakeIssue checkContent(const QString& recorded, const QString& current)
 {
@@ -269,5 +269,65 @@ inline TakeIssue checkWave(const Inventory& inv, const std::vector<Note>& notes,
         }
     }
     return issue;
+}
+
+// A single isolated request can span several phrases separated by rests.
+// Assign files by their exact padding and length, never by directory order.
+struct PhrasePart {
+    size_t phrase;
+    std::vector<size_t> files;
+    size_t firstNote = 0;
+};
+
+using WaveTiming = std::pair<qint64, int>;
+
+inline std::vector<PhrasePart> splitLayout(const Inventory& inv, const std::vector<WaveTiming>& files)
+{
+    if (inv.skipped || inv.phrases.size() < 2 || inv.phrases.size() > files.size()) {
+        return {};
+    }
+    std::vector<PhrasePart> layout;
+    std::map<WaveTiming, size_t> owner;
+    for (size_t i = 0; i < inv.phrases.size(); ++i) {
+        const auto& p = inv.phrases[i];
+        if (p.request != inv.phrases.front().request || p.frameCounts.size() != 1 || p.preRollMs.size() != 1
+            || !owner.emplace(WaveTiming { *p.frameCounts.begin(), *p.preRollMs.begin() }, i).second) {
+            return {};
+        }
+        layout.push_back({ i, {} });
+    }
+    for (size_t i = 0; i < files.size(); ++i) {
+        auto it = owner.find(files[i]);
+        if (it == owner.end()) {
+            return {};
+        }
+        layout[it->second].files.push_back(i);
+    }
+    for (const auto& part : layout) {
+        if (part.files.empty() || part.files.size() > size_t(inv.phrases[part.phrase].layers)) {
+            return {};
+        }
+    }
+    std::sort(layout.begin(), layout.end(), [&](const PhrasePart& a, const PhrasePart& b) {
+        return inv.phrases[a.phrase].offset < inv.phrases[b.phrase].offset;
+    });
+    return layout;
+}
+
+inline bool coversNotes(std::vector<PhrasePart>& parts, const Inventory& inv, const std::vector<Note>& notes, bool sameContent)
+{
+    if (!sameContent || parts.empty() || notes.empty()) {
+        return false;
+    }
+    size_t next = 0;
+    for (auto& part : parts) {
+        const auto& p = inv.phrases[part.phrase];
+        if (match(p, notes, true) != int(next)) {
+            return false;
+        }
+        part.firstNote = next;
+        next += p.notes.size();
+    }
+    return next == notes.size();
 }
 }

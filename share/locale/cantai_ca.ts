@@ -831,5 +831,33 @@
         <source>Unlinked</source>
         <translation>Sense vincle</translation>
     </message>
+    <message>
+        <source>Cantai split this take into phrases. A WAV is missing or cannot be assigned to a unique phrase. Wait for synthesis to finish, then recheck the links.</source>
+        <translation>Cantai ha dividit la presa en frases. Falta un WAV o no es pot saber a quina frase correspon. Espera que acabi la síntesi i revisa els vincles.</translation>
+    </message>
+    <message>
+        <source>The phrases in this take do not cover the score notes in order. Preview them before requesting a new take.</source>
+        <translation>Les frases de la presa no cobreixen en ordre totes les notes. Escolta-les abans de demanar una presa nova.</translation>
+    </message>
+    <message>
+        <source>Phrase %1 of %2 · Preview plays this phrase. Pinning it links the whole take.</source>
+        <translation>Frase %1 de %2 · Aquí escoltes aquesta frase. Si la fixes, es vincula tota la presa.</translation>
+    </message>
+    <message>
+        <source>Still unlinked. %1</source>
+        <translation>Continua sense vincle. %1</translation>
+    </message>
+    <message>
+        <source>Link verified.</source>
+        <translation>Vincle comprovat.</translation>
+    </message>
+    <message>
+        <source>No active link. Check the saved choice and other overlapping takes.</source>
+        <translation>Sense vincle actiu. Revisa la tria desada i les altres preses que se superposen.</translation>
+    </message>
+    <message>
+        <source>The audio could not be loaded. Check the files and available playback memory.</source>
+        <translation>No s’ha pogut carregar l’àudio. Comprova els fitxers i la memòria disponible per a la reproducció.</translation>
+    </message>
 </context>
 </TS>

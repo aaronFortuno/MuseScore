@@ -831,5 +831,33 @@
         <source>Unlinked</source>
         <translation>Non liée</translation>
     </message>
+    <message>
+        <source>Cantai split this take into phrases. A WAV is missing or cannot be assigned to a unique phrase. Wait for synthesis to finish, then recheck the links.</source>
+        <translation>Cantai a divisé la prise en phrases. Un WAV manque ou ne peut pas être associé à une seule phrase. Attendez la fin de la synthèse, puis vérifiez les liens.</translation>
+    </message>
+    <message>
+        <source>The phrases in this take do not cover the score notes in order. Preview them before requesting a new take.</source>
+        <translation>Les phrases de la prise ne couvrent pas toutes les notes dans l’ordre. Écoutez-les avant de demander une nouvelle prise.</translation>
+    </message>
+    <message>
+        <source>Phrase %1 of %2 · Preview plays this phrase. Pinning it links the whole take.</source>
+        <translation>Phrase %1 sur %2 · L’aperçu joue cette phrase. L’épingler lie la prise entière.</translation>
+    </message>
+    <message>
+        <source>Still unlinked. %1</source>
+        <translation>Toujours sans lien. %1</translation>
+    </message>
+    <message>
+        <source>Link verified.</source>
+        <translation>Lien vérifié.</translation>
+    </message>
+    <message>
+        <source>No active link. Check the saved choice and other overlapping takes.</source>
+        <translation>Aucun lien actif. Vérifiez le choix enregistré et les autres prises qui se chevauchent.</translation>
+    </message>
+    <message>
+        <source>The audio could not be loaded. Check the files and available playback memory.</source>
+        <translation>Impossible de charger l’audio. Vérifiez les fichiers et la mémoire disponible pour la lecture.</translation>
+    </message>
 </context>
 </TS>

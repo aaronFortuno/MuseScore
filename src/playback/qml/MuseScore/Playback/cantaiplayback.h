@@ -84,6 +84,10 @@ inline QString takeWarning(TakeIssue issue)
         return QCoreApplication::translate("cantai", "The take does not match the pitches or timing.");
     case TakeIssue::Wave:
         return QCoreApplication::translate("cantai", "The WAV length or start offset does not match the synthesis data.");
+    case TakeIssue::SplitFiles:
+        return QCoreApplication::translate("cantai", "Cantai split this take into phrases. A WAV is missing or cannot be assigned to a unique phrase. Wait for synthesis to finish, then recheck the links.");
+    case TakeIssue::SplitNotes:
+        return QCoreApplication::translate("cantai", "The phrases in this take do not cover the score notes in order. Preview them before requesting a new take.");
     case TakeIssue::Ready:
         break;
     }
@@ -107,6 +111,33 @@ inline TakeResult matchingTake(const Target& t, const QString& take, const QStri
     const auto inv = readPrepared(QDir::cleanPath(path + "/../prepared"));
     const bool sameContent = !t.content.isEmpty() && recorded == t.content;
     TakeResult result;
+    if (inv.phrases.size() > 1 && std::none_of(inv.phrases.begin(), inv.phrases.end(), [&](const Phrase& p) {
+        return p.notes.size() == t.notes.size();
+    })) {
+        std::vector<WaveTiming> times;
+        for (const auto& w : files) {
+            times.emplace_back(w.frames, w.leadMs);
+        }
+        auto parts = splitLayout(inv, times);
+        if (parts.empty()) {
+            return { {}, takeWarning(TakeIssue::SplitFiles) };
+        }
+        if (!coversNotes(parts, inv, t.notes, sameContent)) {
+            return { {}, takeWarning(TakeIssue::SplitNotes) };
+        }
+        for (size_t i = 0; i < parts.size(); ++i) {
+            const auto& part = parts[i];
+            for (auto index : part.files) {
+                auto w = files[index];
+                w.part = int(i);
+                w.partCount = int(parts.size());
+                w.start = t.notes[part.firstNote].start;
+                w.end = t.notes[part.firstNote + inv.phrases[part.phrase].notes.size() - 1].end;
+                result.waves.push_back(std::move(w));
+            }
+        }
+        return result;
+    }
     for (const auto& w : files) {
         issue = checkWave(inv, t.notes, sameContent, w.frames, w.leadMs);
         if (issue == TakeIssue::Ready) {
@@ -227,6 +258,9 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
         if (windows.empty()) {
             continue;
         }
+        std::vector<local::Clip> loaded;
+        QString selected;
+        bool loadFailed = false;
         auto accept = [&](const Wave& w) {
             const bool fixed = !choice.isEmpty() && choice == waveId(w) + "/" + QString::number(w.modified);
             if (!choice.isEmpty() && !fixed) {
@@ -236,10 +270,36 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
                 return false;
             }
             const auto dir = w.take.isEmpty() ? inv.chunksPath : takePath(w.take, inv.chunksPath);
-            if (!readAudio(clip, w, dir, available)) {
-                return false;
+            // Stage the entire take before committing any playback window or
+            // charging the PCM budget. A pinned layer overrides only its phrase.
+            auto remaining = available;
+            std::vector<local::Clip> pending;
+            for (int i = 0; i < w.partCount; ++i) {
+                const Wave* source = &w;
+                if (i != w.part) {
+                    auto it = std::find_if(eligible.begin(), eligible.end(), [&](const Wave& other) {
+                        return other.take == w.take && other.part == i;
+                    });
+                    if (it == eligible.end()) {
+                        return false;
+                    }
+                    source = &*it;
+                }
+                auto part = clip;
+                if (w.partCount > 1) {
+                    part.start = source->start;
+                    part.end = source->end;
+                }
+                if (!readAudio(part, *source, dir, remaining)) {
+                    loadFailed = true;
+                    return false;
+                }
+                part.replace = fixed || !w.take.isEmpty();
+                pending.push_back(std::move(part));
             }
-            clip.replace = fixed || !w.take.isEmpty();
+            available = remaining;
+            selected = waveId(w);
+            loaded = std::move(pending);
             return true;
         };
         for (const auto& w : eligible) {
@@ -247,7 +307,7 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
                 break;
             }
         }
-        if (clip.id.empty() && !t.indices.empty() && !out.stale.contains(t.code)) {
+        if (loaded.empty() && !t.indices.empty() && !out.stale.contains(t.code)) {
             if (!eligible.empty()) {
                 existing = candidates(inv, t.indices, &files);
             }
@@ -257,20 +317,32 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
                 }
             }
         }
-        if (!clip.id.empty()) {
-            const auto fileEnd = clip.end;
+        if (loaded.empty() && loadFailed) {
+            out.stale[t.code] = QCoreApplication::translate("cantai", "The audio could not be loaded. Check the files and available playback memory.");
+        }
+        QStringList playing;
+        for (const auto& part : loaded) {
             for (const auto& [a, b] : windows) {
-                clip.start = a;
-                clip.end = std::min(b, fileEnd);
-                if (clip.start < clip.end) {
-                    lane.clips.push_back(clip);
+                auto window = part;
+                window.start = std::max(a, part.start);
+                window.end = std::min(b, part.end);
+                if (window.start < window.end) {
+                    lane.clips.push_back(std::move(window));
+                    const auto id = QString::fromStdString(part.id);
+                    if (!playing.contains(id)) {
+                        playing.append(id);
+                    }
                 }
             }
-            if (!lane.clips.empty() && lane.clips.back().code == clip.code) {
-                out.stale.remove(t.code);
-                out.active[t.code] = QVariantMap{ { "id", QString::fromStdString(clip.id) },
-                                                 { "partial", partial }, { "fixed", !choice.isEmpty() }, { "replace", clip.replace } };
+        }
+        if (!playing.empty()) {
+            out.stale.remove(t.code);
+            QVariantMap active { { "id", playing.contains(selected) ? selected : playing.front() },
+                                 { "partial", partial }, { "fixed", !choice.isEmpty() }, { "replace", loaded.front().replace } };
+            if (loaded.size() > 1) {
+                active["parts"] = playing;
             }
+            out.active[t.code] = active;
         }
     }
     for (const auto& t : targets) {
