@@ -19,7 +19,7 @@ def check_translations(app):
     calls = re.compile(r'(?:qsTranslate|QCoreApplication::translate)\("cantai", ("(?:\\.|[^"\\])*")')
     sources = set()
     for name in ("NotationRegionsBeingProcessedView.qml", "notationregionsbeingprocessedmodel.cpp",
-                 "cantaiplayback.h", "cantaistorage.h"):
+                 "cantaiplayback.h", "cantaistorage.h", "../../../cantaiprocessing.h"):
         sources.update(json.loads(s) for s in calls.findall((playback / name).read_text(encoding="utf-8")))
     if not sources:
         raise ValueError("Missing Cantai translation sources")

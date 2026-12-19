@@ -33,6 +33,8 @@
 #include "midi/imidiconfiguration.h"
 #include "midi/imidioutport.h"
 #include "midi/imidiinport.h"
+#include "playback/cantaiprocessing.h"
+#include "playback/iplaybackcontroller.h"
 #include "playback/iplaybackconfiguration.h"
 #include "interactive/iinteractive.h"
 
@@ -72,6 +74,8 @@ class AudioMidiPreferencesModel : public QObject, public muse::Contextable, publ
     muse::GlobalInject<muse::midi::IMidiInPort> midiInPort;
     muse::GlobalInject<muse::audio::IAudioDriverController> audioDriverController;
     muse::ContextInject<muse::IInteractive> interactive = { this };
+    muse::ContextInject<playback::IPlaybackController> playbackController = { this };
+    playback::cantai::ProcessingConfirmation m_processingConfirmation;
 
 public:
     explicit AudioMidiPreferencesModel(QObject* parent = nullptr);

@@ -284,6 +284,7 @@ void NotationRegionsBeingProcessedModel::clear()
     resetClips();
     m_phraseIndices.clear();
     ++m_generation;
+    m_processingConfirmation.invalidate();
     m_inventory.reset();
     m_locations.clear();
     m_fragments.clear();
@@ -331,6 +332,7 @@ void NotationRegionsBeingProcessedModel::onOnlineSoundsChanged()
         }
     }
 
+    m_processingConfirmation.invalidate();
     m_onlineSounds = newSounds;
     scheduleScan();
     emit fragmentsChanged();
@@ -748,10 +750,22 @@ void NotationRegionsBeingProcessedModel::setManual(bool on)
         notice(QCoreApplication::translate("cantai", "Stop playback before changing mode."));
         return;
     }
-    if (!rendering()) {
+    if (on == manual() || rendering()) {
+        return;
+    }
+    const auto applyMode = [this, on]() {
+        if (rendering() || isPlaying() || on == manual()) {
+            return;
+        }
         audioConfiguration()->setAutoProcessOnlineSoundsInBackground(!on);
         notice(on ? QCoreApplication::translate("cantai", "Manual · Cantai will only play linked WAVs. Gaps will be silent, including on export.")
                   : QCoreApplication::translate("cantai", "Automatic background rendering enabled throughout MuseScore."));
+    };
+    if (!on && cantai::containsCantai(m_onlineSounds)) {
+        m_processingConfirmation.request(*interactive(), cantai::ProcessingConfirmation::Action::Automatic, m_onlineSounds.size(),
+                                         applyMode);
+    } else {
+        applyMode();
     }
 }
 

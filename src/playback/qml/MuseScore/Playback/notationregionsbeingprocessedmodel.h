@@ -36,6 +36,7 @@
 #include "project/iprojectsession.h"
 #include "audio/main/iplayback.h"
 #include "audio/main/iaudioconfiguration.h"
+#include "playback/cantaiprocessing.h"
 #include "iplaybackcontroller.h"
 #include "iplaybackconfiguration.h"
 #include "notation/inotationconfiguration.h"
@@ -85,6 +86,7 @@ class NotationRegionsBeingProcessedModel : public QAbstractListModel, public mus
     muse::GlobalInject<muse::audio::IAudioConfiguration> audioConfiguration;
     muse::GlobalInject<IPlaybackConfiguration> configuration;
     muse::GlobalInject<notation::INotationConfiguration> notationConfiguration;
+    muse::ContextInject<muse::IInteractive> interactive = { this };
     muse::ContextInject<muse::audio::IPlayback> playback = { this };
     muse::ContextInject<mu::project::IProjectSession> projectSession = { this };
     muse::ContextInject<IPlaybackController> playbackController = { this };
@@ -306,6 +308,7 @@ private:
     bool m_scanning = false;
     bool m_rescan = false;
     int m_generation = 0;
+    cantai::ProcessingConfirmation m_processingConfirmation;
 
     void clear();
     void setRegions(const QList<RegionInfo>& regions);

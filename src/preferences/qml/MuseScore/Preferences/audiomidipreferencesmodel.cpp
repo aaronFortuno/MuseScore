@@ -273,6 +273,17 @@ void AudioMidiPreferencesModel::setAutoProcessOnlineSoundsInBackground(bool valu
         return;
     }
 
+    if (value && playbackController() && playback::cantai::containsCantai(playbackController()->onlineSounds())) {
+        using Confirmation = playback::cantai::ProcessingConfirmation;
+        const auto tracks = playbackController()->onlineSounds();
+        m_processingConfirmation.request(*interactive(), Confirmation::Action::Automatic, tracks.size(), [this, tracks]() {
+            if (playbackController() && tracks == playbackController()->onlineSounds() && !autoProcessOnlineSoundsInBackground()) {
+                audioConfiguration()->setAutoProcessOnlineSoundsInBackground(true);
+            }
+        });
+        return;
+    }
+    m_processingConfirmation.invalidate();
     audioConfiguration()->setAutoProcessOnlineSoundsInBackground(value);
 
     if (!value) {

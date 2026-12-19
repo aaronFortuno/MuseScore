@@ -27,6 +27,7 @@
 
 #include "modularity/ioc.h"
 
+#include "playback/cantaiprocessing.h"
 #include "playback/iplaybackconfiguration.h"
 #include "rcommand/icommanddispatcher.h"
 #include "audio/main/iplayback.h"
@@ -63,6 +64,9 @@ private:
 
     muse::Ret processOnlineSounds();
     muse::Ret clearOnlineSoundsCache();
+    void submitOnlineSounds();
+
+    cantai::ProcessingConfirmation m_processingConfirmation;
 
     std::map<muse::audio::TrackId, muse::audio::AudioResourceMeta> m_onlineSounds;
     std::unordered_set<muse::audio::TrackId> m_onlineSoundsBeingProcessed;

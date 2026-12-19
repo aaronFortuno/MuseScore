@@ -863,5 +863,29 @@
         <source>Playback memory limit reached (%1 MiB). The WAV is saved. Regenerating will not free memory.</source>
         <translation>S’ha arribat al límit de memòria de reproducció (%1 MiB). El WAV està desat. Regenerar-lo no alliberarà memòria.</translation>
     </message>
+    <message>
+        <source>Process all online sounds?</source>
+        <translation>Vols processar tots els sons en línia?</translation>
+    </message>
+    <message>
+        <source>Online tracks in this score: %1. This includes Cantai and ignores the current selection. Processing may take time and use additional disk space. It will not turn on automatic processing.</source>
+        <translation>Pistes amb sons en línia en aquesta partitura: %1. Es processaran totes, incloses les de Cantai, encara que només hagis seleccionat uns compassos. Pot trigar i ocupar més espai al disc. El mode continuarà sent manual.</translation>
+    </message>
+    <message>
+        <source>Process all tracks</source>
+        <translation>Processa totes les pistes</translation>
+    </message>
+    <message>
+        <source>Enable automatic processing?</source>
+        <translation>Vols activar el processament automàtic?</translation>
+    </message>
+    <message>
+        <source>This setting applies throughout MuseScore. Cantai may start processing entire scores in the background, including passages outside your selection. To keep choosing passages yourself, cancel.</source>
+        <translation>Aquesta opció afecta tot MuseScore. Cantai pot començar a processar partitures senceres en segon pla, inclosos els fragments de fora de la selecció. Si vols continuar triant els fragments, cancel·la.</translation>
+    </message>
+    <message>
+        <source>Enable automatic processing</source>
+        <translation>Activa el mode automàtic</translation>
+    </message>
 </context>
 </TS>

@@ -59,6 +59,7 @@ void OnlineSoundsController::regActions()
 void OnlineSoundsController::reset()
 {
     const bool hadOnlineSounds = !m_onlineSounds.empty();
+    m_processingConfirmation.invalidate();
     m_onlineSounds.clear();
     m_onlineSoundsBeingProcessed.clear();
     m_onlineLibrariesWithExceededLimit.clear();
@@ -91,6 +92,7 @@ void OnlineSoundsController::addOnlineTrack(const TrackId trackId, const AudioRe
         return;
     }
 
+    m_processingConfirmation.invalidate();
     m_onlineSounds.insert_or_assign(trackId, meta);
     listenProcessingProgress(trackId);
     m_onlineSoundsChanged.notify();
@@ -102,6 +104,7 @@ void OnlineSoundsController::removeOnlineTrack(const TrackId trackId)
         return;
     }
 
+    m_processingConfirmation.invalidate();
     muse::remove(m_onlineSounds, trackId);
     muse::remove(m_onlineSoundsBeingProcessed, trackId);
 
@@ -230,11 +233,23 @@ muse::Ret OnlineSoundsController::processOnlineSounds()
         return make_ret(Ret::Code::InternalError);
     }
 
+    if (cantai::containsCantai(m_onlineSounds)) {
+        m_processingConfirmation.request(*interactive(), cantai::ProcessingConfirmation::Action::Once, m_onlineSounds.size(),
+                                         [this]() { submitOnlineSounds(); });
+    } else {
+        submitOnlineSounds();
+    }
+    return make_ok();
+}
+
+void OnlineSoundsController::submitOnlineSounds()
+{
+    if (!playback()) {
+        return;
+    }
     for (const auto& pair : m_onlineSounds) {
         playback()->processInput(pair.first);
     }
-
-    return make_ok();
 }
 
 muse::Ret OnlineSoundsController::clearOnlineSoundsCache()
@@ -244,7 +259,7 @@ muse::Ret OnlineSoundsController::clearOnlineSoundsCache()
         muse::trc("playback", "This will delete online sounds data stored on your computer for this score. "
                               "Online sounds processing will try to restart immediately."),
         { IInteractive::Button::Ok, IInteractive::Button::Cancel },
-        IInteractive::Button::Ok);
+        cantai::containsCantai(m_onlineSounds) ? IInteractive::Button::Cancel : IInteractive::Button::Ok);
 
     promise.onResolve(this, [this](const IInteractive::Result& res) {
         if (!res.isButton(IInteractive::Button::Ok)) {

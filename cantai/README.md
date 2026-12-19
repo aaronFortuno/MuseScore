@@ -1,6 +1,18 @@
-# Cantai Manager 0.19.6 · Windows x64
+# Cantai Manager 0.20.0 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
+
+## Abans d'enviar tota la partitura
+
+A la 0.20.0, quan la partitura té alguna pista de Cantai, **Cancel·la** és l’opció predeterminada en aquestes situacions.
+
+- **Processa sons en línia** demana confirmació i indica el nombre de pistes de sons en línia. Si acceptes, MuseScore les envia totes al motor una vegada, encara que hagis seleccionat uns quants compassos. El motor pot reutilitzar àudios o generar-ne de nous. L’ordre no activa el processament automàtic ni esborra la memòria cau.
+- **Manual → Auto** i l’activació del processament en segon pla a **Preferències** avisen que la configuració afecta tot MuseScore. Tornar a Manual és immediat quan el reproductor i la cua estan aturats.
+- L’ordre d’esborrar la memòria cau manté el seu avís propi. Si l’acceptes, MuseScore pot reiniciar el processament.
+
+Per treballar només amb un fragment, conserva el mode Manual i utilitza la fletxa circular de la càpsula o la selecció per lots. Aquestes peticions no obren l’avís global. Cancel·lar l’avís evita l’enviament nou. No atura feines que el motor ja havia rebut ni restaura preses.
+
+## Compatibilitat de les preses
 
 La 0.19.6 revisa les preses existents en obrir la partitura. Quan els dos canals d’un WAV són idèntics mostra per mostra, el gestor en conserva un a la memòria i el reprodueix pels dos canals. Si difereixen, conserva tots dos. El límit de 256 MiB s’aplica a les mostres en memòria i el gestor avisa si s’exhaureix. Els WAV del disc queden intactes.
 
