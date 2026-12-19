@@ -424,10 +424,6 @@
         <translation>3 min sin avances. Revisa los WAV antes de repetir.</translation>
     </message>
     <message>
-        <source>Score edited. Pending requests were removed.</source>
-        <translation>Partitura editada. Se han retirado las peticiones pendientes.</translation>
-    </message>
-    <message>
         <source>Data changed. Refresh the inventory.</source>
         <translation>Los datos han cambiado. Actualiza el inventario.</translation>
     </message>
@@ -802,6 +798,14 @@
     <message>
         <source>Retry uses the cache. Use the circular arrow for a new take.</source>
         <translation>El reintento usa la caché. Para generar una toma nueva, pulsa la flecha circular.</translation>
+    </message>
+    <message>
+        <source>Click highlighted passages to queue them. Press Esc to exit.</source>
+        <translation>Haz clic en los fragmentos resaltados para añadirlos a la cola. Pulsa Esc para salir.</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Lista</translation>
     </message>
 </context>
 </TS>

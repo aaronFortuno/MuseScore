@@ -95,6 +95,43 @@ Item {
     }
 
     property bool review: false
+    property bool scoreBatch: false
+
+    // Give overlapping voices (and alternate ranges on the same staff)
+    // separate click targets. Keep the lanes stable as jobs enter the queue.
+    readonly property var lanes: scoreBatch ? batchLanes(pieces, entries) : []
+    function batchLanes(parts, rows) {
+        const groups = {}
+        const result = []
+        for (let i = 0; i < parts.length; ++i) {
+            const box = parts[i].box
+            const entry = rows[parts[i].row]
+            if (!entry || entry.previewOnly || entry.rangeIssue || !onScreen(box))
+                continue
+            const key = entry.staff + "/" + box.y
+            if (!groups[key])
+                groups[key] = []
+            groups[key].push({ index: i, left: box.x, right: box.x + box.width, voice: entry.voice })
+        }
+        for (const group of Object.values(groups)) {
+            group.sort((a, b) => a.left - b.left || a.voice - b.voice || a.right - b.right)
+            let ends = []
+            let cluster = null
+            for (const part of group) {
+                if (ends.every(end => end <= part.left + 0.5)) {
+                    ends = []
+                    cluster = { count: 0 }
+                }
+                let lane = ends.findIndex(end => end <= part.left + 0.5)
+                if (lane < 0)
+                    lane = ends.length
+                ends[lane] = part.right
+                cluster.count = ends.length
+                result[part.index] = { lane: lane, cluster: cluster }
+            }
+        }
+        return result
+    }
     property bool showList: false
     property bool showStorage: false
     property bool labels: false
@@ -251,6 +288,13 @@ Item {
             item.navigation.requestActive(true)
     }
 
+    // Mouse presses reset MuseScore navigation. Restore the batch control
+    // after dispatch so that the panel handles Escape after a score click.
+    function focusBatch() {
+        if (scoreBatch)
+            focusControl(batchButton)
+    }
+
     function focusRow(row) {
         if (!showList)
             return
@@ -267,6 +311,13 @@ Item {
     }
 
     function escapePanel() {
+        if (scoreBatch) {
+            if (notice.expanded)
+                notice.expanded = false
+            else
+                scoreBatch = false
+            return
+        }
         if (audioOpen && clipPanel.action) {
             clipPanel.closeAction()
             return
@@ -306,7 +357,7 @@ Item {
         if (!part || !entries[part.row])
             return
         const code = entries[part.row].code
-        if (!pin && (pinned || showList || showStorage))
+        if (scoreBatch || (!pin && (pinned || showList || showStorage)))
             return
         if (pin && pinned && selectedCode === code && activeIndex === index) {
             dismiss()
@@ -328,7 +379,7 @@ Item {
     }
 
     function enterMarker(index) {
-        if (pinned || showList || showStorage)
+        if (scoreBatch || pinned || showList || showStorage)
             return
         leaveDelay.stop()
         hoverIndex = index
@@ -394,7 +445,7 @@ Item {
                 root.dismiss()
         }
     }
-    readonly property bool hasOpenPanel: review && (audioOpen || showList || showStorage || notice.expanded)
+    readonly property bool hasOpenPanel: review && (scoreBatch || audioOpen || showList || showStorage || notice.expanded)
     Shortcut {
         sequence: "Escape"
         enabled: root.visible && root.hasOpenPanel && !cantaiPanel.active
@@ -402,12 +453,15 @@ Item {
     }
 
     onReviewChanged: {
+        scoreBatch = false
         dismiss()
         notice.expanded = false
         showList = false
         showStorage = false
     }
     onEntriesChanged: {
+        if (!regionsModel.hasCantai)
+            scoreBatch = false
         if (!selectedCode)
             return
         if (!entries.some(entry => entry.code === selectedCode))
@@ -451,6 +505,17 @@ Item {
                 readonly property int row: modelData.row
                 readonly property var entry: root.entries[row] || null
                 readonly property bool chosen: row === root.chosen
+                readonly property var lane: root.lanes[index] || null
+                readonly property bool missing: !!entry && !!lane && !root.existing[entry.code] && !queued
+                function activate() {
+                    if (!root.scoreBatch) {
+                        root.openAt(index, true)
+                    } else {
+                        if (missing && !root.checking)
+                            regionsModel.enqueueFragments([entry.code])
+                        Qt.callLater(root.focusBatch)
+                    }
+                }
                 readonly property var link: entry ? regionsModel.assignments[entry.code] : null
                 readonly property bool resolved: !!link
                 readonly property var position: entry ? root.positions[entry.code] : undefined
@@ -469,6 +534,28 @@ Item {
                 z: chosen ? 2 : 1
                 visible: entry !== null && root.onScreen(modelData.box)
                 Rectangle {
+                    id: batchTarget
+                    objectName: "cantaiBatchTarget" + band.index
+                    visible: root.scoreBatch && !!band.lane && (band.missing || band.queued)
+                    x: 1
+                    width: Math.max(1, band.width - 2)
+                    readonly property real step: band.height / (band.lane ? band.lane.cluster.count : 1)
+                    y: (band.lane ? band.lane.lane : 0) * step
+                    height: Math.max(1, step)
+                    radius: 3
+                    readonly property bool hot: band.missing && !root.checking && (batchHit.containsMouse || markerHit.containsMouse)
+                    color: Qt.rgba(band.ink.r, band.ink.g, band.ink.b, hot ? 0.29 : 0.13)
+                    border.width: hot ? 2 : 1
+                    border.color: band.ink
+                    MouseArea {
+                        id: batchHit
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: band.queued ? Qt.ArrowCursor : root.checking ? Qt.BusyCursor : Qt.PointingHandCursor
+                        onClicked: band.activate()
+                    }
+                }
+                Rectangle {
                     anchors.fill: parent
                     visible: band.chosen
                     color: Qt.rgba(band.ink.r, band.ink.g, band.ink.b, 0.13)
@@ -477,6 +564,7 @@ Item {
                     radius: 2
                 }
                 Rectangle {
+                    visible: !root.scoreBatch
                     height: band.chosen ? 3 : 1.5
                     width: parent.width
                     y: band.voice % 2 === 0 ? parent.height + 2 : -4
@@ -486,35 +574,36 @@ Item {
                 Item {
                     id: marker
                     objectName: "cantaiMarker" + band.index
-                    visible: !!band.place
+                    visible: !!band.place && (!root.scoreBatch || band.missing || band.queued)
                     x: band.place ? band.place.x - band.x : 0
                     y: band.place ? band.place.y - band.y - height / 2 : 0
                     width: band.pill ? root.pillWidth : 20
                     height: 20
                     Accessible.role: Accessible.Button
                     Accessible.name: band.entry ? qsTranslate("cantai", "%1, voice %2, %3").arg(band.entry.name).arg(band.voice).arg(band.entry.span)
-                                     + (band.queued ? ", " + root.queueLabel(band.position) : "") : ""
-                    Accessible.onPressAction: root.openAt(band.index, true)
+                                     + (band.queued ? ", " + root.queueLabel(band.position)
+                                        : band.missing ? ", " + qsTranslate("cantai", "New take") : "") : ""
+                    Accessible.onPressAction: band.activate()
                     Rectangle {
                         anchors.centerIn: parent
                         width: band.pill ? parent.width : band.chosen || markerHit.containsMouse ? 20 : 17
                         height: band.pill ? 19 : width
                         radius: height / 2
-                        color: band.queued ? band.ink : band.outdated ? root.warningColor : !band.resolved ? "transparent"
+                        color: band.queued || band.missing ? band.ink : band.outdated ? root.warningColor : !band.resolved ? "transparent"
                                : band.chosen ? Qt.darker(band.ink, 1.24) : band.ink
                         border.color: band.ink
-                        border.width: band.queued || band.resolved ? 0 : 1.7
+                        border.width: band.queued || band.missing || band.resolved ? 0 : 1.7
                         LabelText {
                             anchors.centerIn: parent
-                            visible: band.outdated && !band.queued
-                            text: "!"
+                            visible: band.missing || (band.outdated && !band.queued)
+                            text: band.missing ? "+" : "!"
                             font.pixelSize: 14
                             font.weight: Font.Bold
-                            color: ui.theme.popupBackgroundColor
+                            color: band.missing ? "white" : ui.theme.popupBackgroundColor
                         }
                         LabelText {
                             anchors.centerIn: parent
-                            visible: band.pill || band.queued
+                            visible: !band.missing && (band.pill || band.queued)
                             width: parent.width - 3
                             horizontalAlignment: Text.AlignHCenter
                             minimumPixelSize: 8
@@ -561,10 +650,10 @@ Item {
                         id: markerHit
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        cursorShape: root.scoreBatch && band.queued ? Qt.ArrowCursor : band.missing && root.checking ? Qt.BusyCursor : Qt.PointingHandCursor
                         onEntered: root.enterMarker(band.index)
                         onExited: root.exitMarker(band.index)
-                        onClicked: root.openAt(band.index, true)
+                        onClicked: band.activate()
                     }
                 }
             }
@@ -579,7 +668,7 @@ Item {
 
     Row {
         id: buttons
-        readonly property bool compact: root.width < 260 + 30 * ui.theme.bodyFont.pixelSize
+        readonly property bool compact: root.width < 300 + 32 * ui.theme.bodyFont.pixelSize
         anchors.right: parent.right
         anchors.rightMargin: 16
         y: 12
@@ -605,6 +694,7 @@ Item {
             visible: root.review
             accentButton: root.showList && root.rangeMode
             onClicked: function(mouse) {
+                root.scoreBatch = false
                 const close = root.showList && root.rangeMode
                 root.dismiss()
                 root.showStorage = false
@@ -625,18 +715,39 @@ Item {
             onClicked: root.labels = !root.labels
         }
         CantaiButton {
+            id: batchButton
+            objectName: "cantaiScoreBatch"
+            navigation.order: 4
+            icon: IconCode.PLUS
+            visible: root.review
+            text: buttons.compact ? "" : qsTranslate("cantai", "Batch render")
+            accentButton: root.scoreBatch
+            toolTipTitle: qsTranslate("cantai", "Batch render")
+            toolTipDescription: qsTranslate("cantai", "Click highlighted passages to queue them. Press Esc to exit.")
+            onClicked: {
+                root.dismiss()
+                root.showList = false
+                root.showStorage = false
+                notice.expanded = false
+                regionsModel.clearMessage()
+                root.scoreBatch = !root.scoreBatch
+                Qt.callLater(root.focusBatch)
+            }
+        }
+        CantaiButton {
             id: listButton
             objectName: "cantaiListButton"
-            navigation.order: 4
-            text: buttons.compact ? "" : qsTranslate("cantai", "Batch render")
+            navigation.order: 5
+            text: buttons.compact ? "" : qsTranslate("cantai", "List")
             icon: IconCode.LIST
             accentButton: root.showList && !root.rangeMode
-            toolTipTitle: qsTranslate("cantai", "Batch render")
+            toolTipTitle: qsTranslate("cantai", "Cantai fragments")
             toolTipDescription: qsTranslate("cantai", "Select missing passages or open a fragment to request another take.")
             visible: root.review
             onClicked: function(mouse) {
                 root.dismiss()
                 root.showStorage = false
+                root.scoreBatch = false
                 const open = !root.showList || root.rangeMode
                 root.showList = false
                 root.showList = open
@@ -646,7 +757,7 @@ Item {
         }
         CantaiButton {
             id: storageButton
-            navigation.order: 5
+            navigation.order: 6
             objectName: "cantaiStorageButton"
             text: buttons.compact ? "" : qsTranslate("cantai", "Audio")
             icon: IconCode.WAVEFORM
@@ -657,13 +768,14 @@ Item {
                 root.dismiss()
                 root.showList = false
                 regionsModel.clearMessage()
+                root.scoreBatch = false
                 root.showStorage = !root.showStorage
                 if (!mouse && root.showStorage)
                     Qt.callLater(root.focusControl, storageClose)
             }
         }
         CantaiButton {
-            navigation.order: 6
+            navigation.order: 7
             icon: IconCode.AUDIO
             toolTipTitle: "Cantai"
             toolTipDescription: qsTranslate("cantai", "Show or hide controls. The count shows how many fragments have linked audio.")
@@ -677,6 +789,23 @@ Item {
                     regionsModel.refreshFragments()
                 }
             }
+        }
+    }
+
+    Surface {
+        visible: root.scoreBatch && buttons.visible && !notice.visible
+        anchors.right: buttons.right
+        y: buttons.y + buttons.height + 5
+        width: Math.min(root.width - 22, batchHint.implicitWidth + 24)
+        height: batchHint.implicitHeight + 14
+        LabelText {
+            id: batchHint
+            anchors.centerIn: parent
+            width: parent.width - 24
+            font.pixelSize: root.smallSize
+            wrapMode: Text.WordWrap
+            text: root.checking ? qsTranslate("cantai", "Reading…")
+                                : qsTranslate("cantai", "Click highlighted passages to queue them. Press Esc to exit.")
         }
     }
 

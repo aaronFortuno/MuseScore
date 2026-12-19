@@ -371,20 +371,16 @@ void NotationRegionsBeingProcessedModel::listenViewModeChanges()
             m_layoutTimer.start(80);
         }
     }, Asyncable::Mode::SetReplace);
-    notation->undoStack()->stackChanged().onNotify(this, [this]() {
-        m_selectStaff = m_selectStaffEnd = -1;
-        m_retry.reset();
-        m_offerNoOoh = false;
-        emit jobChanged();
-        if (!m_queue.empty()) {
-            m_nextJob.stop();
-            m_queue.clear();
-            const auto warning = QCoreApplication::translate("cantai", "Score edited. Pending requests were removed.");
-            m_failures.push_back(warning);
-            notice(warning);
-        }
-        scheduleScan();
-    }, Asyncable::Mode::SetReplace);
+    // Only rescan after a score transaction. Selection and undo-stack UI
+    // notifications are not edits. Requests (including the no-Ooh retry)
+    // own their event snapshots, so editing or undoing cannot mutate them.
+    const auto master = projectSession()->masterNotation();
+    if (master && master->notation()) {
+        master->notation()->undoStack()->changesChannel().onReceive(this, [this](const ScoreChanges&) {
+            m_selectStaff = m_selectStaffEnd = -1;
+            scheduleScan();
+        }, Asyncable::Mode::SetReplace);
+    }
 }
 
 void NotationRegionsBeingProcessedModel::startListeningToProgress(const TrackId trackId)
@@ -1739,7 +1735,8 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         }
         // Keep earlier selections visible until their individual takes are registered.
         for (const auto& pending : m_queue) {
-            if (pending.item.track == instrument && pending.staff == staff && pending.item.voice == voice) {
+            if (pending.item.track == instrument && pending.staff == staff && pending.item.voice == voice
+                && pending.item.to <= score->endTick().ticks()) {
                 addRange(pending.item.from, pending.item.to);
             }
         }

@@ -424,10 +424,6 @@
         <translation>Aucune progression depuis 3 min. Vérifiez les WAV avant de réessayer.</translation>
     </message>
     <message>
-        <source>Score edited. Pending requests were removed.</source>
-        <translation>Partition modifiée. Les demandes en attente ont été retirées.</translation>
-    </message>
-    <message>
         <source>Data changed. Refresh the inventory.</source>
         <translation>Les données ont changé. Actualisez l’inventaire.</translation>
     </message>
@@ -802,6 +798,14 @@
     <message>
         <source>Retry uses the cache. Use the circular arrow for a new take.</source>
         <translation>Le nouvel essai utilise le cache. Pour une nouvelle prise, cliquez sur la flèche circulaire.</translation>
+    </message>
+    <message>
+        <source>Click highlighted passages to queue them. Press Esc to exit.</source>
+        <translation>Cliquez sur les passages en surbrillance pour les ajouter à la file. Échap pour quitter.</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Liste</translation>
     </message>
 </context>
 </TS>

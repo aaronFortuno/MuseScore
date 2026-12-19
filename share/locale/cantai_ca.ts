@@ -424,10 +424,6 @@
         <translation>3 min sense avenços. Revisa els WAV abans de repetir.</translation>
     </message>
     <message>
-        <source>Score edited. Pending requests were removed.</source>
-        <translation>Partitura editada. S’han retirat les peticions pendents.</translation>
-    </message>
-    <message>
         <source>Data changed. Refresh the inventory.</source>
         <translation>Han canviat les dades. Actualitza l’inventari.</translation>
     </message>
@@ -802,6 +798,14 @@
     <message>
         <source>Retry uses the cache. Use the circular arrow for a new take.</source>
         <translation>El reintent utilitza la memòria cau. Per generar una presa nova, prem la fletxa circular.</translation>
+    </message>
+    <message>
+        <source>Click highlighted passages to queue them. Press Esc to exit.</source>
+        <translation>Clica els fragments ressaltats per afegir-los a la cua. Prem Esc per sortir.</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Llista</translation>
     </message>
 </context>
 </TS>
