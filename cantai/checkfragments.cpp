@@ -6,7 +6,8 @@
 
 using namespace mu::playback::cantai;
 
-static bool check(const char* label, const QJsonObject& segment, const std::vector<Note>& score, bool expected)
+static bool check(const char* label, const QJsonObject& segment, const std::vector<Note>& score, bool expected,
+                  bool sameContent = false)
 {
     QTemporaryDir dir;
     if (!dir.isValid()) {
@@ -24,7 +25,7 @@ static bool check(const char* label, const QJsonObject& segment, const std::vect
         return false;
     }
     const auto& phrase = inv.phrases.front();
-    const bool matched = phrase.notes.size() == score.size() && match(phrase, score) == 0;
+    const bool matched = phrase.notes.size() == score.size() && match(phrase, score, sameContent) == 0;
     if (matched != expected || phrase.frameCounts.empty() || !phrase.preRollMs.contains(100)) {
         std::fprintf(stderr, "Cantai fragment check failed: %s\n", label);
         return false;
@@ -65,6 +66,28 @@ int main()
     longNote["duration"] = 4.7;
     auto newPitch = single;
     newPitch["note_seq"] = "0 60 62 64 65 0";
+    auto finalCluster = doubled;
+    finalCluster["ph_seq"] = "SP a a v r SP";
+    auto finalVowel = doubled;
+    finalVowel["ph_seq"] = "SP a a v e SP";
+
+    auto breath = notes;
+    breath.back().breath = true;
+    auto shortEnding = plain;
+    shortEnding["note_dur"] = "0.1 1 1 1.58 0.1 0.1";
+    shortEnding["duration"] = 3.88;
+    auto truncated = plain;
+    truncated["note_dur"] = "0.1 1 1 1.2 0.1 0.1";
+    truncated["duration"] = 3.5;
+    auto late = plain;
+    late["note_dur"] = "0.1 1 1 2.42 0.1 0.1";
+    late["duration"] = 4.72;
+    auto wrongPitch = breath;
+    wrongPitch.back().pitch = 62;
+    auto interior = plain;
+    interior["note_dur"] = "0.1 1 0.58 2.42 0.1 0.1";
+    auto interiorBreath = notes;
+    interiorBreath[1].breath = true;
     const bool ok = check("melisma with one consonant", single, notes, true)
                     && check("melisma with two consonants", doubled, notes, true)
                     && check("syllabic phrase", plain, notes, true)
@@ -73,7 +96,16 @@ int main()
                     && check("continued syllable", continuation, repeated, true)
                     && check("inconsistent phone count", malformed, notes, false)
                     && check("long note", longNote, notes, false)
-                    && check("other pitch", newPitch, notes, false);
+                    && check("other pitch", newPitch, notes, false)
+                    && check("final v r", finalCluster, notes, true)
+                    && check("v followed by a vowel", finalVowel, notes, false)
+                    && check("short release at a breath", shortEnding, breath, true, true)
+                    && check("unknown take", shortEnding, breath, false)
+                    && check("no breath", shortEnding, notes, false, true)
+                    && check("truncated note", truncated, breath, false, true)
+                    && check("late release", late, breath, false, true)
+                    && check("wrong pitch at breath", shortEnding, wrongPitch, false, true)
+                    && check("interior breath", interior, interiorBreath, false, true);
     if (ok) {
         std::puts("Cantai fragment checks passed");
     }

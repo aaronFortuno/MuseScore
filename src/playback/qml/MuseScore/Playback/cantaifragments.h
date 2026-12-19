@@ -21,6 +21,7 @@ struct Note {
     double start;
     double end;
     int pitch;
+    bool breath = false;
 };
 
 struct Phrase {
@@ -84,7 +85,7 @@ inline void trimConsonant(Phrase& phrase, const QJsonObject& seg, const QStringL
     if ((count != 1 && count != 2) || phones.size() < count + 2 || std::abs(last.end - last.start - 0.1 * count) > 0.012) {
         return;
     }
-    static const QSet<QString> consonants { "m", "n", "s", "r", "sh", "z", "t" };
+    static const QSet<QString> consonants { "m", "n", "s", "r", "sh", "z", "t", "v" };
     for (int i = 0; i < count; ++i) {
         if (!consonants.contains(phones[phones.size() - 2 - i])) {
             return;
@@ -192,7 +193,7 @@ inline Inventory readScore(const QString& eid)
 
 // Starts are nominal, durations have singer-specific timing jitter. Reject
 // polyphonic ambiguity inside a layer, partial sequences and different rhythms.
-inline int match(const Phrase& phrase, const std::vector<Note>& line)
+inline int match(const Phrase& phrase, const std::vector<Note>& line, bool sameContent = false)
 {
     if (phrase.notes.empty()) {
         return -1;
@@ -209,14 +210,19 @@ inline int match(const Phrase& phrase, const std::vector<Note>& line)
         const auto& a = phrase.notes[i];
         const auto& b = start[i];
         // In sustained phrases small per-note timing changes accumulate and
-        // then cancel. Never widen the phrase boundaries or accept changed rhythms.
+        // then cancel. Keep ordinary phrase boundaries strict.
         const bool last = i + 1 == phrase.notes.size();
         const double onset = std::abs(a.start - b.start);
         const double release = std::abs(a.end - b.end);
         const double length = b.end - b.start;
         const bool drift = phrase.notes.size() >= 3 && onset <= 0.30 && release <= (last ? 0.15 : 0.30)
                            && std::abs((a.end - a.start) - length) <= 0.015 + 0.045 * length;
-        if (a.pitch != b.pitch || (!drift && (onset > 0.125 || release > 0.15))
+        // A breath mark can shorten the last sung note before the written
+        // rest. Allow only a bounded early release on an unchanged, isolated
+        // take. Unidentified cache entries still need the ordinary match.
+        const bool breathRelease = sameContent && last && b.breath && onset <= 0.125
+                                   && a.end < b.end && release <= std::min(0.5, length / 3);
+        if (a.pitch != b.pitch || (!drift && !breathRelease && (onset > 0.125 || release > 0.15))
             || (start + i + 1 != line.end() && start[i + 1].start < b.end - 0.0001)) {
             return -1;
         }

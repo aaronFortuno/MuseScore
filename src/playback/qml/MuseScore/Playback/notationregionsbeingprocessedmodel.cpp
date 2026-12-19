@@ -1599,7 +1599,8 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
                 const int pitch = muse::mpe::ZERO_PITCH_LEVEL_MIDI_EQUIVALENT
                                   + qRound(double(note->pitchCtx().nominalPitchLevel) / muse::mpe::PITCH_LEVEL_STEP);
                 lines[{ pair.first, int(a.staffLayerIndex), int(a.voiceLayerIndex) }].push_back(
-                    { a.nominalTimestamp / 1e6, (double(a.nominalTimestamp) + a.nominalDuration) / 1e6, pitch });
+                    { a.nominalTimestamp / 1e6, (double(a.nominalTimestamp) + a.nominalDuration) / 1e6, pitch,
+                      note->expressionCtx().articulations.contains(muse::mpe::ArticulationType::Breath) });
             }
         }
     }

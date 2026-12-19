@@ -1,6 +1,8 @@
-# Cantai Manager 0.19.2 · Windows x64
+# Cantai Manager 0.19.3 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
+
+La 0.19.3 reconeix el grup consonàntic final «v r» i una última nota que Cantai escurça abans d’una respiració o cesura. Aquesta tolerància de durada només s’aplica a preses individuals amb l’empremta original de notes i lletra intacta. Torna a obrir la partitura per comprovar els vincles amb els WAV que ja tens.
 
 La 0.19.2 manté la lletra i els vincles del pentagrama següent quan canvies una indicació de so o idioma. Si vas veure avisos de lletra desactualitzada en una veu veïna, torna a obrir la partitura abans de demanar cap presa. Canviar la indicació d’idioma no altera els WAV desats. Per escoltar la nova pronunciació, demana una presa només dels fragments de la veu i del passatge que vulguis canviar.
 

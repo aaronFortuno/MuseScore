@@ -72,10 +72,11 @@ inline std::vector<Wave> matchingTake(const Target& t, const QString& take, cons
     const auto path = takePath(take, chunks);
     const auto inv = readPrepared(QDir::cleanPath(path + "/../prepared"));
     const auto files = isolatedWaves({ take }, chunks);
+    const bool sameContent = !t.content.isEmpty() && t.recorded.value(take) == t.content;
     std::vector<Wave> matches;
     for (const auto& w : files) {
         for (const auto& p : inv.phrases) {
-            if (p.notes.size() == t.notes.size() && match(p, t.notes) == 0
+            if (p.notes.size() == t.notes.size() && match(p, t.notes, sameContent) == 0
                 && p.frameCounts.contains(w.frames) && p.preRollMs.contains(w.leadMs)) {
                 matches.push_back(w);
                 break;
