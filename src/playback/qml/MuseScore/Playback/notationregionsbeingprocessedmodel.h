@@ -68,6 +68,8 @@ class NotationRegionsBeingProcessedModel : public QAbstractListModel, public mus
     Q_PROPERTY(bool preparing READ preparing NOTIFY assignmentsChanged)
     Q_PROPERTY(bool manual READ manual WRITE setManual NOTIFY manualChanged)
     Q_PROPERTY(bool rendering READ rendering NOTIFY jobChanged)
+    Q_PROPERTY(QVariantMap queuePositions READ queuePositions NOTIFY jobChanged)
+    Q_PROPERTY(int jobProgress READ jobProgress NOTIFY jobChanged)
     Q_PROPERTY(QStringList pending READ pending NOTIFY jobChanged)
     Q_PROPERTY(int activeJob READ activeJob NOTIFY jobChanged)
     Q_PROPERTY(QString activeLabel READ activeLabel NOTIFY jobChanged)
@@ -102,7 +104,8 @@ public:
     Q_INVOKABLE void previewClip(const QString& id);
     Q_INVOKABLE void stopClip();
     Q_INVOKABLE void toggleFavourite(const QString& id);
-    Q_INVOKABLE QString selectionFragment(int voice);
+    Q_INVOKABLE bool selectRange(bool allStaves);
+    Q_INVOKABLE int enqueueFragments(const QStringList& codes);
     Q_INVOKABLE void renderFragment(const QString& code, bool separate, bool skipOoh);
     Q_INVOKABLE void trashClip(const QString& id, const QString& stamp);
     Q_INVOKABLE void setProtected(const QString& id, const QString& stamp, bool protect);
@@ -121,6 +124,8 @@ public:
     int activeJob() const { return m_rendering ? m_jobNumber : -1; }
     QString activeLabel() const { return m_rendering ? m_jobLabel : QString(); }
     QStringList pending() const;
+    QVariantMap queuePositions() const;
+    int jobProgress() const { return m_rendering ? m_highestProgress : 0; }
     Q_INVOKABLE void clearMessage();
     Q_INVOKABLE void assignClip(const QString& code, const QString& id, const QString& stamp, bool protect);
     QVariantMap assignments() const { return m_assignments; }
@@ -266,15 +271,15 @@ private:
     bool m_offerNoOoh = false;
     QTimer m_responseTimer;
     QTimer m_nextJob;
+    bool appendRequest(const QString& code, bool separate, bool skipOoh);
     void startNextJob();
     QTimer m_jobTimer;
     QString m_message;
     QString m_jobLabel;
     QString m_jobFolder;
     QString m_clipCode;
-    QString m_selectionCode;
     int m_selectStaff = -1;
-    int m_selectVoice = -1;
+    int m_selectStaffEnd = -1;
     int m_selectFrom = 0;
     int m_selectTo = 0;
     bool m_rendering = false;

@@ -21,6 +21,7 @@
  */
 
 #include "notationregionsbeingprocessedmodel.h"
+#include "log.h"
 #include "cantaifragments.h"
 #include "cantaicontrol.h"
 #include "notation/inotationinteraction.h"
@@ -278,8 +279,7 @@ void NotationRegionsBeingProcessedModel::clear()
     m_failures.clear();
     releaseTrack();
     notice({});
-    m_selectStaff = -1;
-    m_selectionCode.clear();
+    m_selectStaff = m_selectStaffEnd = -1;
     resetClips();
     m_phraseIndices.clear();
     ++m_generation;
@@ -371,6 +371,7 @@ void NotationRegionsBeingProcessedModel::listenViewModeChanges()
         }
     }, Asyncable::Mode::SetReplace);
     notation->undoStack()->stackChanged().onNotify(this, [this]() {
+        m_selectStaff = m_selectStaffEnd = -1;
         m_retry.reset();
         m_offerNoOoh = false;
         emit jobChanged();
@@ -770,26 +771,26 @@ void NotationRegionsBeingProcessedModel::clearMessage()
     }
 }
 
-QString NotationRegionsBeingProcessedModel::selectionFragment(int voice)
+bool NotationRegionsBeingProcessedModel::selectRange(bool allStaves)
 {
     const auto notation = projectSession()->currentNotation();
     const auto master = projectSession()->masterNotation();
-    if (!notation || !master || !m_inventory || voice < 1 || voice > 4) {
-        return {};
+    if (!notation || !master || !master->masterScore() || !m_inventory) {
+        notice(QCoreApplication::translate("cantai", "Wait for the score to be ready."));
+        return false;
     }
     const auto selection = notation->interaction()->selection();
     const auto range = selection && selection->isRange() ? selection->range() : nullptr;
-    if (!range || range->endStaffIndex() != range->startStaffIndex() + 1 || notation != master->notation()) {
-        notice(QCoreApplication::translate("cantai", "Select a range on a single staff in the full score."));
-        return {};
+    if (!range || notation != master->notation() || range->endTick() <= range->startTick()) {
+        notice(QCoreApplication::translate("cantai", "Select measures on one or more staves in the full score."));
+        return false;
     }
-    m_selectStaff = int(range->startStaffIndex());
+    m_selectStaff = allStaves ? 0 : int(range->startStaffIndex());
+    m_selectStaffEnd = allStaves ? int(master->masterScore()->nstaves()) : int(range->endStaffIndex());
     m_selectFrom = range->startTick().ticks();
     m_selectTo = range->endTick().ticks();
-    m_selectVoice = voice - 1;
     rebuildFragments();
-    notice(m_selectionCode.isEmpty() ? QCoreApplication::translate("cantai", "No Cantai notes for this voice in the selection.") : QString());
-    return m_selectionCode;
+    return true;
 }
 
 static QString selectedKey(const QString& eid, const QString& code)
@@ -968,6 +969,7 @@ void NotationRegionsBeingProcessedModel::releaseTrack()
 
 void NotationRegionsBeingProcessedModel::finishJob(const QString& msg, bool success)
 {
+    LOGI() << "[CantaiQueue] finished " << m_jobNumber << " success=" << success << " playing=" << isPlaying();
     if (!success) {
         m_failures.push_back(m_jobLabel + " · " + msg);
     }
@@ -979,6 +981,19 @@ void NotationRegionsBeingProcessedModel::finishJob(const QString& msg, bool succ
     if (!m_queue.empty()) {
         m_nextJob.start(250);
     }
+}
+
+QVariantMap NotationRegionsBeingProcessedModel::queuePositions() const
+{
+    QVariantMap result;
+    if (m_rendering) {
+        result.insert(m_activeCode, 0);
+    }
+    int position = 0;
+    for (const auto& request : m_queue) {
+        result.insert(request.code, ++position);
+    }
+    return result;
 }
 
 QStringList NotationRegionsBeingProcessedModel::pending() const
@@ -1057,16 +1072,53 @@ void NotationRegionsBeingProcessedModel::cancelRender()
     notice(QCoreApplication::translate("cantai", "Queue stopped. The engine may finish requests already sent."));
 }
 
+int NotationRegionsBeingProcessedModel::enqueueFragments(const QStringList& codes)
+{
+    if (!rendering()) {
+        m_failures.clear();
+    }
+    int accepted = 0;
+    for (const auto& code : codes) {
+        if (appendRequest(code, true, false)) {
+            ++accepted;
+        } else {
+            m_failures.push_back(code + " · " + m_message);
+        }
+    }
+    if (!accepted && !codes.empty()) {
+        notice(QCoreApplication::translate("cantai", "Issues (%1) · %2").arg(codes.size()).arg(m_failures.last()));
+    } else if (accepted && !m_rendering && !m_nextJob.isActive()) {
+        startNextJob();
+    } else if (accepted) {
+        emit jobChanged();
+    }
+    return accepted;
+}
+
 void NotationRegionsBeingProcessedModel::renderFragment(const QString& code, bool separate, bool skipOoh)
+{
+    if (!rendering()) {
+        m_failures.clear();
+    }
+    if (appendRequest(code, separate, skipOoh)) {
+        if (m_rendering || m_nextJob.isActive()) {
+            emit jobChanged();
+        } else {
+            startNextJob();
+        }
+    }
+}
+
+bool NotationRegionsBeingProcessedModel::appendRequest(const QString& code, bool separate, bool skipOoh)
 {
     const auto master = projectSession()->masterNotation();
     if (!master || !master->masterScore() || !master->playback() || !playback()->isInited()) {
         notice(QCoreApplication::translate("cantai", "Wait for the score to be ready."));
-        return;
+        return false;
     }
     if (m_activeCode == code || std::any_of(m_queue.begin(), m_queue.end(), [&](const Request& r) { return r.code == code; })) {
         notice(QCoreApplication::translate("cantai", "This fragment is already queued."));
-        return;
+        return false;
     }
     int row = -1;
     for (int i = 0; i < m_fragments.size(); ++i) {
@@ -1077,7 +1129,7 @@ void NotationRegionsBeingProcessedModel::renderFragment(const QString& code, boo
     }
     if (row < 0 || code.isEmpty() || cacheId().isEmpty()) {
         notice(QCoreApplication::translate("cantai", "Outdated fragment. Refresh the list."));
-        return;
+        return false;
     }
     const auto item = m_locations.at(row);
     const auto& tracks = playbackController()->instrumentTrackIdMap();
@@ -1085,7 +1137,7 @@ void NotationRegionsBeingProcessedModel::renderFragment(const QString& code, boo
     const auto* part = master->masterScore()->partById(item.track.partId);
     if (!part || source == tracks.end() || !muse::contains(m_onlineSounds, source->second)) {
         notice(QCoreApplication::translate("cantai", "This track no longer uses Cantai."));
-        return;
+        return false;
     }
     const auto play = master->playback();
     const int staff = int(track2staff(part->trackRange().startTrack)) + item.staff;
@@ -1093,22 +1145,19 @@ void NotationRegionsBeingProcessedModel::renderFragment(const QString& code, boo
                                    [play](double time) { return int(play->secToTick(time)); }, separate && skipOoh);
     if (skipOoh && !passage.omittedOoh && !passage.crossesBoundary && !passage.repeated) {
         notice(QCoreApplication::translate("cantai", "This passage has no Ooh marking."));
-        return;
+        return false;
     }
     if (passage.crossesBoundary || passage.repeated) {
         notice(QCoreApplication::translate("cantai", "Extend the range to include entire ties and avoid repeats."));
-        return;
+        return false;
     }
     if (!passage.count || !passage.data.isValid()) {
         notice(QCoreApplication::translate("cantai", "No playable notes in this voice."));
-        return;
+        return false;
     }
     const auto entry = m_fragments.at(row).toMap();
     const auto label = entry["name"].toString().simplified() + " · V" + QString::number(item.voice + 1)
                        + " · " + entry["span"].toString() + (skipOoh ? QStringLiteral(" · ") + QCoreApplication::translate("cantai", "Without Ooh") : QString());
-    if (!rendering()) {
-        m_failures.clear();
-    }
     // Snapshot the isolated events at click time. A later selection can
     // replace the transient fragment row without changing this request.
     std::shared_ptr<cantai::Passage> alternative;
@@ -1121,11 +1170,7 @@ void NotationRegionsBeingProcessedModel::renderFragment(const QString& code, boo
     }
     m_queue.push_back({ code, cacheId(), label, item, staff, separate, skipOoh, m_onlineSounds.at(source->second),
                         std::make_shared<cantai::Passage>(std::move(passage)), std::move(alternative) });
-    if (m_rendering || m_nextJob.isActive()) {
-        emit jobChanged();
-    } else {
-        startNextJob();
-    }
+    return true;
 }
 
 void NotationRegionsBeingProcessedModel::startNextJob()
@@ -1133,9 +1178,10 @@ void NotationRegionsBeingProcessedModel::startNextJob()
     if (m_rendering || m_queue.empty()) {
         return;
     }
-    // Temporary tracks are muted and use a separate event stream. Transport
-    // playback can continue while we serialize actual synthesis requests.
-    if (!m_tracksBeingProcessed.empty()) {
+    // Score-track progress can outlive a take during playback. In manual mode
+    // only the muted worker track owns the queue. Automatic mode still shares
+    // the renderer with background requests from the score.
+    if (!manual() && !m_tracksBeingProcessed.empty()) {
         notice(QCoreApplication::translate("cantai", "Waiting for the engine…"));
         m_nextJob.start(500);
         return;
@@ -1187,6 +1233,7 @@ void NotationRegionsBeingProcessedModel::startNextJob()
     }
     stopClip();
     const int job = ++m_jobNumber;
+    LOGI() << "[CantaiQueue] preparing " << job << " playing=" << isPlaying() << " pending=" << m_queue.size();
     m_highestProgress = 0;
     m_jobTimer.start(180000);
     notice(m_jobLabel + QStringLiteral(" · ") + QCoreApplication::translate("cantai", "Preparing notes (%1)…").arg(passage.count));
@@ -1247,6 +1294,7 @@ void NotationRegionsBeingProcessedModel::startNextJob()
                 m_responseTimer.start(15000);
                 notice(m_jobLabel + QStringLiteral(" · ") + QCoreApplication::translate("cantai", "Waiting for Cantai to respond…"));
                 if (!input.isStarted) {
+                    LOGI() << "[CantaiQueue] submitting " << job << " playing=" << isPlaying();
                     playback()->processInput(id);
                 }
             }).onReject(this, reject);
@@ -1596,8 +1644,7 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
     }
     // A missing unique match is not evidence that sound is missing. Give the
     // user a target for a manual request even in unisons and empty caches.
-    m_selectionCode.clear();
-    std::optional<FragmentKey> selected;
+    std::set<FragmentKey> selected;
     QSettings prefs(favouritesPath(), QSettings::IniFormat);
     prefs.beginGroup("ranges/" + cacheId());
     const auto ranges = prefs.childKeys();
@@ -1673,8 +1720,14 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         }
         // A measure selection can include rests around exactly the same notes as
         // a marker. Use the same key in both cases, without silently truncating ties.
-        if (selectionFrom >= 0 && staff == m_selectStaff && voice == m_selectVoice) {
-            selected = partialNote ? addRange(m_selectFrom, m_selectTo) : addRange(selectionFrom, selectionTo);
+        if ((selectionFrom >= 0 || partialNote) && staff >= m_selectStaff && staff < m_selectStaffEnd) {
+            selected.insert(partialNote ? addRange(m_selectFrom, m_selectTo) : addRange(selectionFrom, selectionTo));
+        }
+        // Keep earlier selections visible until their individual takes are registered.
+        for (const auto& pending : m_queue) {
+            if (pending.item.track == instrument && pending.staff == staff && pending.item.voice == voice) {
+                addRange(pending.item.from, pending.item.to);
+            }
         }
     }
     prefs.endGroup();
@@ -1701,9 +1754,6 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
             code = hash.left(code.size() + 2);
         }
         m_phraseIndices.emplace(QString::fromLatin1(code), std::move(phraseIndices.at(pair.first)));
-        if (selected && *selected == pair.first) {
-            m_selectionCode = QString::fromLatin1(code);
-        }
         const QString name = part->partName().toQString();
         bool hasOoh = false;
         for (const auto& preset : presets[line]) {
@@ -1714,6 +1764,17 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         }
         const auto tag = QString::fromLatin1(code);
         const auto takes = prefs.value(takeKey(cacheId(), tag)).toStringList();
+        const bool inSelection = selected.count(pair.first) != 0;
+        QString issue;
+        if (inSelection) {
+            const auto preview = cantai::extract(play->trackPlaybackData(track), staff, voice, from, to,
+                                                 [play](double time) { return int(play->secToTick(time)); });
+            if (preview.crossesBoundary || preview.repeated) {
+                issue = QCoreApplication::translate("cantai", "Tie or repeat");
+            } else if (!preview.count || !preview.data.isValid()) {
+                issue = QCoreApplication::translate("cantai", "No playable notes in this voice.");
+            }
+        }
         const auto choice = prefs.value(selectedKey(cacheId(), tag)).toString();
         if (!takes.empty() || !pair.second.empty()) {
             const auto layer = muse::mpe::makeLayerIdx(staff, voice);
@@ -1737,6 +1798,8 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         m_locations.push_back({ track, from, to, localStaff, voice });
         m_fragments.push_back(QVariantMap{
             { "code", QString::fromLatin1(code) }, { "span", span }, { "name", name },
+            { "inSelection", inSelection }, { "staff", staff + 1 }, { "rangeIssue", issue },
+            { "previewOnly", !issue.isEmpty() && takes.empty() && pair.second.empty() }, { "row", int(m_fragments.size()) },
             { "ooh", hasOoh }, { "unlinked", pair.second.isEmpty() }, { "isolated", !takes.empty() }, { "hasChoice", !choice.isEmpty() },
             { "ink", notationConfiguration()->selectionColor(voice) },
             { "voice", voice + 1 }, { "requests", pair.second }, { "from", from }, { "to", to }
@@ -1844,6 +1907,9 @@ void NotationRegionsBeingProcessedModel::layoutFragments()
     const auto notation = projectSession()->currentNotation();
     if (notation) {
         for (size_t i = 0; i < m_locations.size(); ++i) {
+            if (m_fragments.at(i).toMap().value("previewOnly").toBool()) {
+                continue;
+            }
             const auto& item = m_locations[i];
             const auto* part = notation->parts()->part(item.track.partId);
             if (!part || size_t(item.staff) >= part->staves().size()) {

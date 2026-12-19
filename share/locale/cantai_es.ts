@@ -60,10 +60,6 @@
         <translation>Muestra u oculta los controles. El contador indica cuántos fragmentos tienen audio vinculado.</translation>
     </message>
     <message>
-        <source>Select a range on one staff and choose a voice.</source>
-        <translation>Selecciona un intervalo en un solo pentagrama y elige una voz.</translation>
-    </message>
-    <message>
         <source>Preparing queue…</source>
         <translation>Preparando la cola…</translation>
     </message>
@@ -506,14 +502,6 @@ el pasaje, no el WAV activo.</translation>
         <translation>Procesamiento automático en segundo plano activado en todo MuseScore.</translation>
     </message>
     <message>
-        <source>Select a range on a single staff in the full score.</source>
-        <translation>Selecciona un intervalo en un solo pentagrama de la partitura general.</translation>
-    </message>
-    <message>
-        <source>No Cantai notes for this voice in the selection.</source>
-        <translation>No hay notas de Cantai en esta voz y selección.</translation>
-    </message>
-    <message>
         <source>Stop playback and wait for processing to finish before choosing.</source>
         <translation>Detén la reproducción y espera a que termine el procesamiento antes de elegir.</translation>
     </message>
@@ -764,6 +752,42 @@ el pasaje, no el WAV activo.</translation>
     <message>
         <source>Layer %1</source>
         <translation>Capa %1</translation>
+    </message>
+    <message>
+        <source>Rendering · %1%</source>
+        <translation>Síntesis · %1%</translation>
+    </message>
+    <message>
+        <source>Queued · %1</source>
+        <translation>En cola · %1</translation>
+    </message>
+    <message>
+        <source>All staves</source>
+        <translation>Todos los pentagramas</translation>
+    </message>
+    <message>
+        <source>Selected staves</source>
+        <translation>Pentagramas seleccionados</translation>
+    </message>
+    <message>
+        <source>No Cantai notes in this range.</source>
+        <translation>No hay notas de Cantai en este tramo.</translation>
+    </message>
+    <message>
+        <source>Clear selection</source>
+        <translation>Desmarcar todo</translation>
+    </message>
+    <message>
+        <source>Queue (%1)</source>
+        <translation>A la cola (%1)</translation>
+    </message>
+    <message>
+        <source>Select measures on one or more staves in the full score.</source>
+        <translation>Selecciona compases en uno o más pentagramas de la partitura general.</translation>
+    </message>
+    <message>
+        <source>Tie or repeat</source>
+        <translation>Ligadura o repetición</translation>
     </message>
 </context>
 </TS>

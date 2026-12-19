@@ -60,10 +60,6 @@
         <translation>Afficher ou masquer les commandes. Le compteur indique le nombre de fragments avec un audio lié.</translation>
     </message>
     <message>
-        <source>Select a range on one staff and choose a voice.</source>
-        <translation>Sélectionnez un passage sur une seule portée et choisissez une voix.</translation>
-    </message>
-    <message>
         <source>Preparing queue…</source>
         <translation>Préparation de la file…</translation>
     </message>
@@ -506,14 +502,6 @@ le passage, pas le WAV actif.</translation>
         <translation>Synthèse automatique en arrière-plan activée dans tout MuseScore.</translation>
     </message>
     <message>
-        <source>Select a range on a single staff in the full score.</source>
-        <translation>Sélectionnez un passage sur une seule portée de la partition complète.</translation>
-    </message>
-    <message>
-        <source>No Cantai notes for this voice in the selection.</source>
-        <translation>Aucune note Cantai pour cette voix dans la sélection.</translation>
-    </message>
-    <message>
         <source>Stop playback and wait for processing to finish before choosing.</source>
         <translation>Arrêtez la lecture et attendez la fin du traitement avant de choisir.</translation>
     </message>
@@ -764,6 +752,42 @@ le passage, pas le WAV actif.</translation>
     <message>
         <source>Layer %1</source>
         <translation>Couche %1</translation>
+    </message>
+    <message>
+        <source>Rendering · %1%</source>
+        <translation>Synthèse · %1%</translation>
+    </message>
+    <message>
+        <source>Queued · %1</source>
+        <translation>En attente · %1</translation>
+    </message>
+    <message>
+        <source>All staves</source>
+        <translation>Toutes les portées</translation>
+    </message>
+    <message>
+        <source>Selected staves</source>
+        <translation>Portées sélectionnées</translation>
+    </message>
+    <message>
+        <source>No Cantai notes in this range.</source>
+        <translation>Aucune note Cantai dans ce passage.</translation>
+    </message>
+    <message>
+        <source>Clear selection</source>
+        <translation>Tout décocher</translation>
+    </message>
+    <message>
+        <source>Queue (%1)</source>
+        <translation>Ajouter à la file (%1)</translation>
+    </message>
+    <message>
+        <source>Select measures on one or more staves in the full score.</source>
+        <translation>Sélectionnez des mesures sur une ou plusieurs portées du conducteur.</translation>
+    </message>
+    <message>
+        <source>Tie or repeat</source>
+        <translation>Liaison ou reprise</translation>
     </message>
 </context>
 </TS>

@@ -60,10 +60,6 @@
         <translation>Mostra o amaga els controls. El recompte indica quants fragments tenen àudio vinculat.</translation>
     </message>
     <message>
-        <source>Select a range on one staff and choose a voice.</source>
-        <translation>Tria la veu de l’interval en un sol pentagrama.</translation>
-    </message>
-    <message>
         <source>Preparing queue…</source>
         <translation>Preparant la cua…</translation>
     </message>
@@ -506,14 +502,6 @@ passatge, no confirma quin WAV està actiu.</translation>
         <translation>Processament automàtic de fons activat a tot MuseScore.</translation>
     </message>
     <message>
-        <source>Select a range on a single staff in the full score.</source>
-        <translation>Selecciona un interval en un sol pentagrama de la partitura general.</translation>
-    </message>
-    <message>
-        <source>No Cantai notes for this voice in the selection.</source>
-        <translation>No hi ha notes de Cantai en aquesta veu i selecció.</translation>
-    </message>
-    <message>
         <source>Stop playback and wait for processing to finish before choosing.</source>
         <translation>Atura la reproducció i espera que acabi el processament abans de triar.</translation>
     </message>
@@ -764,6 +752,42 @@ passatge, no confirma quin WAV està actiu.</translation>
     <message>
         <source>Layer %1</source>
         <translation>Capa %1</translation>
+    </message>
+    <message>
+        <source>Rendering · %1%</source>
+        <translation>Síntesi · %1%</translation>
+    </message>
+    <message>
+        <source>Queued · %1</source>
+        <translation>En cua · %1</translation>
+    </message>
+    <message>
+        <source>All staves</source>
+        <translation>Tots els pentagrames</translation>
+    </message>
+    <message>
+        <source>Selected staves</source>
+        <translation>Pentagrames seleccionats</translation>
+    </message>
+    <message>
+        <source>No Cantai notes in this range.</source>
+        <translation>No hi ha notes de Cantai en aquest tram.</translation>
+    </message>
+    <message>
+        <source>Clear selection</source>
+        <translation>Desmarca-ho tot</translation>
+    </message>
+    <message>
+        <source>Queue (%1)</source>
+        <translation>A la cua (%1)</translation>
+    </message>
+    <message>
+        <source>Select measures on one or more staves in the full score.</source>
+        <translation>Selecciona compassos en un o més pentagrames de la partitura general.</translation>
+    </message>
+    <message>
+        <source>Tie or repeat</source>
+        <translation>Lligadura o repetició</translation>
     </message>
 </context>
 </TS>

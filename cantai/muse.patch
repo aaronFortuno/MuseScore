@@ -73,10 +73,23 @@ index 404dc23bf4fa2038862e50fe1c7b0a70f9b3e0ca..d9db5f44c16bf1dcfbf3f21c82b89982
      void updateOffStreamEvents(const mpe::PlaybackEventsMap& events) override;
  
 diff --git a/framework/musesampler/internal/musesamplerwrapper.cpp b/framework/musesampler/internal/musesamplerwrapper.cpp
-index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c195a82d2 100644
+index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371e2215dc3 100644
 --- a/framework/musesampler/internal/musesamplerwrapper.cpp
 +++ b/framework/musesampler/internal/musesamplerwrapper.cpp
-@@ -107,6 +107,10 @@ void MuseSamplerWrapper::setMode(const muse::audio::ProcessMode mode)
+@@ -99,6 +99,12 @@ MuseSamplerWrapper::~MuseSamplerWrapper()
+ 
+ void MuseSamplerWrapper::setMode(const muse::audio::ProcessMode mode)
+ {
++    // An isolated take has no transport. Keep the sampler in its idle
++    // processing path even when added in the middle of playback.
++    if (m_renderOnly) {
++        AbstractSynthesizer::setMode(ProcessMode::Idle);
++        return;
++    }
+     AbstractSynthesizer::setMode(mode);
+ 
+     if (!m_samplerLib || !m_sampler) {
+@@ -107,6 +113,10 @@ void MuseSamplerWrapper::setMode(const muse::audio::ProcessMode mode)
  
      m_sequencer.updateMainStream();
  
@@ -87,7 +100,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c
      const bool isOffline = m_mode == ProcessMode::PlayingOffline;
  
      //! NOTE The export spec reaches the graph after offline mode has already been started at the
-@@ -172,7 +176,10 @@ samples_t MuseSamplerWrapper::process(float* buffer, samples_t samplesPerChannel
+@@ -172,7 +182,10 @@ samples_t MuseSamplerWrapper::process(float* buffer, samples_t samplesPerChannel
          }
      }
  
@@ -99,18 +112,42 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c
          if (m_samplerLib->processOffline(m_sampler, m_bus) != ms_Result_OK) {
              return 0;
          }
-@@ -182,6 +189,10 @@ samples_t MuseSamplerWrapper::process(float* buffer, samples_t samplesPerChannel
+@@ -182,7 +195,13 @@ samples_t MuseSamplerWrapper::process(float* buffer, samples_t samplesPerChannel
          }
      }
  
+-    extractOutputSamples(samplesPerChannel, buffer);
 +    if (active && m_cantai) {
 +        m_localPlayer.mix(m_bus._channels[0], m_bus._channels[1], int(samplesPerChannel),
 +                          double(m_currentPosition.samples()) / m_outputSpec.sampleRate, double(m_outputSpec.sampleRate), m_localOnly);
 +    }
-     extractOutputSamples(samplesPerChannel, buffer);
++    if (!m_renderOnly) {
++        extractOutputSamples(samplesPerChannel, buffer);
++    }
  
      if (active) {
-@@ -326,12 +337,18 @@ void MuseSamplerWrapper::setIsActive(bool active)
+         m_currentPosition.forward(samplesPerChannel);
+@@ -221,6 +240,9 @@ void MuseSamplerWrapper::setupSound(const mpe::PlaybackSetupData& setupData)
+     m_tracks.clear();
+ 
+     std::string scoreId = setupData.scoreId.value_or(std::string());
++    m_renderOnly = m_params.resourceMeta.attributeVal(u"musePack") == u"Cantai"
++                   && scoreId.size() == 22 && scoreId.compare(0, 2, "CM") == 0
++                   && scoreId.find_first_not_of("0123456789abcdef", 2) == std::string::npos;
+     if (!scoreId.empty()) {
+         m_samplerLib->setScoreId(m_sampler, scoreId.c_str());
+     }
+@@ -286,6 +308,9 @@ muse::audio::TimePosition MuseSamplerWrapper::playbackPosition() const
+ 
+ void MuseSamplerWrapper::setPlaybackPosition(const muse::audio::TimePosition& position)
+ {
++    if (m_renderOnly) {
++        return;
++    }
+     IF_ASSERT_FAILED(position.isValid()) {
+         return;
+     }
+@@ -326,12 +351,18 @@ void MuseSamplerWrapper::setIsActive(bool active)
          return;
      }
  
@@ -130,7 +167,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c
  }
  
  bool MuseSamplerWrapper::initSampler(const sample_rate_t sampleRate, const samples_t blockSize)
-@@ -365,6 +382,28 @@ bool MuseSamplerWrapper::initSampler(const sample_rate_t sampleRate, const sampl
+@@ -365,16 +396,40 @@ bool MuseSamplerWrapper::initSampler(const sample_rate_t sampleRate, const sampl
      return true;
  }
  
@@ -159,9 +196,11 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c
  void MuseSamplerWrapper::setupOnlineSound()
  {
      constexpr double AUTO_PROCESS_INTERVAL = 3.0;
-@@ -372,9 +411,11 @@ void MuseSamplerWrapper::setupOnlineSound()
-     const bool autoProcess = config()->autoProcessOnlineSoundsInBackground();
-     const bool lazyProcess = config()->isLazyProcessingOfOnlineSoundsEnabled();
+     constexpr double NO_AUTO_PROCESS = -1.0; // interval < 0 -> no auto process
+-    const bool autoProcess = config()->autoProcessOnlineSoundsInBackground();
+-    const bool lazyProcess = config()->isLazyProcessingOfOnlineSoundsEnabled();
++    const bool autoProcess = !m_renderOnly && config()->autoProcessOnlineSoundsInBackground();
++    const bool lazyProcess = !m_renderOnly && config()->isLazyProcessingOfOnlineSoundsEnabled();
  
 +    m_cantai = m_params.resourceMeta.attributeVal(u"musePack") == u"Cantai";
 +    m_samplerLib->setAutoRenderInterval(m_sampler, autoProcess ? AUTO_PROCESS_INTERVAL : NO_AUTO_PROCESS);
@@ -172,9 +211,13 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c
  
      //! NOTE: update progress on the worker thread
      m_renderingStateChanged.onReceive(this, [this](ms_RenderingRangeList list, int size) {
-@@ -388,9 +429,10 @@ void MuseSamplerWrapper::setupOnlineSound()
+@@ -387,10 +442,14 @@ void MuseSamplerWrapper::setupOnlineSound()
+         channel->send(list, size);
      }, &m_renderingStateChanged);
  
++    if (m_renderOnly) {
++        return;
++    }
      config()->autoProcessOnlineSoundsInBackgroundChanged().onReceive(this, [this](bool on) {
 +        m_samplerLib->setAutoRenderInterval(m_sampler, on ? AUTO_PROCESS_INTERVAL : NO_AUTO_PROCESS);
 +        setLocalOnly(m_cantai && !on);
@@ -184,7 +227,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c
      });
  
      config()->isLazyProcessingOfOnlineSoundsEnabledChanged().onReceive(this, [this](bool on) {
-@@ -620,6 +662,9 @@ void MuseSamplerWrapper::handleAuditionEvents(const MuseSamplerSequencer::EventT
+@@ -620,6 +679,9 @@ void MuseSamplerWrapper::handleAuditionEvents(const MuseSamplerSequencer::EventT
  
  void MuseSamplerWrapper::doCurrentSetPosition()
  {
@@ -194,7 +237,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c
      //! NOTE: very CPU-intensive operation; should be called as infrequently as possible
      m_samplerLib->setPosition(m_sampler, m_currentPosition.samples());
      m_pendingSetPosition = false;
-@@ -643,6 +688,9 @@ void MuseSamplerWrapper::prepareToPlay()
+@@ -643,6 +705,9 @@ void MuseSamplerWrapper::prepareToPlay()
          return;
      }
  
@@ -204,7 +247,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c
      m_sequencer.updateMainStream();
      doCurrentSetPosition();
  
-@@ -668,7 +716,7 @@ bool MuseSamplerWrapper::readyToPlay() const
+@@ -668,7 +733,7 @@ bool MuseSamplerWrapper::readyToPlay() const
          return false;
      }
  
@@ -213,7 +256,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c
  }
  
  void MuseSamplerWrapper::processInput()
-@@ -677,7 +725,11 @@ void MuseSamplerWrapper::processInput()
+@@ -677,7 +742,11 @@ void MuseSamplerWrapper::processInput()
          return;
      }
  
@@ -226,7 +269,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c
      m_samplerLib->triggerRender(m_sampler);
  }
  
-@@ -688,6 +740,10 @@ void MuseSamplerWrapper::clearCache()
+@@ -688,6 +757,10 @@ void MuseSamplerWrapper::clearCache()
      }
  
      m_samplerLib->clearOnlineCache(m_sampler);
@@ -239,7 +282,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..b4d906aa1ee31aac981266cbf293cb6c
      m_samplerLib->triggerRender(m_sampler);
  }
 diff --git a/framework/musesampler/internal/musesamplerwrapper.h b/framework/musesampler/internal/musesamplerwrapper.h
-index f976c8782b0014ed67231b80fadb0a05dd0a2bc1..b594404998c0228a5ce66a5e8685825673602a49 100644
+index f976c8782b0014ed67231b80fadb0a05dd0a2bc1..be5ca534b2f3c7b1a7def7108bc5e977bba75ca1 100644
 --- a/framework/musesampler/internal/musesamplerwrapper.h
 +++ b/framework/musesampler/internal/musesamplerwrapper.h
 @@ -29,6 +29,7 @@
@@ -250,13 +293,14 @@ index f976c8782b0014ed67231b80fadb0a05dd0a2bc1..b594404998c0228a5ce66a5e86858256
  
  #include "imusesamplertracks.h"
  
-@@ -123,6 +124,10 @@ private:
+@@ -123,6 +124,11 @@ private:
      bool m_pendingSetPosition = false;
  
      MuseSamplerSequencer m_sequencer;
 +    localclips::Player m_localPlayer;
 +    bool m_cantai = false;
 +    bool m_localOnly = false;
++    bool m_renderOnly = false;
 +    void setLocalOnly(bool on);
  
      std::unique_ptr<Timer> m_checkReadyToPlayTimer;

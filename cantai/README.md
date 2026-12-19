@@ -1,4 +1,4 @@
-# Cantai Manager 0.16 · Windows x64
+# Cantai Manager 0.17 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
 
@@ -50,6 +50,14 @@ Quan els fragments queden molt junts, el gestor reserva primer l'espai dels cerc
 4. Comprova la marca verda i torna a reproduir la partitura. Després de tancar i reobrir la peça, comprova que es manté la tria. Els números poden canviar quan afegeixes preses. El vincle es desa amb l'identificador del WAV i la data de modificació.
 
 La comparació és temporal. Les preses desactualitzades es poden escoltar, però cal regenerar-les abans de fixar-les. Per recuperar la selecció automàtica, prem el codi del fragment i **Desfés la tria**. Les proteccions es mantenen fins que les retiris expressament. El gestor impedeix eliminar un WAV amb una tria desada encara que el desprotegeixis.
+
+## Síntesi per lots
+
+- **Selecció**. A la partitura general, selecciona uns compassos en un o més pentagrames. Prem **Selecció** per revisar les veus que hi tenen notes de Cantai. Activa **Tots els pentagrames** per aplicar els mateixos compassos a la resta del cor. Canviar l’abast torna a marcar totes les veus disponibles. Desmarca les que vulguis excloure.
+- **Llista**. Marca les caselles de diversos fragments, encara que no siguin consecutius. Fes clic al text d’una fila per obrir el detall individual.
+- **A la cua (n)**. Revisa el recompte i prem el botó. Cada veu del tram seleccionat genera una petició independent. Si el tram talla una lligadura, amplia la selecció. Les repeticions ambigües també es descarten. Les peticions que ja són a la cua queden excloses.
+
+A la partitura, el **violeta** indica una petició pendent i el número n’indica la posició. El **verd blavós** identifica la presa activa amb el percentatge de síntesi o un triangle si hi ha poc espai. En acabar o retirar una petició, el marcador torna a indicar l’estat del vincle.
 
 ## Cua de síntesi durant la reproducció
 
