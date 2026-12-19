@@ -1137,7 +1137,8 @@ Item {
                     y: 43
                     width: parent.width - 74
                     color: takeRow.modelData.reason ? root.linkedColor : root.warningColor
-                    text: takeRow.modelData.reason || (takeRow.modelData.stale ? qsTranslate("cantai", "Earlier version · Score changed") : qsTranslate("cantai", "Unlinked alternative"))
+                    text: takeRow.modelData.reason || regionsModel.outdated[takeRow.modelData.take]
+                          || qsTranslate("cantai", "Unlinked alternative")
                 }
                 LabelText {
                     id: names
@@ -1537,7 +1538,9 @@ Item {
         readonly property bool comparing: !!reference && !!alternative
         readonly property bool current: !!selected && !!link && selected.id === link.id
         readonly property bool fixed: current && !!link.fixed
-        readonly property bool stale: !!selected && !!regionsModel.outdated[selected.take || root.selectedCode]
+        readonly property string selectedWarning: selected ? regionsModel.outdated[selected.take || root.selectedCode] || "" : ""
+        readonly property bool stale: !!selectedWarning
+        readonly property bool showWarning: !!warning && (!action || action === "info")
         readonly property bool canAssign: !!selected && !stale && !regionsModel.preparing
         function sampleName(w) {
             if (!w)
@@ -1620,9 +1623,9 @@ Item {
         y: Math.min(root.height - height - 4, Math.max(4, below ? dotY + 10 : dotY - height - 10))
         width: Math.min(root.width - 8, Math.max(strip.width + 12,
                        inspecting ? Math.max(300, ui.theme.bodyFont.pixelSize * 22, 210 + Math.min(7, layers.length) * 30)
-                                  : action ? Math.max(322, ui.theme.bodyFont.pixelSize * 22) : 0))
-        height: 36 + (action ? extra.height + 12 : 0)
-        radius: action ? 6 : height / 2
+                                  : action || showWarning ? Math.max(322, ui.theme.bodyFont.pixelSize * 22) : 0))
+        height: 36 + (action || showWarning ? extra.height + 12 : 0)
+        radius: action || showWarning ? 6 : height / 2
         color: ui.theme.popupBackgroundColor
         border.color: ui.theme.strokeColor
         border.width: Math.max(1, ui.theme.borderWidth)
@@ -1655,6 +1658,7 @@ Item {
                 width: Math.max(54, 4.5 * ui.theme.bodyFont.pixelSize)
                 text: root.selectedCode.slice(0, 4).toLowerCase() + "…"
                 tone: clipPanel.warning ? root.warningColor : ui.theme.accentColor
+                navigation.accessible.description: clipPanel.warning
                 toolTipTitle: clipPanel.info + " · #" + root.selectedCode + "\n" + qsTranslate("cantai", "Click for details")
                 onClicked: function(mouse) { clipPanel.show("info", fragmentButton, !mouse) }
             }
@@ -1778,7 +1782,7 @@ Item {
         }
         Column {
             id: extra
-            visible: clipPanel.action !== ""
+            visible: clipPanel.action !== "" || clipPanel.showWarning
             width: parent.width - 24
             x: 12
             y: clipPanel.below ? 41 : 8
@@ -1888,9 +1892,10 @@ Item {
                 width: parent.width
                 color: clipPanel.stale ? root.warningColor : ui.theme.fontPrimaryColor
                 text: qsTranslate("cantai", "Selection %1").arg(clipPanel.sampleName(clipPanel.selected))
-                      + (clipPanel.stale ? " · " + qsTranslate("cantai", "Outdated") : clipPanel.fixed ? " · " + qsTranslate("cantai", "Pinned")
+                      + (clipPanel.stale ? " · " + qsTranslate("cantai", "Unlinked") : clipPanel.fixed ? " · " + qsTranslate("cantai", "Pinned")
                          : clipPanel.current ? " · " + qsTranslate("cantai", "Linked") : " · " + qsTranslate("cantai", "Preview"))
                       + (clipPanel.selected && clipPanel.selected.locked ? " · " + qsTranslate("cantai", "Protected") : "")
+                      + (clipPanel.stale ? "\n" + clipPanel.selectedWarning : "")
                       + (clipPanel.comparing ? "\n" + qsTranslate("cantai", "Choose another number or layer to change the test.") : "")
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
@@ -1903,7 +1908,7 @@ Item {
                 elide: Text.ElideNone
             }
             LabelText {
-                visible: !clipPanel.inspecting
+                visible: !clipPanel.inspecting && !!clipPanel.action
                 width: parent.width
                 text: clipPanel.info + " · #" + root.selectedCode
                 font.weight: Font.DemiBold
@@ -1914,7 +1919,11 @@ Item {
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
 
+                objectName: "cantaiLinkMessage"
+                color: clipPanel.showWarning ? root.warningColor : ui.theme.fontPrimaryColor
                 text: {
+                    if (clipPanel.showWarning)
+                        return clipPanel.warning + (clipPanel.action ? " " + qsTranslate("cantai", "Preview only. Recheck the links or use the circular arrow to generate a new take.") : "")
                     const w = clipPanel.selected
                     if (clipPanel.action === "trash") {
                         if (!w)
@@ -1931,8 +1940,6 @@ Item {
                                 : w.take ? qsTranslate("cantai", "Individual take.") : qsTranslate("cantai", "This is an estimated match. Other fragments may use this WAV."))
                              + " " + qsTranslate("cantai", "Move it to the Recycle Bin?")
                     }
-                    if (clipPanel.warning)
-                        return clipPanel.warning + " " + qsTranslate("cantai", "Orange samples are for preview only. Press the circular arrow to generate a new take.")
                     if (clipPanel.action === "render")
                         return clipPanel.entry && clipPanel.entry.ooh
                                ? qsTranslate("cantai", "This fragment includes or inherits Ooh. If Cantai stalls, try a take without it. The score will stay unchanged.")
@@ -1964,6 +1971,18 @@ Item {
                     onClicked: clipPanel.render(false)
                 }
                 CantaiButton {
+                    objectName: "cantaiRecheck"
+                    navigation.order: clipPanel.actionOrder + 12
+                    visible: clipPanel.showWarning
+                    enabled: !root.checking
+                    text: root.checking ? qsTranslate("cantai", "Reading…") : qsTranslate("cantai", "Recheck links")
+                    toolTipTitle: qsTranslate("cantai", "Check saved audio again without generating a new take.")
+                    onClicked: {
+                        root.pinMenu()
+                        regionsModel.refreshFragments()
+                    }
+                }
+                CantaiButton {
                     navigation.order: clipPanel.actionOrder + 13
                     visible: clipPanel.action === "info" && !!clipPanel.entry && clipPanel.entry.hasChoice
                     text: qsTranslate("cantai", "Clear choice")
@@ -1986,6 +2005,7 @@ Item {
                 }
                 CantaiButton {
                     id: closeButton
+                    visible: !!clipPanel.action
                     navigation.order: clipPanel.actionOrder + 15
                     text: qsTranslate("cantai", "Close")
                     onClicked: clipPanel.closeAction()

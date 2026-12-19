@@ -132,10 +132,6 @@
         <translation>S’enviaran a la paperera totes les capes d’aquestes preses.</translation>
     </message>
     <message>
-        <source>Earlier version · Score changed</source>
-        <translation>Versió anterior · Ha canviat la partitura</translation>
-    </message>
-    <message>
         <source>Unlinked alternative</source>
         <translation>Alternativa sense vincular</translation>
     </message>
@@ -322,10 +318,6 @@
     <message>
         <source>Selection %1</source>
         <translation>Selecció %1</translation>
-    </message>
-    <message>
-        <source>Outdated</source>
-        <translation>Desactualitzada</translation>
     </message>
     <message>
         <source>Pinned</source>
@@ -792,10 +784,6 @@
         <translation>Opcions de síntesi</translation>
     </message>
     <message>
-        <source>Orange samples are for preview only. Press the circular arrow to generate a new take.</source>
-        <translation>Les mostres taronges només es poden preescoltar. Prem la fletxa circular per generar una presa nova.</translation>
-    </message>
-    <message>
         <source>Retry uses the cache. Use the circular arrow for a new take.</source>
         <translation>El reintent utilitza la memòria cau. Per generar una presa nova, prem la fletxa circular.</translation>
     </message>
@@ -806,6 +794,42 @@
     <message>
         <source>List</source>
         <translation>Llista</translation>
+    </message>
+    <message>
+        <source>The score range cannot be verified.</source>
+        <translation>No es pot verificar el tram de la partitura.</translation>
+    </message>
+    <message>
+        <source>The WAV has no usable synthesis data.</source>
+        <translation>Falten dades de síntesi per verificar el WAV.</translation>
+    </message>
+    <message>
+        <source>The take and score have different note counts.</source>
+        <translation>La presa i la partitura tenen un nombre de notes diferent.</translation>
+    </message>
+    <message>
+        <source>The take does not match the pitches or timing.</source>
+        <translation>Les altures o els temps de la presa no coincideixen amb la partitura.</translation>
+    </message>
+    <message>
+        <source>The WAV length or start offset does not match the synthesis data.</source>
+        <translation>La durada o l’inici del WAV no coincideix amb les dades de síntesi.</translation>
+    </message>
+    <message>
+        <source>Recheck links</source>
+        <translation>Revisa els vincles</translation>
+    </message>
+    <message>
+        <source>Check saved audio again without generating a new take.</source>
+        <translation>Torna a comprovar els àudios desats sense generar cap presa.</translation>
+    </message>
+    <message>
+        <source>Preview only. Recheck the links or use the circular arrow to generate a new take.</source>
+        <translation>Només per a l’escolta prèvia. Revisa els vincles o prem la fletxa circular per generar una presa nova.</translation>
+    </message>
+    <message>
+        <source>Unlinked</source>
+        <translation>Sense vincle</translation>
     </message>
 </context>
 </TS>

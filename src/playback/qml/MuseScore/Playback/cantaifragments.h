@@ -229,4 +229,45 @@ inline int match(const Phrase& phrase, const std::vector<Note>& line, bool sameC
     }
     return int(start - line.begin());
 }
+
+// Only a stored fingerprint can prove an edit. A rejected render can also
+// be an unchanged score with incomplete or incompatible synthesis data.
+enum class TakeIssue { Ready, Range, Lyrics, Notes, Metadata, Count, Melody, Wave };
+
+inline TakeIssue checkContent(const QString& recorded, const QString& current)
+{
+    if (!recorded.isEmpty() && recorded != current) {
+        if (current.isEmpty()) {
+            return TakeIssue::Range;
+        }
+        return recorded.section('/', 0, 0) == current.section('/', 0, 0) ? TakeIssue::Lyrics : TakeIssue::Notes;
+    }
+    return TakeIssue::Ready;
+}
+
+inline TakeIssue checkWave(const Inventory& inv, const std::vector<Note>& notes, bool sameContent, int frames, int leadMs)
+{
+    if (notes.empty()) {
+        return TakeIssue::Range;
+    }
+    TakeIssue issue = inv.phrases.empty() ? TakeIssue::Metadata : TakeIssue::Count;
+    for (const auto& p : inv.phrases) {
+        if (p.notes.size() != notes.size()) {
+            continue;
+        }
+        if (match(p, notes, sameContent) != 0) {
+            if (issue == TakeIssue::Count) {
+                issue = TakeIssue::Melody;
+            }
+            continue;
+        }
+        if (p.frameCounts.contains(frames) && p.preRollMs.contains(leadMs)) {
+            return TakeIssue::Ready;
+        }
+        if (issue != TakeIssue::Wave) {
+            issue = p.frameCounts.empty() || p.preRollMs.empty() ? TakeIssue::Metadata : TakeIssue::Wave;
+        }
+    }
+    return issue;
+}
 }

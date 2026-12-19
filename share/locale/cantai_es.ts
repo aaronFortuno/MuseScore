@@ -132,10 +132,6 @@
         <translation>Todas las capas de estas tomas irán a la papelera.</translation>
     </message>
     <message>
-        <source>Earlier version · Score changed</source>
-        <translation>Versión anterior · Partitura modificada</translation>
-    </message>
-    <message>
         <source>Unlinked alternative</source>
         <translation>Alternativa sin vincular</translation>
     </message>
@@ -322,10 +318,6 @@
     <message>
         <source>Selection %1</source>
         <translation>Selección %1</translation>
-    </message>
-    <message>
-        <source>Outdated</source>
-        <translation>Desactualizada</translation>
     </message>
     <message>
         <source>Pinned</source>
@@ -792,10 +784,6 @@
         <translation>Opciones de síntesis</translation>
     </message>
     <message>
-        <source>Orange samples are for preview only. Press the circular arrow to generate a new take.</source>
-        <translation>Las muestras naranjas solo permiten la escucha previa. Pulsa la flecha circular para generar una toma nueva.</translation>
-    </message>
-    <message>
         <source>Retry uses the cache. Use the circular arrow for a new take.</source>
         <translation>El reintento usa la caché. Para generar una toma nueva, pulsa la flecha circular.</translation>
     </message>
@@ -806,6 +794,42 @@
     <message>
         <source>List</source>
         <translation>Lista</translation>
+    </message>
+    <message>
+        <source>The score range cannot be verified.</source>
+        <translation>No se puede verificar el pasaje de la partitura.</translation>
+    </message>
+    <message>
+        <source>The WAV has no usable synthesis data.</source>
+        <translation>Faltan datos de síntesis para verificar el WAV.</translation>
+    </message>
+    <message>
+        <source>The take and score have different note counts.</source>
+        <translation>La toma y la partitura tienen distinto número de notas.</translation>
+    </message>
+    <message>
+        <source>The take does not match the pitches or timing.</source>
+        <translation>Las alturas o los tiempos de la toma no coinciden con la partitura.</translation>
+    </message>
+    <message>
+        <source>The WAV length or start offset does not match the synthesis data.</source>
+        <translation>La duración o el inicio del WAV no coincide con los datos de síntesis.</translation>
+    </message>
+    <message>
+        <source>Recheck links</source>
+        <translation>Revisar vínculos</translation>
+    </message>
+    <message>
+        <source>Check saved audio again without generating a new take.</source>
+        <translation>Vuelve a comprobar los audios guardados sin generar ninguna toma.</translation>
+    </message>
+    <message>
+        <source>Preview only. Recheck the links or use the circular arrow to generate a new take.</source>
+        <translation>Solo para escucha previa. Revisa los vínculos o pulsa la flecha circular para generar otra toma.</translation>
+    </message>
+    <message>
+        <source>Unlinked</source>
+        <translation>Sin vínculo</translation>
     </message>
 </context>
 </TS>

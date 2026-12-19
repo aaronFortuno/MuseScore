@@ -62,28 +62,61 @@ inline bool readAudio(local::Clip& clip, const Wave& w, const QString& dir, qint
     return true;
 }
 
-// Require all notes of the isolated take at the recorded position. The
-// passage hash alone deliberately does not change on edits of pitch or tempo.
-inline std::vector<Wave> matchingTake(const Target& t, const QString& take, const QString& chunks)
+struct TakeResult {
+    std::vector<Wave> waves;
+    QString warning;
+};
+
+inline QString takeWarning(TakeIssue issue)
 {
-    if (!validTake(take) || t.notes.empty()) {
+    switch (issue) {
+    case TakeIssue::Range:
+        return QCoreApplication::translate("cantai", "The score range cannot be verified.");
+    case TakeIssue::Lyrics:
+        return QCoreApplication::translate("cantai", "Lyrics changed.");
+    case TakeIssue::Notes:
+        return QCoreApplication::translate("cantai", "Notes or duration no longer match.");
+    case TakeIssue::Metadata:
+        return QCoreApplication::translate("cantai", "The WAV has no usable synthesis data.");
+    case TakeIssue::Count:
+        return QCoreApplication::translate("cantai", "The take and score have different note counts.");
+    case TakeIssue::Melody:
+        return QCoreApplication::translate("cantai", "The take does not match the pitches or timing.");
+    case TakeIssue::Wave:
+        return QCoreApplication::translate("cantai", "The WAV length or start offset does not match the synthesis data.");
+    case TakeIssue::Ready:
+        break;
+    }
+    return {};
+}
+
+// Require all notes at the recorded position. The passage ID alone survives edits.
+inline TakeResult matchingTake(const Target& t, const QString& take, const QString& chunks)
+{
+    const auto files = isolatedWaves({ take }, chunks);
+    // An empty request may still be in the queue.
+    if (files.empty()) {
         return {};
+    }
+    const auto recorded = t.recorded.value(take);
+    auto issue = checkContent(recorded, t.content);
+    if (issue != TakeIssue::Ready) {
+        return { {}, takeWarning(issue) };
     }
     const auto path = takePath(take, chunks);
     const auto inv = readPrepared(QDir::cleanPath(path + "/../prepared"));
-    const auto files = isolatedWaves({ take }, chunks);
-    const bool sameContent = !t.content.isEmpty() && t.recorded.value(take) == t.content;
-    std::vector<Wave> matches;
+    const bool sameContent = !t.content.isEmpty() && recorded == t.content;
+    TakeResult result;
     for (const auto& w : files) {
-        for (const auto& p : inv.phrases) {
-            if (p.notes.size() == t.notes.size() && match(p, t.notes, sameContent) == 0
-                && p.frameCounts.contains(w.frames) && p.preRollMs.contains(w.leadMs)) {
-                matches.push_back(w);
-                break;
-            }
+        issue = checkWave(inv, t.notes, sameContent, w.frames, w.leadMs);
+        if (issue == TakeIssue::Ready) {
+            result.waves.push_back(w);
         }
     }
-    return matches;
+    if (result.waves.empty()) {
+        result.warning = takeWarning(issue);
+    }
+    return result;
 }
 
 inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const std::atomic_bool& cancelled)
@@ -127,24 +160,24 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
             if (cancelled.load()) {
                 return {};
             }
-            const auto old = t.recorded.value(take);
-            const bool changed = !old.isEmpty() && old != t.content;
-            const auto waves = changed ? std::vector<Wave>{} : matchingTake(t, take, inv.chunksPath);
+            const auto result = matchingTake(t, take, inv.chunksPath);
+            const auto& waves = result.waves;
             if (waves.empty()) {
-                // A failed/queued request has no WAV. It is not an outdated recording.
-                if (!isolatedWaves({ take }, inv.chunksPath).empty()) {
-                    const auto reason = changed && old.section('/', 0, 0) == t.content.section('/', 0, 0)
-                                        ? QCoreApplication::translate("cantai", "Lyrics changed.")
-                                        : QCoreApplication::translate("cantai", "Notes or duration no longer match.");
-                    out.stale[take] = reason;
-                    out.stale[t.code] = reason;
-                    if (choice.startsWith(take + "-")) {
+                if (!result.warning.isEmpty()) {
+                    out.stale[take] = result.warning;
+                    // Takes are newest first. An older alternative should
+                    // not hide the latest result or a pinned selection.
+                    const bool chosen = choice.startsWith(take + "-");
+                    if (chosen || !out.stale.contains(t.code)) {
+                        out.stale[t.code] = result.warning;
+                    }
+                    if (chosen) {
                         choice.clear(); // keep the original preference on disk for Undo
                     }
                 }
                 continue;
             }
-            if (old.isEmpty() && !t.content.isEmpty()) {
+            if (t.recorded.value(take).isEmpty() && !t.content.isEmpty()) {
                 // Pre-0.8: the melody matches, but original lyrics are unavailable.
                 out.observed[take] = t.content;
             }

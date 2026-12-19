@@ -33,6 +33,54 @@ static bool check(const char* label, const QJsonObject& segment, const std::vect
     return true;
 }
 
+static bool checkDiagnostics()
+{
+    const std::vector<Note> notes { { 1, 2, 60 }, { 2, 3, 62 } };
+    Inventory inv;
+    const auto expect = [&](TakeIssue expected) {
+        return checkWave(inv, notes, true, 44100, 100) == expected;
+    };
+    if (checkContent("a/b", "a/c") != TakeIssue::Lyrics || checkContent("a/b", "c/b") != TakeIssue::Notes
+        || checkContent("a/b", "") != TakeIssue::Range || checkContent("a/b", "a/b") != TakeIssue::Ready
+        || checkContent("", "a/b") != TakeIssue::Ready || !expect(TakeIssue::Metadata)) {
+        return false;
+    }
+    Phrase p;
+    p.offset = 1;
+    p.notes = notes;
+    p.notes.pop_back();
+    inv.phrases.push_back(p);
+    if (!expect(TakeIssue::Count)) {
+        return false;
+    }
+    p.notes.push_back({ 2, 3, 63 });
+    inv.phrases.push_back(p);
+    if (!expect(TakeIssue::Melody)) {
+        return false;
+    }
+    p.notes = notes;
+    inv.phrases.push_back(p);
+    if (!expect(TakeIssue::Metadata)) {
+        return false;
+    }
+    p.frameCounts.insert(44100);
+    p.preRollMs.insert(99);
+    inv.phrases.push_back(p);
+    if (!expect(TakeIssue::Wave)) {
+        return false;
+    }
+    // A length from one phrase and an offset from another cannot prove a match.
+    p.frameCounts = { 44099 };
+    p.preRollMs = { 100 };
+    inv.phrases.push_back(p);
+    if (!expect(TakeIssue::Wave)) {
+        return false;
+    }
+    p.frameCounts.insert(44100);
+    inv.phrases.push_back(p);
+    return expect(TakeIssue::Ready) && checkWave(inv, {}, true, 44100, 100) == TakeIssue::Range;
+}
+
 int main()
 {
     const std::vector<Note> notes { { 1, 2, 60 }, { 2, 3, 62 }, { 3, 5, 64 } };
@@ -88,6 +136,10 @@ int main()
     interior["note_dur"] = "0.1 1 0.58 2.42 0.1 0.1";
     auto interiorBreath = notes;
     interiorBreath[1].breath = true;
+    if (!checkDiagnostics()) {
+        std::fprintf(stderr, "Cantai link diagnostics failed\n");
+        return 1;
+    }
     const bool ok = check("melisma with one consonant", single, notes, true)
                     && check("melisma with two consonants", doubled, notes, true)
                     && check("syllabic phrase", plain, notes, true)
