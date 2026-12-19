@@ -9,6 +9,9 @@ where cl >nul 2>nul || goto prereq
 where ninja >nul 2>nul || goto prereq
 where cmake >nul 2>nul || goto prereq
 python --version || goto prereq
+if not exist build-cantai mkdir build-cantai
+cl /nologo /std:c++17 /EHsc /permissive- /Zc:__cplusplus /MD /utf-8 /I"%QTDIR%\include" /I"%QTDIR%\include\QtCore" /Fo"build-cantai\checkfragments.obj" /Fe"build-cantai\checkfragments.exe" cantai\checkfragments.cpp "%QTDIR%\lib\Qt6Core.lib" || goto fail
+build-cantai\checkfragments.exe || goto fail
 python cantai\framework.py apply || goto fail
 set "dest=%CD%\build-cantai\install"
 cmake -S . -B build-cantai -G Ninja -DCMAKE_BUILD_TYPE=Release -DMUE_RUN_LRELEASE=ON -DCMAKE_TRY_COMPILE_CONFIGURATION=Release -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded -DMUE_BUILD_IMPEXP_MNX_MODULE=OFF -DMUSE_MODULE_DOCKWINDOW_KDDOCKWIDGETS_V2=OFF -DMUSE_MODULE_DIAGNOSTICS_CRASHPAD_CLIENT=OFF -DMUSE_ENABLE_UNIT_TESTS=OFF -DCMAKE_INSTALL_PREFIX="%dest%" || goto fail

@@ -44,7 +44,7 @@ struct Inventory {
 // segment before SP. It belongs to the WAV, not to the written melody.
 inline void trimConsonant(Phrase& phrase, const QJsonObject& seg, const QStringList& pitches)
 {
-    if (phrase.notes.size() < 2 || pitches.back() != "0" || pitches[pitches.size() - 2] == "0") {
+    if (phrase.notes.size() < 2 || pitches.size() < 2 || pitches.back() != "0" || pitches[pitches.size() - 2] == "0") {
         return;
     }
     const auto& last = phrase.notes.back();
@@ -54,14 +54,37 @@ inline void trimConsonant(Phrase& phrase, const QJsonObject& seg, const QStringL
     }
     const auto counts = seg.value("ph_num").toString().simplified().split(' ', Qt::SkipEmptyParts);
     const auto phones = seg.value("ph_seq").toString().simplified().split(' ', Qt::SkipEmptyParts);
-    if (counts.size() != pitches.size() || counts.back() != "1" || phones.empty() || phones.back() != "SP") {
+    if (counts.size() < 2 || counts.back() != "1" || phones.empty() || phones.back() != "SP") {
+        return;
+    }
+    // Each '1' continues the previous syllable without consuming a ph_num
+    // group. The consonant and the following silence must start their own groups.
+    const auto slurs = seg.value("note_slur").toString().simplified().split(' ', Qt::SkipEmptyParts);
+    if (!slurs.empty()) {
+        if (slurs.size() != pitches.size() || slurs.front() != "0" || slurs.back() != "0"
+            || slurs[slurs.size() - 2] != "0" || slurs.count("0") != counts.size()
+            || slurs.count("1") + counts.size() != slurs.size()) {
+            return;
+        }
+    } else if (counts.size() != pitches.size()) {
+        return;
+    }
+    qsizetype remaining = phones.size();
+    for (const auto& group : counts) {
+        const int size = group.toInt();
+        if (size <= 0 || size > remaining) {
+            return;
+        }
+        remaining -= size;
+    }
+    if (remaining != 0) {
         return;
     }
     const int count = counts[counts.size() - 2].toInt();
     if ((count != 1 && count != 2) || phones.size() < count + 2 || std::abs(last.end - last.start - 0.1 * count) > 0.012) {
         return;
     }
-    static const QSet<QString> consonants { "n", "s", "r", "sh", "z", "t" };
+    static const QSet<QString> consonants { "m", "n", "s", "r", "sh", "z", "t" };
     for (int i = 0; i < count; ++i) {
         if (!consonants.contains(phones[phones.size() - 2 - i])) {
             return;
