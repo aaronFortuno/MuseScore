@@ -18,10 +18,55 @@ struct Passage {
     bool crossesBoundary = false;
     bool repeated = false;
     bool omittedOoh = false;
+    QStringList pronunciation;
 };
 
-// Hash only what this passage sends to the singer. Keep lyrics separate
-// from pitches and timings so the reviewer can explain a mismatch.
+inline QStringList syllables(const Passage& passage)
+{
+    QStringList words;
+    for (const auto& bucket : passage.data.originEvents) {
+        for (const auto& e : bucket.second) {
+            const auto* word = std::get_if<muse::mpe::SyllableEvent>(&e);
+            if (word && !word->text.empty()) {
+                words.append(word->text.toQString());
+            }
+        }
+    }
+    return words;
+}
+
+// Only change the temporary track, after recording its score fingerprint.
+// A dangling hyphen can leave an entire word buffered at end of input.
+inline bool prepareSyllables(Passage& passage)
+{
+    using muse::mpe::SyllableEvent;
+    std::vector<SyllableEvent*> words;
+    for (auto& bucket : passage.data.originEvents) {
+        for (auto& e : bucket.second) {
+            auto* word = std::get_if<SyllableEvent>(&e);
+            if (word && !word->text.empty()) {
+                words.push_back(word);
+            }
+        }
+    }
+    if (!passage.pronunciation.isEmpty()) {
+        if (size_t(passage.pronunciation.size()) != words.size()
+            || std::any_of(passage.pronunciation.cbegin(), passage.pronunciation.cend(),
+                           [](const QString& text) { return text.trimmed().isEmpty(); })) {
+            return false;
+        }
+        for (size_t i = 0; i < words.size(); ++i) {
+            words[i]->text = muse::String::fromQString(passage.pronunciation.at(i));
+        }
+    }
+    if (!words.empty()) {
+        words.back()->flags.setFlag(SyllableEvent::HyphenedToNext, false);
+    }
+    return true;
+}
+
+// Hash the score as written, independently of per-take pronunciation.
+// Separate lyrics from pitches and timings to explain a mismatch.
 inline QString contentKey(const Passage& passage)
 {
     if (!passage.count || passage.crossesBoundary || passage.repeated) {

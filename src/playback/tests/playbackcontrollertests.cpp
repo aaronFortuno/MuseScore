@@ -31,6 +31,7 @@
 #include "modularity/ioc.h"
 
 #include "internal/playbackcontroller.h"
+#include "qml/MuseScore/Playback/cantaicontrol.h"
 
 #include "rcommand/tests/mocks/commanddispatchermock.h"
 
@@ -69,6 +70,38 @@ static const std::string TEST_MODULE("playback_utests");
 static const muse::modularity::IoCID TEST_CONTEXT_ID = 1;
 
 namespace mu::playback {
+TEST(CantaiLyrics, ClosesOnlyTheLastWordOfAnIsolatedRequest)
+{
+    using muse::mpe::SyllableEvent;
+    cantai::Passage passage;
+    passage.count = 2;
+    SyllableEvent start;
+    start.text = u"can";
+    start.flags.setFlag(SyllableEvent::HyphenedToNext);
+    auto next = start;
+    next.text = u"ta";
+    passage.data.originEvents[100].push_back(start);
+    passage.data.originEvents[200].push_back(next);
+    passage.data.originEvents[300].push_back(SyllableEvent{});
+    const auto source = cantai::contentKey(passage);
+    passage.pronunciation = QStringList{ "one" };
+    EXPECT_FALSE(cantai::prepareSyllables(passage));
+    EXPECT_EQ(source, cantai::contentKey(passage));
+    passage.pronunciation = QStringList{ "one", " " };
+    EXPECT_FALSE(cantai::prepareSyllables(passage));
+    EXPECT_EQ(source, cantai::contentKey(passage));
+    passage.pronunciation.clear();
+    ASSERT_TRUE(cantai::prepareSyllables(passage));
+    const auto& events = passage.data.originEvents;
+    EXPECT_TRUE(std::get<SyllableEvent>(events.at(100).front()) == start);
+    next.flags.setFlag(SyllableEvent::HyphenedToNext, false);
+    EXPECT_TRUE(std::get<SyllableEvent>(events.at(200).front()) == next);
+    passage.pronunciation = QStringList{ "kan", "tah" };
+    ASSERT_TRUE(cantai::prepareSyllables(passage));
+    EXPECT_EQ(cantai::syllables(passage), passage.pronunciation);
+    EXPECT_EQ(events.size(), 3u);
+}
+
 static const engraving::InstrumentTrackId TRACK_ID = { muse::ID(1), u"piano" };
 static const audio::TrackId AUDIO_TRACK_ID = 7;
 static constexpr int TICKS_PER_SEC = 480;

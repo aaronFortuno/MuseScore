@@ -1644,6 +1644,13 @@ Item {
         property string action: ""
         property string chosenId: ""
         property string chosenStamp: ""
+        property var scoreWords: []
+        property string draft: ""
+        property string draftCode: ""
+        readonly property bool editingWords: action === "render" && draftCode === root.selectedCode && scoreWords.length > 0
+        readonly property var proposedWords: draft.split("|").map(s => s.trim())
+        readonly property bool validWords: proposedWords.length === scoreWords.length && proposedWords.every(s => s.length > 0)
+        readonly property bool changedWords: editingWords && draft !== scoreWords.join(" | ")
         property string referenceStamp: ""
         property string alternativeStamp: ""
         property int page: 0
@@ -1747,6 +1754,13 @@ Item {
         property var actionButton: null
         function show(which, source, keyboard) {
             root.pinMenu()
+            if (which === "render") {
+                draftCode = root.selectedCode
+                scoreWords = Array.from(entry && entry.syllables || [])
+                if (scoreWords.some(s => s.includes("|")))
+                    scoreWords = []
+                draft = scoreWords.join(" | ")
+            }
             action = action === which ? "" : which
             actionButton = keyboard && action ? source : null
             if (actionButton)
@@ -1758,9 +1772,11 @@ Item {
             action = ""
             root.focusControl(target || (root.returnButton ? fragmentButton : null))
         }
-        function render(separate, skipOoh) {
+        function render(separate, skipOoh, custom) {
+            const original = custom ? scoreWords : []
+            const words = custom ? proposedWords : []
             closeAction()
-            regionsModel.renderFragment(root.selectedCode, separate, !!skipOoh)
+            regionsModel.renderFragment(root.selectedCode, separate, !!skipOoh, original, words)
         }
         function select(w) {
             root.pinMenu()
@@ -2055,6 +2071,7 @@ Item {
                       + (clipPanel.stale ? " · " + qsTranslate("cantai", "Unlinked") : clipPanel.fixed ? " · " + qsTranslate("cantai", "Pinned")
                          : clipPanel.current ? " · " + qsTranslate("cantai", "Linked") : " · " + qsTranslate("cantai", "Preview"))
                       + (clipPanel.selected && clipPanel.selected.locked ? " · " + qsTranslate("cantai", "Protected") : "")
+                      + (clipPanel.selected && clipPanel.selected.customLyrics ? " · " + qsTranslate("cantai", "Custom pronunciation") : "")
                       + (clipPanel.selected && clipPanel.selected.partCount > 1
                          ? "\n" + qsTranslate("cantai", "Phrase %1 of %2 · Preview plays this phrase. Pinning it links the whole take.").arg(clipPanel.selected.part).arg(clipPanel.selected.partCount) : "")
                       + (clipPanel.stale ? "\n" + clipPanel.selectedWarning : "")
@@ -2111,6 +2128,8 @@ Item {
                                 : w.take ? qsTranslate("cantai", "Individual take.") : qsTranslate("cantai", "This is an estimated match. Other fragments may use this WAV."))
                              + " " + qsTranslate("cantai", "Move it to the Recycle Bin?")
                     }
+                    if (clipPanel.editingWords && !clipPanel.validWords)
+                        return qsTranslate("cantai", "Keep one non-empty entry per syllable.")
                     if (clipPanel.action === "render")
                         return clipPanel.entry && clipPanel.entry.ooh
                                ? qsTranslate("cantai", "This fragment includes or inherits Ooh. If Cantai stalls, try a take without it. The score will stay unchanged.")
@@ -2120,6 +2139,32 @@ Item {
                                : clipPanel.link.replace ? qsTranslate("cantai", "Green · Take linked to the score.") : qsTranslate("cantai", "Green · Estimated match for manual mode."))
                             : qsTranslate("cantai", "No reliably linked WAV.")) + " " + qsTranslate("cantai", "Choose a number and press ✓ to pin the sample. Use ★ to mark a favorite.")
                 }
+            }
+            LabelText {
+                visible: clipPanel.editingWords
+                width: parent.width
+                text: qsTranslate("cantai", "Test a spelling for this take only. Keep | between syllables.")
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+            TextInputField {
+                objectName: "cantaiPronunciation"
+                visible: clipPanel.editingWords
+                width: parent.width
+                navigation.panel: cantaiPanel
+                navigation.order: clipPanel.actionOrder + 8
+                accessible.name: qsTranslate("cantai", "Custom pronunciation")
+                currentText: clipPanel.draft
+                onTextEdited: function(value) { clipPanel.draft = value }
+            }
+            CantaiButton {
+                objectName: "cantaiRenderLyrics"
+                navigation.order: clipPanel.actionOrder + 9
+                visible: clipPanel.changedWords
+                enabled: renderButton.enabled && clipPanel.validWords
+                accentButton: true
+                text: qsTranslate("cantai", "New take with these lyrics")
+                onClicked: clipPanel.render(true, false, true)
             }
             CantaiButton {
                 navigation.order: clipPanel.actionOrder + 10

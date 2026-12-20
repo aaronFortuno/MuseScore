@@ -959,5 +959,25 @@
         <source>Save links · %1</source>
         <translation>Desa els vincles · %1</translation>
     </message>
+    <message>
+        <source>Check the syllables and reopen the fragment.</source>
+        <translation>Revisa les síl·labes i torna a obrir el fragment.</translation>
+    </message>
+    <message>
+        <source>Test a spelling for this take only. Keep | between syllables.</source>
+        <translation>Prova una grafia només per a aquesta presa. Mantén | entre síl·labes.</translation>
+    </message>
+    <message>
+        <source>New take with these lyrics</source>
+        <translation>Nova presa amb aquesta lletra</translation>
+    </message>
+    <message>
+        <source>Custom pronunciation</source>
+        <translation>Pronúncia de prova</translation>
+    </message>
+    <message>
+        <source>Keep one non-empty entry per syllable.</source>
+        <translation>Cal un text per a cada síl·laba.</translation>
+    </message>
 </context>
 </TS>

@@ -6,7 +6,7 @@ import sys
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.21.1"
+VERSION = "0.21.2"
 NAME = f"Cantai-Manager-{VERSION}-Windows-x64"
 SCORE = "T12-L-01-independent"
 FOLDERS = {"bin", "extensions", "licenses", "locale", "plugins", "sound",

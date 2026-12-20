@@ -1291,12 +1291,13 @@ int NotationRegionsBeingProcessedModel::enqueueFragments(const QStringList& code
     return accepted;
 }
 
-void NotationRegionsBeingProcessedModel::renderFragment(const QString& code, bool separate, bool skipOoh)
+void NotationRegionsBeingProcessedModel::renderFragment(const QString& code, bool separate, bool skipOoh,
+                                                       const QStringList& original, const QStringList& pronunciation)
 {
     if (!rendering()) {
         m_failures.clear();
     }
-    if (appendRequest(code, separate, skipOoh)) {
+    if (appendRequest(code, separate, skipOoh, original, pronunciation)) {
         if (m_rendering || m_nextJob.isActive()) {
             emit jobChanged();
         } else {
@@ -1305,7 +1306,8 @@ void NotationRegionsBeingProcessedModel::renderFragment(const QString& code, boo
     }
 }
 
-bool NotationRegionsBeingProcessedModel::appendRequest(const QString& code, bool separate, bool skipOoh)
+bool NotationRegionsBeingProcessedModel::appendRequest(const QString& code, bool separate, bool skipOoh,
+                                                      const QStringList& original, const QStringList& pronunciation)
 {
     const auto master = projectSession()->masterNotation();
     if (!master || !master->masterScore() || !master->playback() || !playback()->isInited()) {
@@ -1351,6 +1353,14 @@ bool NotationRegionsBeingProcessedModel::appendRequest(const QString& code, bool
         notice(QCoreApplication::translate("cantai", "No playable notes in this voice."));
         return false;
     }
+    if (!pronunciation.isEmpty() || !original.isEmpty()) {
+        if (!separate || original != cantai::syllables(passage) || pronunciation.size() != original.size()
+            || std::any_of(pronunciation.cbegin(), pronunciation.cend(), [](const QString& s) { return s.trimmed().isEmpty(); })) {
+            notice(QCoreApplication::translate("cantai", "Check the syllables and reopen the fragment."));
+            return false;
+        }
+        passage.pronunciation = pronunciation;
+    }
     const auto entry = m_fragments.at(row).toMap();
     const auto label = entry["name"].toString().simplified() + " · V" + QString::number(item.voice + 1)
                        + " · " + entry["span"].toString() + (skipOoh ? QStringLiteral(" · ") + QCoreApplication::translate("cantai", "Without Ooh") : QString());
@@ -1361,6 +1371,7 @@ bool NotationRegionsBeingProcessedModel::appendRequest(const QString& code, bool
         auto alt = cantai::extract(play->trackPlaybackData(item.track), staff, item.voice, item.from, item.to,
                                    [play](double time) { return int(play->secToTick(time)); }, true);
         if (alt.omittedOoh && cantai::contentKey(alt) == cantai::contentKey(passage)) {
+            alt.pronunciation = passage.pronunciation;
             alternative = std::make_shared<cantai::Passage>(std::move(alt));
         }
     }
@@ -1406,6 +1417,11 @@ void NotationRegionsBeingProcessedModel::startNextJob()
         m_retry->label += QStringLiteral(" · ") + QCoreApplication::translate("cantai", "Without Ooh");
     }
     m_jobFolder.clear();
+    const auto scoreContent = cantai::contentKey(passage);
+    if (!cantai::prepareSyllables(passage)) {
+        finishJob(QCoreApplication::translate("cantai", "Check the syllables and reopen the fragment."));
+        return;
+    }
     if (req.separate) {
         m_jobFolder = "CM" + QUuid::createUuid().toString(QUuid::Id128).left(20);
         passage.data.setupData.scoreId = m_jobFolder.toStdString();
@@ -1414,7 +1430,10 @@ void NotationRegionsBeingProcessedModel::startNextJob()
         QStringList ids = prefs.value(key).toStringList();
         ids.prepend(m_jobFolder);
         prefs.setValue(key, ids);
-        prefs.setValue("content/" + m_jobFolder, cantai::contentKey(passage));
+        prefs.setValue("content/" + m_jobFolder, scoreContent);
+        if (!passage.pronunciation.isEmpty()) {
+            prefs.setValue("pronunciation/" + m_jobFolder, true);
+        }
         if (passage.omittedOoh) {
             prefs.setValue("noOoh/" + m_jobFolder, true);
         }
@@ -1569,6 +1588,7 @@ void NotationRegionsBeingProcessedModel::inspectClips(const QString& code)
                 { "heard", w.heard }, { "date", QDateTime::fromMSecsSinceEpoch(w.modified).toString("dd/MM/yy HH:mm") }
             };
             row["noOoh"] = !w.take.isEmpty() && prefs.value("noOoh/" + w.take, false).toBool();
+            row["customLyrics"] = !w.take.isEmpty() && prefs.value("pronunciation/" + w.take, false).toBool();
             row["stamp"] = favouriteKey(eid, row);
             row["part"] = w.part + 1;
             row["partCount"] = w.partCount;
@@ -1990,10 +2010,12 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         const auto choice = prefs.value(selectedKey(cacheId(), tag)).toString();
         const auto layer = muse::mpe::makeLayerIdx(staff, voice);
         cantai::Target t { tag, layer, fingerprints[layer], takes, choice, {}, m_phraseIndices.at(tag), {}, {} };
+        QStringList words;
         if (!takes.empty()) {
             const auto passage = cantai::extract(play->trackPlaybackData(track), staff, voice, from, to,
                                                   [play](double time) { return int(play->secToTick(time)); });
             t.content = cantai::contentKey(passage);
+            words = cantai::syllables(passage);
             for (const auto& take : takes) {
                 t.recorded[take] = prefs.value("content/" + take).toString();
             }
@@ -2008,6 +2030,7 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         m_locations.push_back({ track, from, to, localStaff, voice });
         m_fragments.push_back(QVariantMap{
             { "code", QString::fromLatin1(code) }, { "span", span }, { "name", name },
+            { "syllables", words },
             { "inSelection", inSelection }, { "staff", staff + 1 }, { "rangeIssue", issue },
             { "previewOnly", !issue.isEmpty() && takes.empty() && pair.second.empty() }, { "row", int(m_fragments.size()) },
             { "ooh", hasOoh }, { "unlinked", pair.second.isEmpty() }, { "isolated", !takes.empty() }, { "hasChoice", !choice.isEmpty() },

@@ -1,6 +1,14 @@
-# Cantai Manager 0.21.1 · Windows x64
+# Cantai Manager 0.21.2 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
+
+## Quan una síl·laba sona malament
+
+La 0.21.2 tanca la paraula al final de cada petició manual, també en les peticions en lot. Si la partitura continua la paraula al fragment següent, el gestor conserva els guionets interns i treu només la indicació de continuació de l’última síl·laba enviada. La partitura i les preses existents es mantenen intactes. Per sentir el canvi cal demanar una presa nova amb la fletxa circular.
+
+Per provar una altra grafia en un fragment ja generat, obre la fletxa petita al costat de **Nova presa**. Edita el text mantenint una entrada per síl·laba separada amb la barra vertical | i prem **Nova presa amb aquesta lletra**. La variant conserva els temps de les síl·labes. S’aplica a tot el fragment de la veu seleccionada, incloses les notes simultànies d’un acord. Els altres botons continuen utilitzant la lletra original. El gestor identifica la variant com a **Pronúncia de prova**. Si ja hi ha una tria fixa, escolta la nova presa i selecciona-la explícitament per utilitzar-la en la reproducció.
+
+El gestor comprova els vincles i l’alineació de les notes. Per validar la pronunciació cal escoltar la presa. El motor de síntesi decideix quins fonemes genera a partir del text rebut.
 
 ## Revisió dels vincles en obrir una partitura
 

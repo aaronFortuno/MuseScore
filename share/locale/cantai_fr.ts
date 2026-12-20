@@ -959,5 +959,25 @@
         <source>Save links · %1</source>
         <translation>Enregistrer les liens · %1</translation>
     </message>
+    <message>
+        <source>Check the syllables and reopen the fragment.</source>
+        <translation>Vérifiez les syllabes et rouvrez le fragment.</translation>
+    </message>
+    <message>
+        <source>Test a spelling for this take only. Keep | between syllables.</source>
+        <translation>Testez une graphie pour cette prise. Gardez | entre les syllabes.</translation>
+    </message>
+    <message>
+        <source>New take with these lyrics</source>
+        <translation>Nouvelle prise avec ces paroles</translation>
+    </message>
+    <message>
+        <source>Custom pronunciation</source>
+        <translation>Prononciation d’essai</translation>
+    </message>
+    <message>
+        <source>Keep one non-empty entry per syllable.</source>
+        <translation>Chaque syllabe doit contenir du texte.</translation>
+    </message>
 </context>
 </TS>
