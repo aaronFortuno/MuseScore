@@ -184,6 +184,90 @@ inline QString takePath(const QString& take, const QString& chunks = {})
            + "/MuseSampler/Cache/" + take + "/render_cache/chunks";
 }
 
+inline int sustainedPitch(const QSet<int>& pitches, const std::array<double, 5>& samples)
+{
+    int pitch = -1;
+    int hits = 0;
+    for (double sample : samples) {
+        if (sample < 0) {
+            continue;
+        }
+        int found = -1;
+        for (int candidate : pitches) {
+            if (std::abs(sample - candidate) < 0.85) {
+                if (found >= 0) {
+                    return -1;
+                }
+                found = candidate;
+            }
+        }
+        if (found >= 0) {
+            if (pitch >= 0 && pitch != found) {
+                return -1;
+            }
+            pitch = found;
+            ++hits;
+        }
+    }
+    return hits >= 3 ? pitch : -1;
+}
+
+// Timing cannot distinguish simultaneous sustained notes of equal length.
+// Only retry this special case with consistent pitch evidence from the WAVs.
+// Do not use filenames, file dates or the order of the singers as evidence.
+inline std::vector<PhrasePart> splitWaves(const Inventory& inv, const std::vector<WaveTiming>& times,
+                                          const std::vector<Wave>& waves, size_t first)
+{
+    auto parts = splitLayout(inv, times);
+    if (!parts.empty() || inv.skipped || inv.phrases.size() < 2 || times.size() > waves.size()
+        || first != waves.size() - times.size()) {
+        return parts;
+    }
+    const auto& base = inv.phrases.front();
+    QSet<int> pitches;
+    for (size_t i = 0; i < inv.phrases.size(); ++i) {
+        const auto& p = inv.phrases[i];
+        if (p.notes.size() != 1 || p.notes.front().end - p.offset < 0.6
+            || std::abs(p.offset - base.offset) > 0.001 || std::abs(p.notes.front().end - base.notes.front().end) > 0.035
+            || p.frameCounts.size() != 1 || p.frameCounts != base.frameCounts
+            || p.preRollMs.size() != 1 || p.preRollMs != base.preRollMs || pitches.contains(p.notes.front().pitch)) {
+            return {};
+        }
+        pitches.insert(p.notes.front().pitch);
+        parts.push_back({ i, {} });
+    }
+    for (size_t i = 0; i < times.size(); ++i) {
+        const auto& wave = waves[first + i];
+        if (!base.frameCounts.contains(wave.frames) || !base.preRollMs.contains(wave.leadMs)) {
+            return {};
+        }
+        QFile file(takePath(wave.take, inv.chunksPath) + "/" + wave.id + ".wav");
+        if (!file.open(QIODevice::ReadOnly)) {
+            return {};
+        }
+        std::array<double, 5> samples;
+        for (size_t j = 0; j < samples.size(); ++j) {
+            const double at = wave.leadMs / 1000.0 + (0.25 + 0.125 * j) * (base.notes.front().end - base.offset);
+            samples[j] = estimateMidi(file, wave.frames, at);
+        }
+        const int pitch = sustainedPitch(pitches, samples);
+        if (pitch < 0) {
+            return {};
+        }
+        for (auto& part : parts) {
+            if (inv.phrases[part.phrase].notes.front().pitch == pitch) {
+                part.files.push_back(i);
+            }
+        }
+    }
+    for (const auto& part : parts) {
+        if (part.files.empty() || part.files.size() != size_t(inv.phrases[part.phrase].layers)) {
+            return {};
+        }
+    }
+    return parts;
+}
+
 // The sampler may return several layers for one isolated request. Keep each
 // file separately addressable, including identical filenames in different takes.
 inline std::vector<Wave> isolatedWaves(const QStringList& takes, const QString& chunks = {}, bool identifyLayers = false)
@@ -219,7 +303,7 @@ inline std::vector<Wave> isolatedWaves(const QStringList& takes, const QString& 
             for (size_t i = first; i < result.size(); ++i) {
                 times.emplace_back(result[i].frames, result[i].leadMs);
             }
-            const auto parts = splitLayout(data, times);
+            const auto parts = splitWaves(data, times, result, first);
             for (size_t i = 0; i < parts.size(); ++i) {
                 for (auto index : parts[i].files) {
                     auto& w = result[first + index];

@@ -102,6 +102,7 @@ inline bool readAudio(local::Clip& clip, const Wave& w, const QString& dir, qint
 struct TakeResult {
     std::vector<Wave> waves;
     QString warning;
+    bool inferredGlide = false;
 };
 
 inline QString takeWarning(TakeIssue issue)
@@ -148,6 +149,9 @@ inline TakeResult matchingTake(const Target& t, const QString& take, const QStri
     const auto inv = readPrepared(QDir::cleanPath(path + "/../prepared"));
     const bool sameContent = !t.content.isEmpty() && recorded == t.content;
     TakeResult result;
+    result.inferredGlide = std::any_of(inv.phrases.begin(), inv.phrases.end(), [](const Phrase& p) {
+        return p.inferredGlide;
+    });
     if (inv.phrases.size() > 1 && std::none_of(inv.phrases.begin(), inv.phrases.end(), [&](const Phrase& p) {
         return p.notes.size() == t.notes.size();
     })) {
@@ -155,7 +159,7 @@ inline TakeResult matchingTake(const Target& t, const QString& take, const QStri
         for (const auto& w : files) {
             times.emplace_back(w.frames, w.leadMs);
         }
-        auto parts = splitLayout(inv, times);
+        auto parts = splitWaves(inv, times, files, 0);
         if (parts.empty()) {
             return { {}, takeWarning(TakeIssue::SplitFiles) };
         }
@@ -225,6 +229,7 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
         }
         QString choice = t.choice;
         std::vector<Wave> eligible;
+        std::vector<Wave> glides;
         for (const auto& take : t.takes) {
             if (cancelled.load()) {
                 return {};
@@ -250,8 +255,12 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
                 // Pre-0.8: the melody matches, but original lyrics are unavailable.
                 out.observed[take] = t.content;
             }
-            eligible.insert(eligible.end(), waves.begin(), waves.end());
+            // A short y/w can also be syllabic. Prefer a direct match when
+            // available. Keep both sets in request order for explicit choices.
+            auto& candidates = result.inferredGlide ? glides : eligible;
+            candidates.insert(candidates.end(), waves.begin(), waves.end());
         }
+        eligible.insert(eligible.end(), glides.begin(), glides.end());
         if (t.notes.empty()) {
             continue;
         }

@@ -7,7 +7,7 @@
 using namespace mu::playback::cantai;
 
 static bool check(const char* label, const QJsonObject& segment, const std::vector<Note>& score, bool expected,
-                  bool sameContent = false)
+                  bool sameContent = false, bool inferredGlide = false)
 {
     QTemporaryDir dir;
     if (!dir.isValid()) {
@@ -25,6 +25,10 @@ static bool check(const char* label, const QJsonObject& segment, const std::vect
         return false;
     }
     const auto& phrase = inv.phrases.front();
+    if (phrase.inferredGlide != inferredGlide) {
+        std::fprintf(stderr, "Unexpected glide classification in %s\n", label);
+        return false;
+    }
     const bool matched = phrase.notes.size() == score.size() && match(phrase, score, sameContent) == 0;
     if (matched != expected || phrase.frameCounts.empty() || !phrase.preRollMs.contains(100)) {
         std::fprintf(stderr, "Cantai fragment check failed: %s\n", label);
@@ -337,7 +341,31 @@ int main()
         std::fprintf(stderr, "Cantai link diagnostics failed\n");
         return 1;
     }
+    auto cluster = single;
+    cluster["ph_num"] = "1 1 3 1";
+    cluster["ph_seq"] = "SP a n t sh SP";
+    cluster["note_dur"] = "0.1 1 1 2 0.219 0.101";
+    cluster["duration"] = 4.42;
+    auto internal = single;
+    internal["note_seq"] = "0 60 60 0 62 64 64 0";
+    internal["note_dur"] = "0.1 0.65 0.1 0.25 1 2 0.1 0.1";
+    internal["note_slur"] = "0 0 0 0 0 0 0 0";
+    internal["ph_num"] = "1 1 1 2 1 1 1 1";
+    internal["ph_seq"] = "SP a l SP k e o w SP";
+    auto firstBreath = notes;
+    firstBreath.front().breath = true;
+    auto sungVowel = internal;
+    sungVowel["ph_seq"] = "SP a e SP k e o w SP";
+    const QSet<int> chord { 67, 71 };
     const bool ok = checkStorage() && check("melisma with one consonant", single, notes, true)
+                    && check("three phones before SP", cluster, notes, true)
+                    && check("consonants at two rests", internal, firstBreath, true, true, true)
+                    && check("do not remove a syllable", sungVowel, firstBreath, false, true, true)
+                    && check("release requires a breath", internal, notes, false, true, true)
+                    && sustainedPitch(chord, { 67.1, 66.8, -1, 67.4, -1 }) == 67
+                    && sustainedPitch(chord, { 71, 71, 71, 67, 71 }) == -1
+                    && sustainedPitch(chord, { -1, 71, -1, 71, -1 }) == -1
+                    && sustainedPitch({ 67, 68 }, { 67.5, 67.5, 67.5, 67.5, 67.5 }) == -1
                     && check("melisma with two consonants", doubled, notes, true)
                     && check("syllabic phrase", plain, notes, true)
                     && check("changed melody", single, changed, false)

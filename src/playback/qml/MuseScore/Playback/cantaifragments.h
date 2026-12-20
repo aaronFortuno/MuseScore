@@ -33,6 +33,7 @@ struct Phrase {
     QSet<qint64> frameCounts;
     QSet<int> preRollMs;
     double lead = 0;
+    bool inferredGlide = false;
 };
 
 struct Inventory {
@@ -41,57 +42,72 @@ struct Inventory {
     int skipped = 0;
 };
 
-// Cantai sometimes gives a final consonant its own short, same-pitch
-// segment before SP. It belongs to the WAV, not to the written melody.
+// A consonant before a rest can have its own same-pitch carrier. Keep
+// its time in the WAV and in subsequent onsets, but do not count it as
+// a written note. Validate the entire alignment before removing anything.
 inline void trimConsonant(Phrase& phrase, const QJsonObject& seg, const QStringList& pitches)
 {
-    if (phrase.notes.size() < 2 || pitches.size() < 2 || pitches.back() != "0" || pitches[pitches.size() - 2] == "0") {
-        return;
-    }
-    const auto& last = phrase.notes.back();
-    const auto& prev = phrase.notes[phrase.notes.size() - 2];
-    if (prev.pitch != last.pitch || std::abs(prev.end - last.start) > 0.0001) {
+    if (phrase.notes.size() < 2) {
         return;
     }
     const auto counts = seg.value("ph_num").toString().simplified().split(' ', Qt::SkipEmptyParts);
     const auto phones = seg.value("ph_seq").toString().simplified().split(' ', Qt::SkipEmptyParts);
-    if (counts.size() < 2 || counts.back() != "1" || phones.empty() || phones.back() != "SP") {
-        return;
-    }
-    // Each '1' continues the previous syllable without consuming a ph_num
-    // group. The consonant and the following silence must start their own groups.
     const auto slurs = seg.value("note_slur").toString().simplified().split(' ', Qt::SkipEmptyParts);
-    if (!slurs.empty()) {
-        if (slurs.size() != pitches.size() || slurs.front() != "0" || slurs.back() != "0"
-            || slurs[slurs.size() - 2] != "0" || slurs.count("0") != counts.size()
-            || slurs.count("1") + counts.size() != slurs.size()) {
-            return;
-        }
-    } else if (counts.size() != pitches.size()) {
+    if (!slurs.empty() && (slurs.size() != pitches.size() || slurs.front() != "0")) {
         return;
     }
-    qsizetype remaining = phones.size();
-    for (const auto& group : counts) {
-        const int size = group.toInt();
-        if (size <= 0 || size > remaining) {
+    static const QSet<QString> consonants { "m", "n", "s", "r", "sh", "z", "t", "v", "l", "w", "y" };
+    qsizetype group = 0, phone = 0;
+    size_t note = 0;
+    std::vector<size_t> carriers;
+    bool glide = false;
+    for (qsizetype i = 0; i < pitches.size(); ++i) {
+        const bool rest = pitches[i] == "0";
+        if (!rest) {
+            ++note;
+        }
+        if (!slurs.empty() && slurs[i] == "1" && !rest) {
+            continue;
+        }
+        if ((!slurs.empty() && slurs[i] != "0") || group >= counts.size()) {
             return;
         }
-        remaining -= size;
-    }
-    if (remaining != 0) {
-        return;
-    }
-    const int count = counts[counts.size() - 2].toInt();
-    if ((count != 1 && count != 2) || phones.size() < count + 2 || std::abs(last.end - last.start - 0.1 * count) > 0.012) {
-        return;
-    }
-    static const QSet<QString> consonants { "m", "n", "s", "r", "sh", "z", "t", "v" };
-    for (int i = 0; i < count; ++i) {
-        if (!consonants.contains(phones[phones.size() - 2 - i])) {
+        const int count = counts[group++].toInt();
+        if (count < 1 || count > phones.size() - phone) {
             return;
         }
+        const auto first = phone;
+        phone += count;
+        if (rest || note < 2 || note > phrase.notes.size() || pitches[i - 1] != pitches[i]
+            || i + 1 >= pitches.size() || pitches[i + 1] != "0"
+            || group >= counts.size() || phone >= phones.size() || phones[phone] != "SP"
+            || (i + 2 == pitches.size() && counts[group] != "1")) {
+            continue;
+        }
+        const auto& carrier = phrase.notes[note - 1];
+        const double duration = carrier.end - carrier.start;
+        const bool cluster = count == 3 && phones[first] == "n" && phones[first + 1] == "t" && phones[first + 2] == "sh";
+        if (cluster ? std::abs(duration - 0.22) > 0.012
+                    : (count > 2 || std::abs(duration - 0.1 * count) > 0.012)) {
+            continue;
+        }
+        if (std::all_of(phones.cbegin() + first, phones.cbegin() + phone,
+                        [](const auto& ph) { return consonants.contains(ph); })) {
+            carriers.push_back(note - 1);
+            glide |= phones[first] == "y" || phones[first] == "w";
+        }
     }
-    phrase.notes.pop_back();
+    if (group == counts.size() && phone == phones.size() && note == phrase.notes.size()) {
+        phrase.inferredGlide = glide;
+        for (auto it = carriers.rbegin(); it != carriers.rend(); ++it) {
+            // Inside a phrase the rest can also contain the onset phones
+            // of the next word. Measure that rest from the consonant's end.
+            if (*it + 1 < phrase.notes.size()) {
+                phrase.notes[*it - 1].end = phrase.notes[*it].end;
+            }
+            phrase.notes.erase(phrase.notes.begin() + *it);
+        }
+    }
 }
 
 inline Inventory readPrepared(const QString& path)
@@ -220,9 +236,9 @@ inline int match(const Phrase& phrase, const std::vector<Note>& line, bool sameC
         // A breath can end a phrase or introduce a silence inside it.
         // For an internal release, the next note must still start on time.
         const bool resumes = !last && phrase.notes[i + 1].start - a.end >= 0.15
-                             && std::abs(phrase.notes[i + 1].start - start[i + 1].start) <= 0.035;
+                             && std::abs(phrase.notes[i + 1].start - start[i + 1].start) <= 0.085;
         const bool breathRelease = sameContent && (last || resumes) && b.breath && onset <= 0.125
-                                   && a.end < b.end && release <= std::min(0.5, length / 3);
+                                   && a.end < b.end && release <= std::min(0.5, length * 0.4);
         if (a.pitch != b.pitch || (!drift && !breathRelease && (onset > 0.125 || release > 0.15))
             || (start + i + 1 != line.end() && start[i + 1].start < b.end - 0.0001)) {
             return -1;

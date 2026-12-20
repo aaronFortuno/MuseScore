@@ -1,6 +1,14 @@
-# Cantai Manager 0.21.0 · Windows x64
+# Cantai Manager 0.21.1 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
+
+## Revisió dels vincles en obrir una partitura
+
+La 0.21.1 torna a comprovar les preses existents sense demanar cap síntesi. Reconeix consonants que Cantai escriu com una nota breu abans d’una pausa, també entre dues paraules. Quan hi ha una respiració escrita i el contingut coincideix amb el de la petició, admet un marge més gran en la durada i la represa.
+
+Si dues línies d’un acord sostingut tenen la mateixa durada, el gestor compara l’altura en cinc punts de cada WAV. Només les vincula si pot distingir les notes i hi ha totes les capes. Si la identificació és ambigua, manté l’avís. Escolta l’acord a la partitura abans de descartar cap alternativa.
+
+Quan una presa només encaixa si el gestor interpreta una «y» o una «w» breu com a part de la síl·laba anterior, la tria automàtica dona preferència a les alternatives que encaixen sense aquesta interpretació. Pots fixar qualsevol de les dues des de la càpsula.
 
 ## Partitures i instantànies de vincles
 
