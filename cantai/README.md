@@ -1,6 +1,12 @@
-# Cantai Manager 0.21.2 · Windows x64
+# Cantai Manager 0.21.3 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
+
+## Quan coincideixen dos fragments
+
+Si una presa curta se superposa a una frase de la mateixa veu, la càpsula mostra els compassos i la lletra de cada fragment. Tria el que conté la síl·laba que vols corregir i prem **Nova presa**. El botó ressaltat indica quin fragment escoltaràs o enviaràs a la cua. Una presa més curta pot continuar sonant durant una part de la frase.
+
+Tria el fragment abans de canviar la grafia. Mentre hi hagi canvis al camp de lletra, el selector queda bloquejat per evitar perdre’ls. Si dues notes d’un acord comparteixen síl·laba, es tornen a sintetitzar juntes.
 
 ## Quan una síl·laba sona malament
 

@@ -1633,10 +1633,42 @@ Item {
 
     Rectangle {
         id: clipPanel
-        readonly property int actionOrder: cantaiPanel.contentOrder + 13 + layers.length
+        readonly property int actionOrder: cantaiPanel.contentOrder + 13 + layers.length + ranges.length
         objectName: "cantaiCard"
         z: 12
         readonly property var entry: root.entries[root.chosen] || null
+        // A shorter selection can coexist with the original phrase. Keep
+        // the range explicit, including when both start in the same bar.
+        readonly property var ranges: {
+            if (!root.audioOpen || !entry)
+                return []
+            const matches = root.entries.filter(e => !e.previewOnly && !e.rangeIssue
+                && e.staff === entry.staff && e.voice === entry.voice
+                && e.from < entry.to && entry.from < e.to
+                && (e.isolated || e.code === entry.code || !!regionsModel.assignments[e.code]))
+            return matches.length > 1 ? matches : []
+        }
+        readonly property bool expanded: !!action || showWarning || ranges.length > 0
+        function switchRange(code, keyboard) {
+            if (code === root.selectedCode || changedWords)
+                return
+            const next = ranges.find(e => e.code === code)
+            if (!next)
+                return
+            const options = action === "render"
+            const piece = root.pieces.findIndex(p => p.row === next.row && root.onScreen(p.box))
+            if (piece < 0) {
+                root.dismiss()
+                root.openFromList(next.row, null)
+                return
+            }
+            regionsModel.stopClip()
+            root.openAt(piece, true)
+            if (options)
+                show("render", renderOptions, keyboard)
+            else if (keyboard)
+                Qt.callLater(root.focusControl, fragmentButton)
+        }
         readonly property var anchor: root.piece ? root.placements[root.pieceIndex] : null
         readonly property real dotX: anchor ? anchor.x + 10 : root.piece ? root.markerX(root.piece.box) : 0
         readonly property real dotY: anchor ? anchor.y : root.piece && entry ? root.markerY(root.piece.box, entry.voice) : 0
@@ -1790,7 +1822,7 @@ Item {
         Connections {
             target: regionsModel
             function onClipsChanged() {
-                if (!clipPanel.total)
+                if (!clipPanel.total && clipPanel.action !== "render")
                     clipPanel.reset()
             }
         }
@@ -1799,9 +1831,9 @@ Item {
         y: Math.min(root.height - height - 4, Math.max(4, below ? dotY + 10 : dotY - height - 10))
         width: Math.min(root.width - 8, Math.max(strip.width + 12,
                        inspecting ? Math.max(300, ui.theme.bodyFont.pixelSize * 22, 210 + Math.min(7, layers.length) * 30)
-                                  : action || showWarning ? Math.max(322, ui.theme.bodyFont.pixelSize * 22) : 0))
-        height: 36 + (action || showWarning ? extra.height + 12 : 0)
-        radius: action || showWarning ? 6 : height / 2
+                                  : expanded ? Math.max(322, ui.theme.bodyFont.pixelSize * 22) : 0))
+        height: 36 + (expanded ? extra.height + 12 : 0)
+        radius: expanded ? 6 : height / 2
         color: ui.theme.popupBackgroundColor
         border.color: ui.theme.strokeColor
         border.width: Math.max(1, ui.theme.borderWidth)
@@ -1931,7 +1963,7 @@ Item {
                 icon: IconCode.UPDATE
                 enabled: root.positions[root.selectedCode] === undefined
                 toolTipTitle: qsTranslate("cantai", "New take")
-                toolTipDescription: qsTranslate("cantai", "Render only this voice and range")
+                toolTipDescription: clipPanel.info + "\n" + qsTranslate("cantai", "Render only this voice and range")
                 onClicked: {
                     root.pinMenu()
                     clipPanel.render(true)
@@ -1958,11 +1990,46 @@ Item {
         }
         Column {
             id: extra
-            visible: clipPanel.action !== "" || clipPanel.showWarning
+            visible: clipPanel.expanded
             width: parent.width - 24
             x: 12
             y: clipPanel.below ? 41 : 8
             spacing: 6
+            Flow {
+                id: rangePicker
+                objectName: "cantaiRangePicker"
+                visible: clipPanel.ranges.length > 0
+                width: parent.width
+                spacing: 4
+                Repeater {
+                    model: clipPanel.ranges
+                    delegate: CantaiButton {
+                        required property int index
+                        required property var modelData
+                        readonly property string words: Array.from(modelData.syllables || []).join(" ")
+                        readonly property string label: modelData.span + " · " + (words || "#" + modelData.code.slice(0, 4))
+                        objectName: "cantaiRange" + modelData.code
+                        navigation.order: cantaiPanel.contentOrder + 13 + clipPanel.layers.length + index
+                        navigation.accessible.name: label + " · #" + modelData.code
+                        width: Math.min(rangePicker.width, implicitWidth)
+                        text: label
+                        accentButton: root.selectedCode === modelData.code
+                        enabled: !clipPanel.changedWords
+                        toolTipTitle: label + " · #" + modelData.code
+                        toolTipDescription: qsTranslate("cantai", "Select the fragment to preview or regenerate.")
+                        onClicked: function(mouse) { clipPanel.switchRange(modelData.code, !mouse) }
+                    }
+                }
+            }
+            LabelText {
+                visible: rangePicker.visible && !clipPanel.action && !clipPanel.showWarning
+                width: parent.width
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                text: clipPanel.link && clipPanel.link.partial
+                      ? qsTranslate("cantai", "Another take plays over part of this fragment.")
+                      : qsTranslate("cantai", "Select the fragment to preview or regenerate.")
+            }
             Flow {
                 width: parent.width
                 visible: clipPanel.inspecting
@@ -2093,7 +2160,7 @@ Item {
                 font.weight: Font.DemiBold
             }
             LabelText {
-                visible: !clipPanel.inspecting
+                visible: !clipPanel.inspecting && (!!clipPanel.action || clipPanel.showWarning)
                 width: parent.width
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone

@@ -979,5 +979,13 @@
         <source>Keep one non-empty entry per syllable.</source>
         <translation>Chaque syllabe doit contenir du texte.</translation>
     </message>
+    <message>
+        <source>Select the fragment to preview or regenerate.</source>
+        <translation>Choisissez le fragment à écouter ou à régénérer.</translation>
+    </message>
+    <message>
+        <source>Another take plays over part of this fragment.</source>
+        <translation>Une autre prise est prioritaire sur une partie de ce fragment.</translation>
+    </message>
 </context>
 </TS>

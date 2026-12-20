@@ -979,5 +979,13 @@
         <source>Keep one non-empty entry per syllable.</source>
         <translation>Cal un text per a cada síl·laba.</translation>
     </message>
+    <message>
+        <source>Select the fragment to preview or regenerate.</source>
+        <translation>Tria el fragment que vols escoltar o regenerar.</translation>
+    </message>
+    <message>
+        <source>Another take plays over part of this fragment.</source>
+        <translation>Una altra presa té prioritat en una part d’aquest fragment.</translation>
+    </message>
 </context>
 </TS>
