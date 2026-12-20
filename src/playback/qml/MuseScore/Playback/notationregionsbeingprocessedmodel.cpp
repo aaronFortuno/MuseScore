@@ -1291,6 +1291,41 @@ int NotationRegionsBeingProcessedModel::enqueueFragments(const QStringList& code
     return accepted;
 }
 
+void NotationRegionsBeingProcessedModel::renderPhrase(const QString& code)
+{
+    for (const auto& fragment : m_fragments) {
+        const auto row = fragment.toMap();
+        if (row.value("code").toString() != code) {
+            continue;
+        }
+        const auto members = row.value("phrase").toStringList();
+        if (members.isEmpty()) {
+            renderFragment(code, true, false, {}, {});
+            return;
+        }
+        // Capture every part before starting the first job. A rejected
+        // member must leave any previously queued work exactly as it was.
+        const auto before = m_queue.size();
+        if (!rendering()) {
+            m_failures.clear();
+        }
+        for (const auto& member : members) {
+            if (!appendRequest(member, true, false)) {
+                m_queue.erase(m_queue.begin() + before, m_queue.end());
+                emit jobChanged();
+                return;
+            }
+        }
+        if (m_rendering || m_nextJob.isActive()) {
+            emit jobChanged();
+        } else {
+            startNextJob();
+        }
+        return;
+    }
+    notice(QCoreApplication::translate("cantai", "Outdated fragment. Refresh the list."));
+}
+
 void NotationRegionsBeingProcessedModel::renderFragment(const QString& code, bool separate, bool skipOoh,
                                                        const QStringList& original, const QStringList& pronunciation)
 {
@@ -1876,6 +1911,10 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
     // A missing unique match is not evidence that sound is missing. Give the
     // user a target for a manual request even in unisons and empty caches.
     std::set<FragmentKey> selected;
+    std::set<FragmentKey> scorePhrases;
+    for (const auto& match : groups) {
+        scorePhrases.insert(match.first);
+    }
     QSettings prefs(favouritesPath(), QSettings::IniFormat);
     prefs.beginGroup("ranges/" + cacheId());
     const auto ranges = prefs.childKeys();
@@ -1898,7 +1937,7 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         int bar = -1;
         auto flush = [&]() {
             if (begin >= 0 && limit > begin) {
-                addRange(begin, limit);
+                scorePhrases.insert(addRange(begin, limit));
             }
             begin = -1;
         };
@@ -1963,6 +2002,8 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         }
     }
     prefs.endGroup();
+    std::map<VocalLine, std::vector<int>> phraseRows;
+    std::map<VocalLine, std::vector<int>> takeRows;
     for (const auto& pair : groups) {
         const auto& [from, line, to] = pair.first;
         const auto& [track, staff, voice] = line;
@@ -2027,6 +2068,13 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
             }
         }
         targets.push_back(std::move(t));
+        if (issue.isEmpty()) {
+            if (scorePhrases.count(pair.first)) {
+                phraseRows[line].push_back(int(m_fragments.size()));
+            } else if (!takes.empty()) {
+                takeRows[line].push_back(int(m_fragments.size()));
+            }
+        }
         m_locations.push_back({ track, from, to, localStaff, voice });
         m_fragments.push_back(QVariantMap{
             { "code", QString::fromLatin1(code) }, { "span", span }, { "name", name },
@@ -2037,6 +2085,44 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
             { "ink", notationConfiguration()->selectionColor(voice) },
             { "voice", voice + 1 }, { "requests", pair.second }, { "from", from }, { "to", to }
         });
+    }
+    // A recorded insert inside a single score phrase participates in its
+    // playback. Never grow a phrase through selection previews, adjacent
+    // phrases, other layers, or an ambiguous overlap between two phrases.
+    std::map<int, std::vector<int>> inserts;
+    for (const auto& [line, rows] : takeRows) {
+        for (int child : rows) {
+            const auto& part = m_locations.at(child);
+            int owner = -1;
+            for (int candidate : phraseRows[line]) {
+                const auto& phrase = m_locations.at(candidate);
+                if (phrase.from > part.from) {
+                    break;
+                }
+                if (phrase.to >= part.to) {
+                    if (owner >= 0) {
+                        owner = -1;
+                        break;
+                    }
+                    owner = candidate;
+                }
+            }
+            if (owner >= 0) {
+                inserts[owner].push_back(child);
+            }
+        }
+    }
+    for (auto& [owner, rows] : inserts) {
+        rows.insert(rows.begin(), owner);
+        QStringList members;
+        for (int row : rows) {
+            members.append(m_fragments.at(row).toMap().value("code").toString());
+        }
+        for (int row : rows) {
+            auto entry = m_fragments.at(row).toMap();
+            entry.insert("phrase", members);
+            m_fragments[row] = entry;
+        }
     }
     m_inventoryInfo = QCoreApplication::translate("cantai", "Segments without a unique link: %1").arg(unmatched);
     if (m_inventory->skipped) {

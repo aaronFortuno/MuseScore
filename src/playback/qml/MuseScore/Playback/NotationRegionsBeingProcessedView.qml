@@ -142,6 +142,17 @@ Item {
     property bool allStaves: false
     property var marked: []
     readonly property var positions: regionsModel.queuePositions
+    function phrasePosition(entry) {
+        if (!entry || !entry.phrase)
+            return entry ? positions[entry.code] : undefined
+        let first
+        for (const code of entry.phrase) {
+            const pos = positions[code]
+            if (pos !== undefined && (first === undefined || pos < first))
+                first = pos
+        }
+        return first
+    }
     readonly property color waitingInk: "#7441bf"
     readonly property color activeInk: "#00776e"
     property bool showExisting: false
@@ -222,7 +233,7 @@ Item {
         for (let i = 0; i < parts.length; ++i) {
             const box = parts[i].box
             const entry = rows[parts[i].row]
-            if (!entry || !onScreen(box))
+            if (!entry || !onScreen(box) || (!scoreBatch && entry.phrase && entry.phrase[0] !== entry.code))
                 continue
 
             const direction = entry.voice % 2 === 0 ? 1 : -1
@@ -504,7 +515,7 @@ Item {
                 required property var modelData
                 readonly property int row: modelData.row
                 readonly property var entry: root.entries[row] || null
-                readonly property bool chosen: row === root.chosen
+                readonly property bool chosen: row === root.chosen || (!!entry && !!entry.phrase && entry.phrase.includes(root.selectedCode))
                 readonly property var lane: root.lanes[index] || null
                 readonly property bool missing: !!entry && !!lane && !root.existing[entry.code] && !queued
                 function activate() {
@@ -512,16 +523,16 @@ Item {
                         root.openAt(index, true)
                     } else {
                         if (missing && !root.checking)
-                            regionsModel.enqueueFragments([entry.code])
+                            regionsModel.enqueueFragments(entry.phrase ? entry.phrase.filter(c => root.positions[c] === undefined) : [entry.code])
                         Qt.callLater(root.focusBatch)
                     }
                 }
                 readonly property var link: entry ? regionsModel.assignments[entry.code] : null
                 readonly property bool resolved: !!link
-                readonly property var position: entry ? root.positions[entry.code] : undefined
+                readonly property var position: root.scoreBatch && entry ? root.positions[entry.code] : root.phrasePosition(entry)
                 readonly property bool queued: position !== undefined
                 readonly property bool running: position === 0
-                readonly property bool outdated: !!entry && !resolved && !!regionsModel.outdated[entry.code]
+                readonly property bool outdated: !!entry && (entry.phrase || [entry.code]).some(c => !regionsModel.assignments[c] && !!regionsModel.outdated[c])
                 readonly property var place: root.placements[index] || null
                 readonly property bool pill: !!place && (place.pill || (queued && place.room >= root.pillWidth))
                 readonly property int voice: entry ? entry.voice : 1
@@ -532,7 +543,7 @@ Item {
                 width: modelData.box.width
                 height: modelData.box.height
                 z: chosen ? 2 : 1
-                visible: entry !== null && root.onScreen(modelData.box)
+                visible: !!entry && (root.scoreBatch || !entry.phrase || entry.phrase[0] === entry.code) && root.onScreen(modelData.box)
                 Rectangle {
                     id: batchTarget
                     objectName: "cantaiBatchTarget" + band.index
@@ -1637,18 +1648,21 @@ Item {
         objectName: "cantaiCard"
         z: 12
         readonly property var entry: root.entries[root.chosen] || null
-        // A shorter selection can coexist with the original phrase. Keep
-        // the range explicit, including when both start in the same bar.
+        readonly property bool grouped: !!entry && !!entry.phrase
+        readonly property bool canRenderPart: root.positions[root.selectedCode] === undefined
+        readonly property string phraseTitle: grouped ? qsTranslate("cantai", "New take for the whole phrase (%1 fragments)").arg(entry.phrase.length) : ""
         readonly property var ranges: {
             if (!root.audioOpen || !entry)
                 return []
+            if (grouped)
+                return root.entries.filter(e => entry.phrase.includes(e.code))
             const matches = root.entries.filter(e => !e.previewOnly && !e.rangeIssue
                 && e.staff === entry.staff && e.voice === entry.voice
                 && e.from < entry.to && entry.from < e.to
                 && (e.isolated || e.code === entry.code || !!regionsModel.assignments[e.code]))
             return matches.length > 1 ? matches : []
         }
-        readonly property bool expanded: !!action || showWarning || ranges.length > 0
+        readonly property bool expanded: !!action || showWarning || grouped
         function switchRange(code, keyboard) {
             if (code === root.selectedCode || changedWords)
                 return
@@ -1961,12 +1975,14 @@ Item {
                 id: renderButton
                 objectName: "cantaiRender"
                 icon: IconCode.UPDATE
-                enabled: root.positions[root.selectedCode] === undefined
-                toolTipTitle: qsTranslate("cantai", "New take")
-                toolTipDescription: clipPanel.info + "\n" + qsTranslate("cantai", "Render only this voice and range")
+                enabled: root.phrasePosition(clipPanel.entry) === undefined
+                toolTipTitle: clipPanel.grouped ? clipPanel.phraseTitle : qsTranslate("cantai", "New take")
+                toolTipDescription: clipPanel.grouped ? clipPanel.ranges.map(e => e.span).join(" · ")
+                                                    : clipPanel.info + "\n" + qsTranslate("cantai", "Render only this voice and range")
                 onClicked: {
                     root.pinMenu()
-                    clipPanel.render(true)
+                    clipPanel.closeAction()
+                    regionsModel.renderPhrase(root.selectedCode)
                 }
             }
             Bubble {
@@ -1995,10 +2011,17 @@ Item {
             x: 12
             y: clipPanel.below ? 41 : 8
             spacing: 6
+            LabelText {
+                visible: clipPanel.grouped && !clipPanel.action
+                width: parent.width
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                text: clipPanel.phraseTitle
+            }
             Flow {
                 id: rangePicker
                 objectName: "cantaiRangePicker"
-                visible: clipPanel.ranges.length > 0
+                visible: clipPanel.action === "render" && clipPanel.ranges.length > 0
                 width: parent.width
                 spacing: 4
                 Repeater {
@@ -2021,14 +2044,13 @@ Item {
                     }
                 }
             }
-            LabelText {
-                visible: rangePicker.visible && !clipPanel.action && !clipPanel.showWarning
-                width: parent.width
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-                text: clipPanel.link && clipPanel.link.partial
-                      ? qsTranslate("cantai", "Another take plays over part of this fragment.")
-                      : qsTranslate("cantai", "Select the fragment to preview or regenerate.")
+            CantaiButton {
+                objectName: "cantaiRenderPart"
+                navigation.order: clipPanel.actionOrder + 7
+                visible: rangePicker.visible && clipPanel.grouped && !clipPanel.changedWords
+                enabled: clipPanel.canRenderPart
+                text: qsTranslate("cantai", "New take for this fragment only")
+                onClicked: clipPanel.render(true)
             }
             Flow {
                 width: parent.width
@@ -2228,7 +2250,7 @@ Item {
                 objectName: "cantaiRenderLyrics"
                 navigation.order: clipPanel.actionOrder + 9
                 visible: clipPanel.changedWords
-                enabled: renderButton.enabled && clipPanel.validWords
+                enabled: clipPanel.canRenderPart && clipPanel.validWords
                 accentButton: true
                 text: qsTranslate("cantai", "New take with these lyrics")
                 onClicked: clipPanel.render(true, false, true)
@@ -2236,7 +2258,7 @@ Item {
             CantaiButton {
                 navigation.order: clipPanel.actionOrder + 10
                 visible: clipPanel.action === "render" && !!clipPanel.entry && clipPanel.entry.ooh
-                enabled: renderButton.enabled
+                enabled: clipPanel.canRenderPart
                 text: qsTranslate("cantai", "New take without the Ooh marking")
                 onClicked: clipPanel.render(true, true)
             }
@@ -2249,7 +2271,7 @@ Item {
                     objectName: "cantaiRetry"
                     navigation.order: clipPanel.actionOrder + 11
                     visible: clipPanel.action === "render"
-                    enabled: renderButton.enabled
+                    enabled: clipPanel.canRenderPart
                     text: qsTranslate("cantai", "Retry")
                     onClicked: clipPanel.render(false)
                 }

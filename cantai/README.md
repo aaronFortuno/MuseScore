@@ -1,12 +1,14 @@
-# Cantai Manager 0.21.3 · Windows x64
+# Cantai Manager 0.21.4 · Windows x64
 
 Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
 
-## Quan coincideixen dos fragments
+## Regenerar una frase completa
 
-Si una presa curta se superposa a una frase de la mateixa veu, la càpsula mostra els compassos i la lletra de cada fragment. Tria el que conté la síl·laba que vols corregir i prem **Nova presa**. El botó ressaltat indica quin fragment escoltaràs o enviaràs a la cua. Una presa més curta pot continuar sonant durant una part de la frase.
+Si una presa curta queda dins d’una sola frase de la mateixa veu i pentagrama, veuràs una única marca a la partitura. Prem la fletxa circular per generar tota la frase. El gestor prepara les peticions juntes i les processa en ordre, primer la frase i després les preses curtes. Si alguna petició no es pot preparar, el gestor no n’afegeix cap. El mode de lots continua demanant només els fragments sense àudio.
 
-Tria el fragment abans de canviar la grafia. Mentre hi hagi canvis al camp de lletra, el selector queda bloquejat per evitar perdre’ls. Si dues notes d’un acord comparteixen síl·laba, es tornen a sintetitzar juntes.
+Per corregir només una part, obre **Opcions de síntesi** amb la fletxa petita, tria els compassos i prem **Nova presa només d’aquest fragment**. També pots modificar la grafia. Les notes simultànies que comparteixen síl·laba es tornen a sintetitzar juntes. Cada fragment conserva les seves versions i les tries fixes.
+
+La cua mostra el progrés de cada petició. Si el motor en falla una o l’atures, es conserven les preses ja acabades. Pots repetir només la part pendent. Les seleccions temporals i els fragments que travessen diverses frases queden fora de l’agrupació automàtica.
 
 ## Quan una síl·laba sona malament
 

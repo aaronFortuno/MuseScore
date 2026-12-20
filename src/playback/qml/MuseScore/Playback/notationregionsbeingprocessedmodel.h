@@ -110,6 +110,7 @@ public:
     Q_INVOKABLE void toggleFavourite(const QString& id);
     Q_INVOKABLE bool selectRange(bool allStaves);
     Q_INVOKABLE int enqueueFragments(const QStringList& codes);
+    Q_INVOKABLE void renderPhrase(const QString& code);
     Q_INVOKABLE void renderFragment(const QString& code, bool separate, bool skipOoh, const QStringList& original,
                                     const QStringList& pronunciation);
     Q_INVOKABLE void trashClip(const QString& id, const QString& stamp);
