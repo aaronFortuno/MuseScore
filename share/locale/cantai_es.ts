@@ -984,10 +984,6 @@
         <translation>Elige el fragmento que quieres escuchar o regenerar.</translation>
     </message>
     <message>
-        <source>Another take plays over part of this fragment.</source>
-        <translation>Otra toma tiene prioridad en parte de este fragmento.</translation>
-    </message>
-    <message>
         <source>New take for the whole phrase (%1 fragments)</source>
         <translation>Nueva toma de toda la frase (%1 fragmentos)</translation>
     </message>

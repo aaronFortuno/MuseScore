@@ -984,10 +984,6 @@
         <translation>Tria el fragment que vols escoltar o regenerar.</translation>
     </message>
     <message>
-        <source>Another take plays over part of this fragment.</source>
-        <translation>Una altra presa té prioritat en una part d’aquest fragment.</translation>
-    </message>
-    <message>
         <source>New take for the whole phrase (%1 fragments)</source>
         <translation>Nova presa de tota la frase (%1 fragments)</translation>
     </message>
