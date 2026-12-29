@@ -1,8 +1,8 @@
-name: Cantai Windows x64
+name: Studio Personal Windows x64
 
 on:
   push:
-    branches: [cantai]
+    branches: [studio-personal]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.repository == 'aaronFortuno/MuseScore' && github.ref == 'refs/heads/cantai'
+    if: github.repository == 'aaronFortuno/MuseScore' && github.ref == 'refs/heads/studio-personal'
     runs-on: windows-2025
     timeout-minutes: 180
     env:
@@ -43,7 +43,7 @@ jobs:
           set "QTDIR=%QT_ROOT_DIR%"
           call cantai\Compila-Cantai.cmd
 
-      - name: Check the portable build and export a two-voice score
+      - name: Check the portable build, independent lyrics and barline styles
         id: verify
         run: |
           python cantai/framework.py check
