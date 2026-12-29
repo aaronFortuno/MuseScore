@@ -991,5 +991,25 @@
         <source>New take for this fragment only</source>
         <translation>Nouvelle prise de ce fragment uniquement</translation>
     </message>
+    <message>
+        <source>Span style</source>
+        <translation>Style de liaison entre portées</translation>
+    </message>
+    <message>
+        <source>Follow barline type</source>
+        <translation>Suivre le type de barre de mesure</translation>
+    </message>
+    <message>
+        <source>Solid</source>
+        <translation>Trait plein</translation>
+    </message>
+    <message>
+        <source>Dashed</source>
+        <translation>Tirets</translation>
+    </message>
+    <message>
+        <source>Dotted</source>
+        <translation>Pointillés</translation>
+    </message>
 </context>
 </TS>

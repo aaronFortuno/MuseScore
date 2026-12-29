@@ -130,7 +130,7 @@ Column {
 
     DropdownPropertyView {
         id: spanStyleSection
-        titleText: qsTrc("propertiespanel", "Span style")
+        titleText: qsTranslate("cantai", "Span style")
         propertyItem: root.model ? root.model.spanStyle : null
         visible: spanToNextStaffCheckBox.checked && propertyItem && propertyItem.isVisible
 
@@ -139,10 +139,10 @@ Column {
         navigationRowStart: spanToNextStaffCheckBox.navigation.row + 1
 
         model: [
-            { text: qsTrc("propertiespanel", "Follow barline type"), value: BarlineTypes.SPAN_DEFAULT },
-            { text: qsTrc("propertiespanel", "Solid"), value: BarlineTypes.SPAN_SOLID },
-            { text: qsTrc("propertiespanel", "Dashed"), value: BarlineTypes.SPAN_DASHED },
-            { text: qsTrc("propertiespanel", "Dotted"), value: BarlineTypes.SPAN_DOTTED }
+            { text: qsTranslate("cantai", "Follow barline type"), value: BarlineTypes.SPAN_DEFAULT },
+            { text: qsTranslate("cantai", "Solid"), value: BarlineTypes.SPAN_SOLID },
+            { text: qsTranslate("cantai", "Dashed"), value: BarlineTypes.SPAN_DASHED },
+            { text: qsTranslate("cantai", "Dotted"), value: BarlineTypes.SPAN_DOTTED }
         ]
     }
 

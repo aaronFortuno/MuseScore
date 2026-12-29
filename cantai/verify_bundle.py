@@ -21,6 +21,8 @@ def check_translations(app):
     for name in ("NotationRegionsBeingProcessedView.qml", "notationregionsbeingprocessedmodel.cpp",
                  "cantaiplayback.h", "cantaistorage.h", "../../../cantaiprocessing.h"):
         sources.update(json.loads(s) for s in calls.findall((playback / name).read_text(encoding="utf-8")))
+    barline_panel = repo / "src/propertiespanel/qml/MuseScore/PropertiesPanel/notation/barlines/BarlineSettings.qml"
+    sources.update(json.loads(s) for s in calls.findall(barline_panel.read_text(encoding="utf-8")))
     if not sources:
         raise ValueError("Missing Cantai translation sources")
 
@@ -53,21 +55,38 @@ def verify(directory):
                     raise ValueError(f"Invalid archive entry {name}")
             archive.extractall(root)
         app = root / NAME
-        for file in ("Obre-Cantai.cmd", "LLEGEIX-ME.md", "LICENSE.txt", SCORE + ".mscz"):
+        for file in ("Crea-drecera.cmd", "LLEGEIX-ME.md", "LICENSE.txt", SCORE + ".mscz"):
             if not (app / file).is_file():
                 raise ValueError(f"Missing file {file}")
         check_translations(app)
+        fixture = app / "Barlines.mscx"
+        saved = root / "barlines.mscz"
         out = root / "score.musicxml"
         jobs = root / "jobs.json"
-        jobs.write_text(json.dumps([{"in": str(app / (SCORE + ".mscz")), "out": [str(out)]}]), encoding="utf-8")
-        env = dict(os.environ, CM_CANTAI_MANUAL="1", APPDATA=str(root / "roaming"),
+        jobs.write_text(json.dumps([{"in": str(app / (SCORE + ".mscz")), "out": [str(out)]},
+                                    {"in": str(fixture), "out": [str(saved)]}]), encoding="utf-8")
+        env = dict(os.environ, APPDATA=str(root / "roaming"),
                    LOCALAPPDATA=str(root / "local"))
-        for key in ("QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "QML_IMPORT_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH"):
+        for key in ("CM_CANTAI_MANUAL", "QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "QML_IMPORT_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH"):
             env.pop(key, None)
         env["PATH"] = os.pathsep.join(str(Path(os.environ["SystemRoot"]) / part) for part in ("System32", ""))
         subprocess.run([str(app / "bin/MuseScoreStudio5.exe"), "--user-data-dir", str(root / "profile"),
                         "--audio-output-disabled", "true", "-j", str(jobs)], cwd=app / "bin",
                        env=env, check=True, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW)
+        with zipfile.ZipFile(saved) as archive:
+            xml = next(name for name in archive.namelist() if name.endswith(".mscx") and "/" not in name)
+            exported = ET.fromstring(archive.read(xml))
+
+        def styles(score):
+            return [(staff.get("id"), i, bar.findtext("spanStyle"))
+                    for staff in score.findall("./Score/Staff")
+                    for i, measure in enumerate(staff.findall("Measure"))
+                    for bar in measure.iter("BarLine") if bar.findtext("spanStyle")]
+
+        expected = styles(ET.parse(fixture).getroot())
+        if not {"dotted", "dashed"}.issubset({s[2] for s in expected}) or styles(exported) != expected:
+            raise ValueError(f"Barline connection styles changed: {expected} -> {styles(exported)}")
+        print("Barline connections preserved:", len(expected))
         doc = ET.parse(out)
         lyrics = [e.text for e in doc.findall("part/measure[5]/note/lyric/text")]
         if len(doc.findall("part/measure")) != 8 or lyrics != ["Can", "ta", "Vo", "la"]:

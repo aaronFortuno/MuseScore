@@ -1,6 +1,15 @@
-# Cantai Manager 0.21.4 · Windows x64
+# MuseScore Studio Personal · Cantai 0.21.4 · Windows x64
 
-Versió experimental de MuseScore Studio 5 per treballar amb síntesi vocal local. [Branca del projecte](https://github.com/aaronFortuno/MuseScore/tree/cantai). Les millores d'aquesta branca són independents del [PR de lletres per veu](https://github.com/musescore/MuseScore/pull/36141).
+Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Ús diari
+
+1. Extreu el ZIP complet a una carpeta estable i tanca les altres instàncies de MuseScore Studio 5.
+2. Obre `bin\MuseScoreStudio5.exe` directament. Per crear la icona **MuseScore Studio - Cantai** a l’escriptori, executa una vegada `Crea-drecera.cmd` o crea una drecera de Windows a l’executable. Conserva l’executable al costat de les biblioteques.
+3. En obrir el programa, Cantai comença en mode manual. El perfil, les preferències i la memòria cau es comparteixen amb la versió de desenvolupament de MuseScore Studio 5. No s’associen els fitxers de partitura a aquesta versió.
+4. Per provar els estils, obre `Barlines.mscx`. Selecciona una barra de compàs normal, discontínua o de punts. A **Propietats**, activa la connexió amb el pentagrama següent i tria **Estil de connexió**. Pots mantenir el tipus de la barra o aplicar una línia contínua, discontínua o de punts només entre pentagrames.
+
+Desa una còpia de les obres abans d’editar-les. Altres versions poden ignorar la propietat `spanStyle` o perdre-la quan tornis a desar. Si comparteixes la partitura i vols conservar l’aspecte, exporta també un PDF.
 
 ## Regenerar una frase completa
 
@@ -67,12 +76,12 @@ La 0.19.1 corregeix la vinculació de preses amb una consonant final després d�
 ## Prova amb el ZIP de Windows
 
 1. Instal·la MuseHub, MuseSounds i Cantai amb el teu compte. Comprova que tinguis disponible la veu *Ottetto: Choir Sopranos* i el motor local.
-2. Extreu tot el ZIP a una carpeta nova. Tanca les altres instàncies de MuseScore Studio 5 i executa **Obre-Cantai.cmd**. Conserva el nom de l'executable.
+2. Extreu tot el ZIP a una carpeta nova. Tanca les altres instàncies de MuseScore Studio 5 i obre **bin\MuseScoreStudio5.exe**. Conserva el nom de l'executable.
 3. Obre **T12-L-01-independent.mscz**. Si cal, assigna la veu de Cantai al mesclador. Activa **Cantai** i comprova que el mode sigui **Manual**.
 4. Demana una presa del fragment del compàs 5. La veu superior té «Can-ta» i la inferior «Vo-la». Comprova el resultat al menú i després en la reproducció conjunta. El resultat sonor amb el motor real està pendent de validació.
 5. Torna a obrir la mateixa partitura i comprova el vincle. Prova una segona presa, escolta les dues i protegeix la que prefereixis abans de revisar **Àudios**.
 
-En mode manual, un fragment sense presa vinculada pot quedar mut, també a l'exportació. El llançador desactiva el processament automàtic en segon pla i aquesta preferència es pot conservar al perfil de MuseScore 5. Les versions poden compartir configuració i memòria cau. Treballa amb còpies i evita la neteja per lots fins que hagis comprovat què està vinculat.
+En mode manual, un fragment sense presa vinculada pot quedar mut, també a l'exportació. El programa desactiva el processament automàtic en segon pla i aquesta preferència es pot conservar al perfil de MuseScore 5. Les versions poden compartir configuració i memòria cau. Treballa amb còpies i evita la neteja per lots fins que hagis comprovat què està vinculat.
 
 El ZIP d'ús personal conté el programa compilat i la prova sintètica. Les veus, les llicències de Cantai, les preses i els vincles locals no es transfereixen. El botó **Download ZIP** del repositori només descarrega codi font i no inicialitza els submòduls.
 
@@ -149,9 +158,9 @@ Per provar-ho, demana A, B i C durant la reproducció. Mentre A està activa, av
 
 ## Descàrregues de Windows
 
-Cada actualització de la branca `cantai` del fork demana una compilació de Windows x64 a [GitHub Actions](https://github.com/aaronFortuno/MuseScore/actions/workflows/cantai-windows.yml?query=branch%3Acantai). Amb la sessió iniciada a GitHub, obre l'última execució verda i descarrega el ZIP des del resum. Els paquets de proves es conserven fins a 30 dies. Si una compilació nova falla, continua disponible l'anterior mentre no hagi caducat.
+Cada actualització de la branca `studio-personal` del fork demana una compilació de Windows x64 a [GitHub Actions](https://github.com/aaronFortuno/MuseScore/actions/workflows/cantai-windows.yml?query=branch%3Astudio-personal). Amb la sessió iniciada a GitHub, obre l'última execució verda i descarrega el ZIP des del resum. Els paquets de proves es conserven fins a 30 dies. Si una compilació nova falla, continua disponible l'anterior mentre no hagi caducat.
 
-Abans de publicar el ZIP, el flux l'extreu en una carpeta temporal i exporta la prova de dues veus a MusicXML amb el programa del paquet. Comprova els vuit compassos i les síl·labes del compàs 5. Per repetir aquesta comprovació localment, executa `python cantai/verify_bundle.py build-cantai`. Aquesta prova no requereix llicència de Cantai ni avalua el resultat sonor.
+Abans de publicar el ZIP, el flux l'extreu en una carpeta temporal i exporta la prova de dues veus a MusicXML amb el programa del paquet. També desa la prova de barres en format MSCZ i comprova els estils per pentagrama i compàs. Comprova els vuit compassos i les síl·labes del compàs 5. Per repetir aquesta comprovació localment, executa `python cantai/verify_bundle.py build-cantai`. Aquesta prova no requereix llicència de Cantai ni avalua el resultat sonor.
 
 ## Compilació des del codi
 
@@ -160,7 +169,7 @@ La base és MuseScore `e32154cc04`, amb el submòdul muse `c9eeeaba0a`. Els canv
 Per a Windows x64, prepara Git, Python 3.10 o posterior, Visual Studio 2022 amb C++ i l'SDK de Windows, Qt MSVC x64 (localment 6.10.2 amb Qt5Compat, NetworkAuth, ShaderTools i WebSockets), CMake i Ninja. Fes servir un camí curt. Des de la consola x64 de Visual Studio, amb accés a Internet per a les dependències, executa:
 
 ```bat
-git clone --branch cantai --single-branch --recurse-submodules https://github.com/aaronFortuno/MuseScore.git MuseScore-Cantai
+git clone --branch studio-personal --single-branch --recurse-submodules https://github.com/aaronFortuno/MuseScore.git MuseScore-Cantai
 cd MuseScore-Cantai
 set "QTDIR=C:\Qt\6.10.2\msvc2022_64"
 cantai\Compila-Cantai.cmd
@@ -179,7 +188,7 @@ cantai\Compila-Cantai.cmd
 
 - `python cantai/framework.py check` verifica els sis fitxers del motor reproduïts localment.
 - `python cantai/framework.py save` actualitza el pedaç a partir dels fitxers de Cantai del submòdul. Revisa el diff abans de fer commit. Afegeix explícitament al codi de l'script els fitxers nous si s'amplia l'abast.
-- Per a la còpia local ja compilada, executa `python cm-source/cantai/package.py cm-install` des de la carpeta de treball. Utilitza una instal·lació dedicada sense dades personals.
+- Per a la còpia local ja compilada, executa `python cm-source/cantai/package.py studio-install` des de la carpeta de treball. Utilitza una instal·lació dedicada sense dades personals.
 - Conserva aquesta branca separada de les contribucions a MuseScore. No pugis memòries cau, perfils, partitures de treball o compilacions al codi font.
 
 ## Seguiment

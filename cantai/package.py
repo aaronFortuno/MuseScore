@@ -7,7 +7,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 VERSION = "0.21.4"
-NAME = f"Cantai-Manager-{VERSION}-Windows-x64"
+NAME = f"MuseScore-Studio-Personal-{VERSION}-Windows-x64"
 SCORE = "T12-L-01-independent"
 FOLDERS = {"bin", "extensions", "licenses", "locale", "plugins", "sound",
            "styles", "tables", "templates", "wallpapers", "workspaces"}
@@ -22,7 +22,7 @@ def package(install):
             raise SystemExit("Missing runtime file: " + path)
     output = install.parent / (NAME + ".zip")
     temp = output.with_suffix(".zip.tmp")
-    launcher = (HERE / "Obre-Cantai.cmd").read_text(encoding="utf-8").replace("\n", "\r\n")
+    launcher = (HERE / "Crea-drecera.cmd").read_text(encoding="utf-8").replace("\n", "\r\n")
     sample = io.BytesIO()
     with zipfile.ZipFile(sample, "w", zipfile.ZIP_DEFLATED) as score:
         for path in ("META-INF/container.xml", SCORE + ".mscx", "audiosettings.json"):
@@ -40,7 +40,8 @@ def package(install):
                 if file.suffix.lower() in {".wav", ".mscz", ".bak", ".pdb", ".ini", ".log", ".tmp"}:
                     raise SystemExit("Unexpected file in installation: " + path)
                 archive.write(file, NAME + "/" + path)
-        archive.writestr(NAME + "/Obre-Cantai.cmd", launcher.encode())
+        archive.writestr(NAME + "/Crea-drecera.cmd", launcher.encode())
+        archive.write(HERE.parent / "src/engraving/tests/barline_data/barline-span-style.mscx", NAME + "/Barlines.mscx")
         archive.writestr(NAME + "/" + SCORE + ".mscz", sample.getvalue())
         archive.write(HERE / "README.md", NAME + "/LLEGEIX-ME.md")
         archive.write(HERE.parent / "LICENSE.txt", NAME + "/LICENSE.txt")

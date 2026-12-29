@@ -87,6 +87,12 @@ int main(int argc, char** argv)
 
     app_init_qrc();
 
+    // The personal build also starts from Explorer, without Obre-Cantai.cmd.
+    // Set the default before audio initialization and keep explicit overrides.
+    if (!qEnvironmentVariableIsSet("CM_CANTAI_MANUAL")) {
+        qputenv("CM_CANTAI_MANUAL", "1");
+    }
+
     qputenv("QT_STYLE_OVERRIDE", "Fusion");
     qputenv("QML_DISABLE_DISK_CACHE", "true");
 

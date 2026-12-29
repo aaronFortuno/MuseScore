@@ -1,6 +1,6 @@
-> **Cantai Manager 0.21.4 · Windows x64** · [Guia de proves, compilació i actualitzacions](cantai/README.md)
+> **MuseScore Studio Personal · Windows x64** · [Guia d’instal·lació i ús](cantai/README.md)
 >
-> Experimental fork for local Cantai rendering in MuseScore Studio 5. Build with `cantai/Compila-Cantai.cmd` to include the audio engine changes. The upstream project follows below.
+> Personal integration of Cantai Manager and independent barline connection styles. Build with `cantai/Compila-Cantai.cmd` to include the audio engine changes. Launch `bin/MuseScoreStudio5.exe` directly. The upstream project follows below.
 
 # ![MuseScore Studio](share/icons/musescore_logo_full.png)
 
