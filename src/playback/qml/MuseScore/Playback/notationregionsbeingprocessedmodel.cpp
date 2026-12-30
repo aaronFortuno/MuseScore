@@ -1488,7 +1488,7 @@ void NotationRegionsBeingProcessedModel::startNextJob()
         m_retry->label += QStringLiteral(" · ") + QCoreApplication::translate("cantai", "Without Ooh");
     }
     m_jobFolder.clear();
-    const auto scoreContent = cantai::contentKey(passage);
+    const auto scoreContent = cantai::scoreContent(passage);
     if (!cantai::prepareSyllables(passage)) {
         finishJob(QCoreApplication::translate("cantai", "Check the syllables and reopen the fragment."));
         return;
@@ -1501,7 +1501,8 @@ void NotationRegionsBeingProcessedModel::startNextJob()
         QStringList ids = prefs.value(key).toStringList();
         ids.prepend(m_jobFolder);
         prefs.setValue(key, ids);
-        prefs.setValue("content/" + m_jobFolder, scoreContent);
+        prefs.setValue("content/" + m_jobFolder, scoreContent.key());
+        prefs.setValue("timing/" + m_jobFolder, scoreContent.timing());
         if (!passage.pronunciation.isEmpty()) {
             prefs.setValue("pronunciation/" + m_jobFolder, true);
         }
@@ -2094,15 +2095,17 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         }
         const auto choice = prefs.value(selectedKey(cacheId(), tag)).toString();
         const auto layer = muse::mpe::makeLayerIdx(staff, voice);
-        cantai::Target t { tag, layer, fingerprints[layer], takes, choice, {}, m_phraseIndices.at(tag), {}, {} };
+        cantai::Target t { tag, layer, fingerprints[layer], takes, choice, {}, m_phraseIndices.at(tag), {}, {}, {}, {} };
         QStringList words;
         if (!takes.empty()) {
             const auto passage = cantai::extract(play->trackPlaybackData(track), staff, voice, from, to,
                                                   [play](double time) { return int(play->secToTick(time)); });
-            t.content = cantai::contentKey(passage);
+            t.events = cantai::scoreContent(passage);
+            t.content = t.events.key();
             words = cantai::syllables(passage);
             for (const auto& take : takes) {
                 t.recorded[take] = prefs.value("content/" + take).toString();
+                t.timings[take] = prefs.value("timing/" + take).toByteArray();
             }
         }
         for (const auto& note : lines.at(line)) {
@@ -2195,13 +2198,21 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         m_withAudio = prepared.withAudio;
         m_outdated = prepared.stale;
         const auto doc = documentId();
-        if (!prepared.observed.isEmpty() || (!doc.isEmpty() && !m_fragments.isEmpty())) {
+        if (!prepared.observed.isEmpty() || !prepared.verifiedTimings.isEmpty() || (!doc.isEmpty() && !m_fragments.isEmpty())) {
             QSettings storage(favouritesPath(), QSettings::IniFormat);
             if (!doc.isEmpty()) {
                 const auto key = "documents/" + eid + "/" + doc;
                 const auto name = projectSession()->masterNotation()->masterScore()->fileInfo()->fileName(false).toString().toQString();
                 if (storage.value(key).toString() != name) {
                     storage.setValue(key, name);
+                }
+            }
+            // Backfill only after a successful match. Never overwrite the
+            // original score fingerprint, selection or snapshot on a shift.
+            for (auto it = prepared.verifiedTimings.cbegin(); it != prepared.verifiedTimings.cend(); ++it) {
+                const auto key = "timing/" + it.key();
+                if (!storage.contains(key)) {
+                    storage.setValue(key, it.value());
                 }
             }
             for (auto it = prepared.observed.cbegin(); it != prepared.observed.cend(); ++it) {

@@ -19,6 +19,8 @@ struct Target {
     std::vector<size_t> indices;
     QString content;
     QMap<QString, QString> recorded;
+    ScoreContent events;
+    QMap<QString, QByteArray> timings;
 };
 
 // Only share immutable samples from the previous plan, never its placement,
@@ -35,6 +37,7 @@ struct Prepared {
     QVariantMap withAudio;
     QVariantMap stale;
     QMap<QString, QString> observed;
+    QMap<QString, QByteArray> verifiedTimings;
 };
 
 inline QString waveId(const Wave& w)
@@ -131,6 +134,7 @@ struct TakeResult {
     std::vector<Wave> waves;
     QString warning;
     bool inferredGlide = false;
+    QByteArray verifiedTiming;
 };
 
 inline QString takeWarning(TakeIssue issue)
@@ -160,7 +164,7 @@ inline QString takeWarning(TakeIssue issue)
     return {};
 }
 
-// Require all notes at the recorded position. The passage ID alone survives edits.
+// A score range alone cannot prove that the notes and lyrics stayed the same.
 inline TakeResult matchingTake(const Target& t, const QString& take, const QString& chunks)
 {
     const auto files = isolatedWaves({ take }, chunks);
@@ -169,14 +173,19 @@ inline TakeResult matchingTake(const Target& t, const QString& take, const QStri
         return {};
     }
     const auto recorded = t.recorded.value(take);
+    const auto path = takePath(take, chunks);
+    auto inv = readPrepared(QDir::cleanPath(path + "/../prepared"));
+    TakeResult result;
     auto issue = checkContent(recorded, t.content);
+    if (issue != TakeIssue::Ready && !t.events.notes.isEmpty() && !inv.phrases.empty()) {
+        issue = alignTake(inv, t.events, recorded, t.timings.value(take), result.verifiedTiming);
+    } else if (issue == TakeIssue::Ready && !t.events.notes.isEmpty() && t.timings.value(take).isEmpty()) {
+        result.verifiedTiming = t.events.timing();
+    }
     if (issue != TakeIssue::Ready) {
         return { {}, takeWarning(issue) };
     }
-    const auto path = takePath(take, chunks);
-    const auto inv = readPrepared(QDir::cleanPath(path + "/../prepared"));
-    const bool sameContent = !t.content.isEmpty() && recorded == t.content;
-    TakeResult result;
+    const bool sameContent = !t.content.isEmpty() && !recorded.isEmpty();
     result.inferredGlide = std::any_of(inv.phrases.begin(), inv.phrases.end(), [](const Phrase& p) {
         return p.inferredGlide;
     });
@@ -283,6 +292,9 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
             if (t.recorded.value(take).isEmpty() && !t.content.isEmpty()) {
                 // Pre-0.8: the melody matches, but original lyrics are unavailable.
                 out.observed[take] = t.content;
+            }
+            if (!result.verifiedTiming.isEmpty()) {
+                out.verifiedTimings[take] = result.verifiedTiming;
             }
             // A short y/w can also be syllabic. Prefer a direct match when
             // available. Keep both sets in request order for explicit choices.

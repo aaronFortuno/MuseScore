@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -282,6 +283,128 @@ inline TakeIssue checkContent(const QString& recorded, const QString& current)
             return TakeIssue::Range;
         }
         return recorded.section('/', 0, 0) == current.section('/', 0, 0) ? TakeIssue::Lyrics : TakeIssue::Notes;
+    }
+    return TakeIssue::Ready;
+}
+
+// Preserve the original fingerprint format for choices, snapshots and older
+// versions. The extra timing record contains no lyrics or audio.
+struct ScoreContent {
+    QJsonArray notes; // nominal start (us), duration (us), pitch
+    QJsonArray words; // nominal start (us), text, continuation
+
+    QString key() const
+    {
+        if (notes.isEmpty()) {
+            return {};
+        }
+        auto digest = [](const QJsonArray& list) {
+            return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(list).toJson(QJsonDocument::Compact),
+                                                               QCryptographicHash::Sha256).toHex());
+        };
+        return digest(notes) + '/' + digest(words);
+    }
+
+    qint64 origin() const
+    {
+        qint64 first = notes.first().toArray().at(0).toInteger();
+        for (const auto& note : notes) {
+            first = std::min(first, note.toArray().at(0).toInteger());
+        }
+        return first;
+    }
+
+    QByteArray timing() const
+    {
+        QJsonArray times;
+        for (const auto& note : notes) {
+            const auto row = note.toArray();
+            times.append(row.at(0));
+            times.append(row.at(1));
+        }
+        for (const auto& word : words) {
+            times.append(word.toArray().at(0));
+        }
+        return QJsonDocument(times).toJson(QJsonDocument::Compact);
+    }
+};
+
+// Only for a known isolated take of this exact score range and vocal line.
+// Validate all note and syllable times under ONE translation, then demand
+// the original fingerprint with the current pitches, text and hyphens.
+inline TakeIssue alignTake(Inventory& inv, const ScoreContent& current, const QString& recorded,
+                           const QByteArray& savedTiming, QByteArray& verifiedTiming)
+{
+    if (recorded.isEmpty() || current.notes.isEmpty() || inv.phrases.empty()) {
+        return TakeIssue::Range;
+    }
+    const auto times = QJsonDocument::fromJson(savedTiming).array();
+    const auto first = std::min_element(inv.phrases.begin(), inv.phrases.end(), [](const Phrase& a, const Phrase& b) {
+        return a.offset < b.offset;
+    });
+    // Before 0.21.7 the prepared request is the only source of the original
+    // onset. In that case shift exactly, without changing internal timing.
+    const bool legacy = savedTiming.isEmpty();
+    if (!legacy && times.size() < 2 * current.notes.size()) {
+        return TakeIssue::Notes;
+    }
+    auto anchor = qRound64(first->offset * 1e6);
+    if (!legacy) {
+        anchor = times.at(0).toInteger(-1);
+        for (qsizetype j = 1; j < current.notes.size(); ++j) {
+            anchor = std::min(anchor, times.at(2 * j).toInteger(-1));
+        }
+    }
+    if (anchor < 0 || anchor > 86400000000LL) {
+        return TakeIssue::Range;
+    }
+    const auto delta = current.origin() - anchor;
+    ScoreContent projected;
+    qsizetype i = 0;
+    // Rounding two absolute playback timestamps to microseconds can change
+    // their difference by one unit, even for an unchanged score duration.
+    auto restore = [&](QJsonArray& row, int field, qint64 translation) {
+        const auto value = row.at(field).toInteger() - translation;
+        const auto original = legacy ? value : times.at(i++).toInteger(-1);
+        if (original < 0 || std::abs(double(value) - double(original)) > 2.0) {
+            return false;
+        }
+        row[field] = original;
+        return true;
+    };
+    for (const auto& note : current.notes) {
+        auto row = note.toArray();
+        if (!restore(row, 0, delta) || !restore(row, 1, 0)) {
+            return TakeIssue::Notes;
+        }
+        projected.notes.append(row);
+    }
+    if (!legacy && times.size() != i + current.words.size()) {
+        return TakeIssue::Lyrics;
+    }
+    for (const auto& word : current.words) {
+        auto row = word.toArray();
+        if (!restore(row, 0, delta)) {
+            return TakeIssue::Lyrics;
+        }
+        projected.words.append(row);
+    }
+    const auto issue = checkContent(recorded, projected.key());
+    if (issue != TakeIssue::Ready) {
+        return issue;
+    }
+    // Move only this temporary copy. Keep the gaps between split phrases
+    // and the offsets of simultaneous lines. Do not edit the WAV or JSON.
+    const double seconds = delta / 1e6;
+    for (auto& phrase : inv.phrases) {
+        phrase.offset += seconds;
+        for (auto& note : phrase.notes) {
+            note.start += seconds;
+            note.end += seconds;
+        }
+    }
+    if (legacy) {
+        verifiedTiming = projected.timing();
     }
     return TakeIssue::Ready;
 }

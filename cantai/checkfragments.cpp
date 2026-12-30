@@ -83,6 +83,66 @@ static bool checkDiagnostics()
     return expect(TakeIssue::Ready) && checkWave(inv, {}, true, 44100, 100) == TakeIssue::Range;
 }
 
+// A pause before a passage moves every note and word by the same amount.
+// Keep exact compatibility with absolute fingerprints recorded before 0.21.7.
+static bool checkEarlierPause()
+{
+    auto events = [](int start, int second = 1500000, const char* text = "la", bool hyphen = true) {
+        ScoreContent data;
+        data.notes = QJsonArray { QJsonArray { start, 1000000, 60 }, QJsonArray { start + second, 500000, 62 } };
+        data.words = QJsonArray { QJsonArray { start, "so", hyphen }, QJsonArray { start + 1500000, text, false } };
+        return data;
+    };
+    const auto original = events(3000000);
+    const auto recorded = original.key();
+    const auto timing = original.timing();
+    Inventory inv;
+    Phrase a, b;
+    a.offset = 3.0;
+    a.notes = { { 3, 4, 60 } };
+    a.request = "1";
+    b.offset = 4.5;
+    b.notes = { { 4.5, 5, 62 } };
+    b.request = "1";
+    inv.phrases = { b, a }; // the first file need not be the earliest phrase
+    const auto moved = events(5750000);
+    QByteArray learned;
+    auto aligned = inv;
+    if (moved.key() == recorded || alignTake(aligned, moved, recorded, {}, learned) != TakeIssue::Ready
+        || learned != timing || aligned.phrases[1].offset != 5.75 || aligned.phrases[0].offset != 7.25) {
+        return false;
+    }
+    const std::vector<Note> notes { { 5.75, 6.75, 60 }, { 7.25, 7.75, 62 } };
+    std::vector<PhrasePart> parts { { 1, { 0 } }, { 0, { 1 } } };
+    if (!coversNotes(parts, aligned, notes, true)) {
+        return false;
+    }
+    auto earlier = inv;
+    QByteArray unused;
+    if (alignTake(earlier, events(500000, 1500001), recorded, timing, unused) != TakeIssue::Ready
+        || earlier.phrases[1].notes.front().start != 0.5 || earlier.phrases[0].notes.front().end != 2.5) {
+        return false;
+    }
+    auto pitch = moved;
+    pitch.notes[0] = QJsonArray { 5750000, 1000000, 65 };
+    auto held = moved;
+    held.notes[0] = QJsonArray { 5750000, 1200000, 60 };
+    auto missingWord = moved;
+    missingWord.words.removeLast();
+    auto lateWord = moved;
+    lateWord.words[1] = QJsonArray { 7400000, "la", false };
+    return alignTake(inv, pitch, recorded, timing, unused) == TakeIssue::Notes
+           && alignTake(inv, held, recorded, timing, unused) == TakeIssue::Notes
+           && alignTake(inv, events(5750000, 1510000), recorded, timing, unused) == TakeIssue::Notes
+           && alignTake(inv, events(5750000, 1500000, "le"), recorded, {}, unused) == TakeIssue::Lyrics
+           && alignTake(inv, events(5750000, 1500000, "la", false), recorded, timing, unused) == TakeIssue::Lyrics
+           && alignTake(inv, missingWord, recorded, timing, unused) == TakeIssue::Lyrics
+           && alignTake(inv, lateWord, recorded, timing, unused) == TakeIssue::Lyrics
+           && alignTake(inv, moved, {}, timing, unused) == TakeIssue::Range
+           && alignTake(inv, moved, recorded, "invalid", unused) != TakeIssue::Ready
+           && inv.phrases[1].offset == 3 && inv.phrases[0].offset == 4.5;
+}
+
 static bool checkLayerTiming()
 {
     QTemporaryDir dir;
@@ -383,6 +443,10 @@ int main()
     interiorBreath[1].breath = true;
     if (!checkDivisi() || !checkInternalBreath()) {
         std::fprintf(stderr, "Cantai divisi or internal breath check failed\n");
+        return 1;
+    }
+    if (!checkEarlierPause()) {
+        std::fprintf(stderr, "Cantai earlier pause or internal edit check failed\n");
         return 1;
     }
     if (!checkLayerTiming() || !checkSplit()) {

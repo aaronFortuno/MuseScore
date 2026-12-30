@@ -545,7 +545,7 @@ Item {
                 readonly property var position: root.scoreBatch && entry ? root.positions[entry.code] : root.phrasePosition(entry)
                 readonly property bool queued: position !== undefined
                 readonly property bool running: position === 0
-                readonly property bool outdated: !!entry && (entry.phrase || [entry.code]).some(c => !regionsModel.assignments[c] && !!regionsModel.outdated[c])
+                readonly property bool outdated: !root.checking && !!entry && (entry.phrase || [entry.code]).some(c => !regionsModel.assignments[c] && !!regionsModel.outdated[c])
                 readonly property var place: root.placements[index] || null
                 readonly property bool pill: !!place && (place.pill || (queued && place.room >= root.pillWidth))
                 readonly property int voice: entry ? entry.voice : 1
@@ -1715,7 +1715,7 @@ Item {
         property string alternativeStamp: ""
         property int page: 0
         readonly property var link: regionsModel.assignments[root.selectedCode] || null
-        readonly property string warning: regionsModel.outdated[root.selectedCode] || ""
+        readonly property string warning: root.checking ? "" : regionsModel.outdated[root.selectedCode] || ""
         readonly property var versions: {
             const groups = []
             const byId = {}

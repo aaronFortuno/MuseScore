@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include "mpe/events.h"
-#include <QCryptographicHash>
+#include "cantaifragments.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <algorithm>
@@ -67,29 +67,30 @@ inline bool prepareSyllables(Passage& passage)
 
 // Hash the score as written, independently of per-take pronunciation.
 // Separate lyrics from pitches and timings to explain a mismatch.
-inline QString contentKey(const Passage& passage)
+inline ScoreContent scoreContent(const Passage& passage)
 {
     if (!passage.count || passage.crossesBoundary || passage.repeated) {
         return {};
     }
-    QJsonArray notes, words;
+    ScoreContent result;
     for (const auto& bucket : passage.data.originEvents) {
         for (const auto& e : bucket.second) {
             if (const auto* n = std::get_if<muse::mpe::NoteEvent>(&e)) {
                 const auto& a = n->arrangementCtx();
-                notes.append(QJsonArray{ double(a.nominalTimestamp), double(a.nominalDuration),
-                                         double(n->pitchCtx().nominalPitchLevel) });
+                result.notes.append(QJsonArray{ double(a.nominalTimestamp), double(a.nominalDuration),
+                                                double(n->pitchCtx().nominalPitchLevel) });
             } else if (const auto* word = std::get_if<muse::mpe::SyllableEvent>(&e)) {
-                words.append(QJsonArray{ double(bucket.first), word->text.toQString(),
-                                         word->flags.testFlag(muse::mpe::SyllableEvent::HyphenedToNext) });
+                result.words.append(QJsonArray{ double(bucket.first), word->text.toQString(),
+                                                word->flags.testFlag(muse::mpe::SyllableEvent::HyphenedToNext) });
             }
         }
     }
-    auto digest = [](const QJsonArray& list) {
-        return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(list).toJson(QJsonDocument::Compact),
-                                                           QCryptographicHash::Sha256).toHex());
-    };
-    return digest(notes) + '/' + digest(words);
+    return result;
+}
+
+inline QString contentKey(const Passage& passage)
+{
+    return scoreContent(passage).key();
 }
 
 template<typename TickAt>

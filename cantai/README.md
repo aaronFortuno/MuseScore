@@ -1,6 +1,14 @@
-# MuseScore Studio Personal · Cantai 0.21.6 · Windows x64
+# MuseScore Studio Personal · Cantai 0.21.7 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.21.7
+
+Quan un calderó, una pausa o un canvi de tempo anterior desplaça una frase sencera, el gestor torna a comprovar les preses manuals del mateix interval i veu. Si només ha canviat el moment d’entrada, col·loca els WAV a la posició nova. No envia peticions a Cantai. L’avís de fragment desactualitzat apareix un cop feta la comprovació.
+
+- Els intervals entre notes, les durades, les altures, la lletra, la posició de les síl·labes i els guionets es comproven dins del fragment. Es manté el desfasament entre les parts d’una presa dividida.
+- Les preses antigues es comproven amb l’entrada original de les dades de síntesi. Quan el vincle es verifica, el gestor desa els temps per poder distingir un desplaçament dels arrodoniments del rellotge de reproducció. Conserva la tria, l’empremta original i els fitxers d’àudio.
+- Si l’interval escrit canvia, falten dades o no es pot verificar la coincidència, el gestor no trasllada la presa. El canvi tampoc no busca coincidències entre fragments diferents. Després de la revisió, torna a iniciar la reproducció per carregar els vincles actualitzats.
 
 ## Canvis de la 0.21.6
 
