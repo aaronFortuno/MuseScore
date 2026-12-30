@@ -72,10 +72,6 @@
         <translation>Tanca</translation>
     </message>
     <message>
-        <source>Now   %1</source>
-        <translation>Ara   %1</translation>
-    </message>
-    <message>
         <source>Skip this request</source>
         <translation>Salta aquesta</translation>
     </message>
@@ -208,10 +204,6 @@
         <translation>A la partitura</translation>
     </message>
     <message>
-        <source>Manual mode</source>
-        <translation>Mode manual</translation>
-    </message>
-    <message>
         <source>Only in gaps</source>
         <translation>Només als trams lliures</translation>
     </message>
@@ -220,20 +212,8 @@
         <translation>Presa sense Ooh</translation>
     </message>
     <message>
-        <source>Individual take</source>
-        <translation>Presa aïllada</translation>
-    </message>
-    <message>
-        <source>Candidate WAV</source>
-        <translation>WAV candidat</translation>
-    </message>
-    <message>
         <source>Layers: %1</source>
         <translation>Capes: %1</translation>
-    </message>
-    <message>
-        <source>Press to play or stop · Right-click to toggle favorite</source>
-        <translation>Prem per escoltar o aturar · Botó dret per marcar ★</translation>
     </message>
     <message>
         <source>Next</source>
@@ -258,10 +238,6 @@
     <message>
         <source>Layers</source>
         <translation>Capes</translation>
-    </message>
-    <message>
-        <source>Take</source>
-        <translation>Presa</translation>
     </message>
     <message>
         <source>Press to listen · ✓ to link · Right-click to toggle favorite</source>
@@ -308,20 +284,12 @@
         <translation>Referència %1</translation>
     </message>
     <message>
-        <source>Selection %1</source>
-        <translation>Selecció %1</translation>
-    </message>
-    <message>
         <source>Pinned</source>
         <translation>Fixada</translation>
     </message>
     <message>
         <source>Preview</source>
         <translation>Preescolta</translation>
-    </message>
-    <message>
-        <source>Choose another number or layer to change the test.</source>
-        <translation>Tria un altre número o capa per canviar la prova.</translation>
     </message>
     <message>
         <source>Select a sample by number first.</source>
@@ -360,28 +328,8 @@
         <translation>Vols enviar-lo a la paperera?</translation>
     </message>
     <message>
-        <source>This fragment includes or inherits Ooh. If Cantai stalls, try a take without it. The score will stay unchanged.</source>
-        <translation>El fragment inclou o hereta Ooh. Si Cantai no avança, pots provar una presa sense aquesta indicació. La partitura es conserva.</translation>
-    </message>
-    <message>
-        <source>Green · Plays only where no other take has priority.</source>
-        <translation>Verd · Sona només on no hi ha una altra presa prioritària.</translation>
-    </message>
-    <message>
-        <source>Green · Take linked to the score.</source>
-        <translation>Verd · Presa vinculada a la partitura.</translation>
-    </message>
-    <message>
-        <source>Green · Estimated match for manual mode.</source>
-        <translation>Verd · Coincidència estimada per al mode manual.</translation>
-    </message>
-    <message>
         <source>No reliably linked WAV.</source>
         <translation>Sense WAV vinculat amb prou confiança.</translation>
-    </message>
-    <message>
-        <source>Choose a number and press ✓ to pin the sample. Use ★ to mark a favorite.</source>
-        <translation>Tria un número i prem ✓ per fixar la mostra. Fes servir ★ per marcar-la com a preferida.</translation>
     </message>
     <message>
         <source>New take without the Ooh marking</source>
@@ -398,10 +346,6 @@
     <message>
         <source>Clear choice</source>
         <translation>Desfés la tria</translation>
-    </message>
-    <message>
-        <source>No progress from the engine after 15 s.</source>
-        <translation>Sense progrés del motor al cap de 15 s.</translation>
     </message>
     <message>
         <source>No progress for 3 min. Check WAV files before retrying.</source>
@@ -452,14 +396,6 @@
         <translation>Atura la partitura abans de canviar el mode.</translation>
     </message>
     <message>
-        <source>Manual · Cantai will only play linked WAVs. Gaps will be silent, including on export.</source>
-        <translation>Manual · Cantai només reproduirà els WAV vinculats. Els buits quedaran en silenci, també en exportar.</translation>
-    </message>
-    <message>
-        <source>Automatic background rendering enabled throughout MuseScore.</source>
-        <translation>Processament automàtic de fons activat a tot MuseScore.</translation>
-    </message>
-    <message>
         <source>Stop playback and wait for processing to finish before choosing.</source>
         <translation>Atura la reproducció i espera que acabi el processament abans de triar.</translation>
     </message>
@@ -482,14 +418,6 @@
     <message>
         <source>Automatic selection. Protections are preserved.</source>
         <translation>Selecció automàtica. Es mantenen les proteccions.</translation>
-    </message>
-    <message>
-        <source>Choice saved and protected. Green indicates what plays in the score.</source>
-        <translation>Tria desada i protegida. El verd indica què sona a la partitura.</translation>
-    </message>
-    <message>
-        <source>Choice saved. Check the marked number before playback.</source>
-        <translation>Tria desada. Comprova el número marcat abans de reproduir.</translation>
     </message>
     <message>
         <source>Could not save protection.</source>
@@ -516,10 +444,6 @@
         <translation>No s’ha pogut enviar el WAV a la paperera.</translation>
     </message>
     <message>
-        <source>WAV moved to Recycle Bin. You can restore it in Windows.</source>
-        <translation>WAV enviat a la paperera. El pots restaurar des de Windows.</translation>
-    </message>
-    <message>
         <source>The sample changed. Select it again.</source>
         <translation>La mostra ha canviat. Torna-la a seleccionar.</translation>
     </message>
@@ -534,10 +458,6 @@
     <message>
         <source>Request skipped. The engine may still finish it.</source>
         <translation>Petició saltada. El motor encara pot acabar-la.</translation>
-    </message>
-    <message>
-        <source>Retrying without Ooh. Queue preserved.</source>
-        <translation>Reintent sense Ooh. La cua es conserva.</translation>
     </message>
     <message>
         <source>Queue stopped. The engine may finish requests already sent.</source>
@@ -584,10 +504,6 @@
         <translation>No s’ha pogut registrar la presa. Petició cancel·lada.</translation>
     </message>
     <message>
-        <source>Preparing notes (%1)…</source>
-        <translation>Preparant les notes (%1)…</translation>
-    </message>
-    <message>
         <source>The engine could not prepare the temporary track.</source>
         <translation>El motor no ha pogut preparar la pista temporal.</translation>
     </message>
@@ -614,10 +530,6 @@
     <message>
         <source>No new WAV verified.</source>
         <translation>Sense cap WAV nou verificat.</translation>
-    </message>
-    <message>
-        <source>Waiting for Cantai to respond…</source>
-        <translation>Esperant resposta de Cantai…</translation>
     </message>
     <message>
         <source>Comparing notes with WAVs…</source>
@@ -776,10 +688,6 @@
         <translation>Opcions de síntesi</translation>
     </message>
     <message>
-        <source>Retry uses the cache. Use the circular arrow for a new take.</source>
-        <translation>El reintent utilitza la memòria cau. Per generar una presa nova, prem la fletxa circular.</translation>
-    </message>
-    <message>
         <source>Click to queue · Esc to exit</source>
         <translation>Clica per afegir a la cua · Esc per sortir</translation>
     </message>
@@ -810,10 +718,6 @@
     <message>
         <source>Check saved audio again without generating a new take.</source>
         <translation>Torna a comprovar els àudios desats sense generar cap presa.</translation>
-    </message>
-    <message>
-        <source>Preview only. Recheck the links or use the circular arrow to generate a new take.</source>
-        <translation>Només per a l’escolta prèvia. Revisa els vincles o prem la fletxa circular per generar una presa nova.</translation>
     </message>
     <message>
         <source>Unlinked</source>
@@ -1142,6 +1046,58 @@
     <message>
         <source>Show fragment IDs</source>
         <translation>Mostra els ID dels fragments</translation>
+    </message>
+    <message>
+        <source>Automatic rendering enabled for all scores.</source>
+        <translation>Generació automàtica activada per a totes les partitures.</translation>
+    </message>
+    <message>
+        <source>Checking WAVs…</source>
+        <translation>Comprovant els WAV…</translation>
+    </message>
+    <message>
+        <source>Choice saved and protected.</source>
+        <translation>Tria desada i protegida.</translation>
+    </message>
+    <message>
+        <source>Choice saved.</source>
+        <translation>Tria desada.</translation>
+    </message>
+    <message>
+        <source>Estimated match · Manual mode</source>
+        <translation>Coincidència estimada · Mode manual</translation>
+    </message>
+    <message>
+        <source>Manual · Unlinked passages are silent, including on export.</source>
+        <translation>Manual · Els fragments sense vincle no sonaran, tampoc en exportar.</translation>
+    </message>
+    <message>
+        <source>No progress after 15 s</source>
+        <translation>Sense progrés al cap de 15 s</translation>
+    </message>
+    <message>
+        <source>Preparing…</source>
+        <translation>Preparant…</translation>
+    </message>
+    <message>
+        <source>Retry checks the cache.</source>
+        <translation>En reintentar es comprova la memòria cau.</translation>
+    </message>
+    <message>
+        <source>Retrying without Ooh…</source>
+        <translation>Reintentant sense Ooh…</translation>
+    </message>
+    <message>
+        <source>WAV moved to the Recycle Bin.</source>
+        <translation>WAV enviat a la paperera.</translation>
+    </message>
+    <message>
+        <source>Waiting for Cantai…</source>
+        <translation>Esperant Cantai…</translation>
+    </message>
+    <message>
+        <source>Without Ooh affects this take only.</source>
+        <translation>«Sense Ooh» només afecta aquesta presa.</translation>
     </message>
 </context>
 </TS>

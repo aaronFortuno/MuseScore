@@ -188,8 +188,17 @@ Item {
     function queueLabel(position) {
         if (position === undefined)
             return ""
-        return position === 0 ? qsTranslate("cantai", "Rendering · %1%").arg(regionsModel.jobProgress)
-                              : qsTranslate("cantai", "Queued · %1").arg(position)
+        if (position > 0)
+            return qsTranslate("cantai", "Queued · %1").arg(position)
+        return regionsModel.jobStatus || qsTranslate("cantai", "Rendering · %1%").arg(regionsModel.jobProgress)
+    }
+
+    function queueBadge(position) {
+        if (position === undefined)
+            return ""
+        if (position > 0)
+            return "#" + position
+        return regionsModel.jobStatus ? "…" : regionsModel.jobProgress + "%"
     }
 
     function showRange(all) {
@@ -652,13 +661,12 @@ Item {
                         }
                         LabelText {
                             anchors.centerIn: parent
-                            visible: !band.missing && (band.pill || band.queued)
+                            visible: !band.missing && (band.queued || (band.pill && !band.outdated))
                             width: parent.width - 3
                             horizontalAlignment: Text.AlignHCenter
                             minimumPixelSize: 8
                             fontSizeMode: Text.HorizontalFit
-                            text: band.running ? (band.pill ? regionsModel.jobProgress + "%" : "▶")
-                                  : band.queued ? (band.pill ? "#" : "") + band.position
+                            text: band.queued ? (band.pill ? root.queueBadge(band.position) : band.running ? "▶" : String(band.position))
                                   : band.entry ? band.entry.code.slice(0,4).toLowerCase() + "…" : ""
                             color: "white"
                             font.pixelSize: root.smallSize
@@ -940,133 +948,222 @@ Item {
 
     Surface {
         id: notice
+        objectName: "cantaiStatus"
         z: 15
         visible: root.review && !root.showList && !root.showStorage && !root.showGains
-                 && (regionsModel.rendering || !!regionsModel.message || (root.audioOpen && regionsModel.clipError))
+                 && (regionsModel.rendering || !!feedback.text)
         anchors.right: buttons.right
         y: buttons.y + buttons.height + 5
+        width: Math.min(Math.max(0, root.width - 22), 358 + Math.max(0, ui.theme.bodyFont.pixelSize - 12) * 12)
+        height: contents.implicitHeight + 10
         readonly property int waiting: regionsModel.pending.length
+        readonly property bool active: regionsModel.activeJob >= 0
         property bool expanded: false
         onWaitingChanged: if (!waiting) expanded = false
-        width: Math.min(root.width - 22, 385)
-        readonly property real barHeight: Math.max(40, noticeText.implicitHeight + 20)
-        height: barHeight + activeRow.height + (queueView.visible ? queueView.height + 5 : 0)
 
         MouseArea { anchors.fill: parent }
-        LabelText {
-            id: noticeText
-            x: 10
-            y: (notice.barHeight - height) / 2
-            width: Math.max(50, parent.width - actions.width - 22)
-            text: regionsModel.message || (regionsModel.rendering ? qsTranslate("cantai", "Preparing queue…") : regionsModel.clipStatus)
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
-        Row {
-            id: actions
-            y: (notice.barHeight - height) / 2
-            anchors.right: parent.right
-            anchors.rightMargin: 5
-            spacing: 3
-            CantaiButton {
-                navigation.order: 14
-                visible: regionsModel.offerNoOoh
-                text: qsTranslate("cantai", "Without Ooh")
-                accentButton: true
-                onClicked: regionsModel.retryNoOoh()
-            }
-            CantaiButton {
-                navigation.order: 15
-                visible: notice.waiting > 0
-                text: qsTranslate("cantai", "Queue · %1").arg(notice.waiting)
-                accentButton: notice.expanded
-                onClicked: notice.expanded = !notice.expanded
-            }
-            CantaiButton {
-                navigation.order: 16
-                icon: !regionsModel.rendering ? IconCode.CROSS : IconCode.STOP
-                text: !regionsModel.rendering ? "" : notice.waiting ? qsTranslate("cantai", "Stop all") : qsTranslate("cantai", "Stop")
-                toolTipTitle: text || qsTranslate("cantai", "Close")
-                onClicked: {
-                    if (regionsModel.rendering)
-                        regionsModel.cancelRender()
-                    else {
-                        regionsModel.clearMessage()
-                        if (regionsModel.clipError)
-                            root.dismiss()
-                    }
-                }
-            }
-        }
-        Item {
-            id: activeRow
-            visible: queueView.visible && regionsModel.activeJob >= 0
-            x: 8
-            y: notice.barHeight
-            width: parent.width - 16
-            height: visible ? 35 : 0
-            LabelText {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - skipButton.width - 18
-                text: qsTranslate("cantai", "Now   %1").arg(regionsModel.activeLabel)
-
-                font.weight: Font.DemiBold
-            }
-            CantaiButton {
-                id: skipButton
-                navigation.order: 17
-                objectName: "cantaiSkipActive"
-                property int pressedJob: -1
-                anchors.right: parent.right
-                anchors.rightMargin: 10
-                anchors.verticalCenter: parent.verticalCenter
-                text: qsTranslate("cantai", "Skip this request")
-                mouseArea.onPressed: pressedJob = regionsModel.activeJob
-                onClicked: {
-                    regionsModel.skipActive(pressedJob < 0 ? regionsModel.activeJob : pressedJob)
-                    pressedJob = -1
-                }
-            }
-        }
-        ListView {
-            id: queueView
-            objectName: "cantaiQueue"
-            visible: notice.expanded && notice.waiting > 0
-            x: 8
-            y: notice.barHeight + activeRow.height
-            width: parent.width - 16
-            height: Math.min(5, count) * 32
-            clip: true
-            model: regionsModel.pending
-            QQC.ScrollBar.vertical: StyledScrollBar {}
-            delegate: Item {
-                required property string modelData
-                required property int index
-                width: queueView.width
-                height: 32
+        Column {
+            id: contents
+            x: 6
+            y: 5
+            width: parent.width - 12
+            spacing: 4
+            Item {
+                visible: regionsModel.rendering
+                width: parent.width
+                height: Math.max(statusActions.height, title.implicitHeight + 6)
                 LabelText {
+                    id: title
+                    objectName: "cantaiJobTitle"
+                    x: 4
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - pendingActions.width - 18
-                    text: (parent.index + 1) + "   " + parent.modelData
+                    width: Math.max(0, statusActions.x - 10)
+                    font.weight: Font.DemiBold
+                    text: regionsModel.activeLabel || regionsModel.jobStatus || qsTranslate("cantai", "Preparing queue…")
+                    elide: notice.expanded ? Text.ElideNone : Text.ElideMiddle
+                    wrapMode: notice.expanded ? Text.WordWrap : Text.NoWrap
                 }
                 Row {
-                    id: pendingActions
-                    readonly property int position: parent.index
+                    id: statusActions
                     anchors.right: parent.right
-                    anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-                    CantaiButton {
-                        navigation.order: 20 + pendingActions.position * 2
-                        visible: pendingActions.position > 0
-                        text: qsTranslate("cantai", "Move to front")
-                        onClicked: regionsModel.promotePending(pendingActions.position)
+                    spacing: 5
+                    LabelText {
+                        id: progressText
+                        objectName: "cantaiJobPercent"
+                        visible: notice.active && !regionsModel.jobStatus && regionsModel.jobProgress > 0
+                        height: ui.theme.defaultButtonSize
+                        verticalAlignment: Text.AlignVCenter
+                        font.weight: Font.DemiBold
+                        color: root.linkedColor
+                        text: regionsModel.jobProgress + "%"
                     }
                     CantaiButton {
-                        navigation.order: 21 + pendingActions.position * 2
-                        icon: IconCode.CROSS
-                        toolTipTitle: qsTranslate("cantai", "Remove request from queue")
-                        onClicked: regionsModel.removePending(pendingActions.position)
+                        objectName: "cantaiQueueToggle"
+                        navigation.order: 14
+                        visible: notice.waiting > 0
+                        icon: notice.expanded ? IconCode.SMALL_ARROW_UP : IconCode.SMALL_ARROW_DOWN
+                        text: qsTranslate("cantai", "Queue · %1").arg(notice.waiting)
+                        toolTipTitle: text
+                        toolTipDescription: regionsModel.activeLabel
+                        accentButton: notice.expanded
+                        onClicked: notice.expanded = !notice.expanded
+                    }
+                    CantaiButton {
+                        objectName: "cantaiStopSingle"
+                        navigation.order: 15
+                        visible: !notice.waiting && notice.active
+                        icon: IconCode.STOP
+                        toolTipTitle: qsTranslate("cantai", "Stop")
+                        property int pressedJob: -1
+                        mouseArea.onPressed: pressedJob = regionsModel.activeJob
+                        onClicked: {
+                            if (!notice.waiting && (pressedJob < 0 || pressedJob === regionsModel.activeJob))
+                                regionsModel.cancelRender()
+                            pressedJob = -1
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                objectName: "cantaiProgressTrack"
+                visible: notice.active && regionsModel.jobProgress > 0
+                height: 4
+                width: parent.width - 8
+                x: 4
+                radius: 2
+                color: root.tinted(root.linkedColor, 0.18)
+                Rectangle {
+                    objectName: "cantaiProgressFill"
+                    height: parent.height
+                    width: parent.width * regionsModel.jobProgress / 100
+                    radius: 2
+                    color: root.linkedColor
+                }
+            }
+            Item {
+                visible: notice.active && !!regionsModel.jobStatus
+                width: parent.width
+                height: Math.max(phase.implicitHeight + 3, retryOoh.visible ? retryOoh.height : 0)
+                LabelText {
+                    id: phase
+                    x: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - (retryOoh.visible ? retryOoh.width + 12 : 8)
+                    text: regionsModel.jobStatus
+                    font.pixelSize: root.smallSize
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+                CantaiButton {
+                    id: retryOoh
+                    anchors.right: parent.right
+                    navigation.order: 16
+                    visible: regionsModel.offerNoOoh
+                    text: qsTranslate("cantai", "Without Ooh")
+                    accentButton: true
+                    onClicked: regionsModel.retryNoOoh()
+                }
+            }
+            ListView {
+                id: queueView
+                objectName: "cantaiQueue"
+                visible: notice.expanded && notice.waiting > 0
+                width: parent.width
+                height: Math.min(Math.min(5, count) * rowHeight, Math.max(rowHeight, root.height - notice.y - 180))
+                readonly property int rowHeight: ui.theme.defaultButtonSize + 4
+                clip: true
+                model: regionsModel.pending
+                QQC.ScrollBar.vertical: StyledScrollBar {}
+                delegate: Item {
+                    required property string modelData
+                    required property int index
+                    width: queueView.width
+                    height: queueView.rowHeight
+                    LabelText {
+                        x: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - pendingActions.width - 22
+                        elide: Text.ElideMiddle
+                        text: "#" + (parent.index + 1) + "   " + parent.modelData
+                    }
+                    Row {
+                        id: pendingActions
+                        readonly property int position: parent.index
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        CantaiButton {
+                            navigation.order: 20 + pendingActions.position * 2
+                            visible: pendingActions.position > 0
+                            icon: IconCode.ARROW_UP
+                            toolTipTitle: qsTranslate("cantai", "Move to front")
+                            toolTipDescription: pendingActions.parent.modelData
+                            onClicked: regionsModel.promotePending(pendingActions.position)
+                        }
+                        CantaiButton {
+                            navigation.order: 21 + pendingActions.position * 2
+                            icon: IconCode.CROSS
+                            toolTipTitle: qsTranslate("cantai", "Remove request from queue")
+                            toolTipDescription: pendingActions.parent.modelData
+                            onClicked: regionsModel.removePending(pendingActions.position)
+                        }
+                    }
+                }
+            }
+            Flow {
+                visible: queueView.visible
+                width: parent.width
+                spacing: 5
+                CantaiButton {
+                    id: skipButton
+                    visible: notice.active
+                    navigation.order: 17
+                    objectName: "cantaiSkipActive"
+                    property int pressedJob: -1
+                    text: qsTranslate("cantai", "Skip this request")
+                    mouseArea.onPressed: pressedJob = regionsModel.activeJob
+                    onClicked: {
+                        regionsModel.skipActive(pressedJob < 0 ? regionsModel.activeJob : pressedJob)
+                        pressedJob = -1
+                    }
+                }
+                CantaiButton {
+                    objectName: "cantaiStopAll"
+                    navigation.order: 18
+                    text: qsTranslate("cantai", "Stop all")
+                    icon: IconCode.STOP
+                    iconColor: root.destructiveColor
+                    onClicked: regionsModel.cancelRender()
+                }
+            }
+            Item {
+                visible: !!feedback.text
+                width: parent.width
+                height: Math.max(feedback.implicitHeight + 6, closeNotice.height)
+                LabelText {
+                    id: feedback
+                    objectName: "cantaiFeedback"
+                    x: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(0, closeNotice.x - 10)
+                    text: regionsModel.message || (root.audioOpen && regionsModel.clipError && !clipPanel.expanded ? regionsModel.clipStatus : "")
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+                CantaiButton {
+                    id: closeNotice
+                    navigation.order: 19
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: IconCode.CROSS
+                    toolTipTitle: qsTranslate("cantai", "Close")
+                    onClicked: {
+                        if (regionsModel.message)
+                            regionsModel.clearMessage()
+                        else
+                            root.dismiss()
                     }
                 }
             }
@@ -2291,7 +2388,8 @@ Item {
                 && (e.isolated || e.code === entry.code || !!regionsModel.assignments[e.code]))
             return matches.length > 1 ? matches : []
         }
-        readonly property bool expanded: !!action || showWarning || grouped
+        readonly property bool expanded: !!action || showWarning
+        readonly property var queuePosition: root.phrasePosition(entry)
         function switchRange(code, keyboard) {
             if (code === root.selectedCode || changedWords)
                 return
@@ -2349,7 +2447,10 @@ Item {
         function layerName(i) {
             return i < 26 ? String.fromCharCode(65 + i) : String(i + 1)
         }
-        readonly property int perPage: Math.max(1, Math.min(5, Math.floor((root.width - 252) / 30)))
+        // Reserve room for paging and the actions revealed by selecting a take.
+        readonly property int perPage: Math.max(1, Math.min(5, Math.floor((root.width - fragmentButton.width - 222) / 30)))
+        readonly property int lastPage: Math.max(0, Math.ceil(total / perPage) - 1)
+        onLastPageChanged: page = Math.min(page, lastPage)
         readonly property bool paged: total > perPage
         readonly property var selected: regionsModel.clips.find(w => w.id === chosenId && w.stamp === chosenStamp) || null
         readonly property var reference: referenceStamp ? regionsModel.clips.find(w => w.stamp === referenceStamp) : null
@@ -2365,7 +2466,7 @@ Item {
         property string rechecking: ""
         property string checked: ""
         readonly property bool checkedHere: !!checked && checked === root.selectedCode
-        readonly property bool showWarning: (!!warning || checkedHere) && (!action || action === "info")
+        readonly property bool showWarning: (!!warning || checkedHere) && (action === "info" || (!action && root.pinned))
         Connections {
             target: root
             function onSelectedCodeChanged() {
@@ -2507,10 +2608,11 @@ Item {
                 objectName: "cantaiFragmentButton"
                 navigation.order: cantaiPanel.contentOrder
                 width: Math.max(54, 4.5 * ui.theme.bodyFont.pixelSize)
-                text: root.selectedCode.slice(0, 4).toLowerCase() + "…"
+                text: root.selectedCode.slice(0, 4).toLowerCase() + (clipPanel.warning ? " !" : "…")
                 tone: clipPanel.warning ? root.warningColor : ui.theme.accentColor
                 navigation.accessible.description: clipPanel.warning
-                toolTipTitle: clipPanel.info + " · #" + root.selectedCode + "\n" + qsTranslate("cantai", "Click for details")
+                toolTipTitle: clipPanel.info + " · #" + root.selectedCode
+                toolTipDescription: clipPanel.warning || qsTranslate("cantai", "Click for details")
                 onClicked: function(mouse) { clipPanel.show("info", fragmentButton, !mouse) }
             }
             Bubble {
@@ -2527,6 +2629,7 @@ Item {
                 model: clipPanel.versions.slice(clipPanel.page * clipPanel.perPage, (clipPanel.page + 1) * clipPanel.perPage)
                 delegate: Bubble {
                     id: take
+                    objectName: "cantaiTake" + num
                     navigation.order: cantaiPanel.contentOrder + 2 + index
                     required property var modelData
                     required property int index
@@ -2555,13 +2658,11 @@ Item {
                     border.color: sample.locked ? root.protectedColor : root.warningColor
                     toolTipTitle: qsTranslate("cantai", "Take %1").arg(num) + (warning ? " · " + warning : "")
                     navigation.accessible.name: toolTipTitle + (sample.starred ? ", " + qsTranslate("cantai", "Favorite") : "")
-                    toolTipDescription: (inScore && clipPanel.link ? (clipPanel.link.replace ? qsTranslate("cantai", "In score") + " · " : qsTranslate("cantai", "Manual mode") + " · ") : "")
-                          + (inScore && clipPanel.link && clipPanel.link.partial ? qsTranslate("cantai", "Only in gaps") + " · " : "")
-                          + (sample.noOoh ? qsTranslate("cantai", "Take without Ooh") : sample.take ? qsTranslate("cantai", "Individual take") : qsTranslate("cantai", "Candidate WAV"))
-                          + (modelData.length > 1 ? " · " + qsTranslate("cantai", "Layers: %1").arg(modelData.length) : "")
-                          + (sample.locked ? " · " + qsTranslate("cantai", "Protected") : "") + "\n"
-                          + (sample.ms / 1000).toFixed(1) + " s · " + sample.date
-                          + "\n" + qsTranslate("cantai", "Press to play or stop · Right-click to toggle favorite")
+                    toolTipDescription: [inScore && clipPanel.link ? (clipPanel.link.partial ? qsTranslate("cantai", "Only in gaps") : qsTranslate("cantai", "In score")) : "",
+                                         sample.noOoh ? qsTranslate("cantai", "Take without Ooh") : "",
+                                         modelData.length > 1 ? qsTranslate("cantai", "Layers: %1").arg(modelData.length) : "",
+                                         sample.locked ? qsTranslate("cantai", "Protected") : "",
+                                         (sample.ms / 1000).toFixed(1) + " s", sample.date].filter(Boolean).join(" · ")
                     onClicked: clipPanel.audition(sample)
                     onSecondary: {
                         const id = sample.id
@@ -2584,13 +2685,15 @@ Item {
                 id: unlinkedButton
                 navigation.order: cantaiPanel.contentOrder + 8
                 visible: !clipPanel.total
-                icon: regionsModel.scanning || regionsModel.clipScanning ? IconCode.CLOCK : IconCode.QUESTION_MARK
-                toolTipTitle: qsTranslate("cantai", "No WAV identified. Audio may still be available.")
+                icon: root.checking || regionsModel.clipScanning ? IconCode.CLOCK : IconCode.QUESTION_MARK
+                toolTipTitle: icon === IconCode.CLOCK ? qsTranslate("cantai", "Reading…")
+                                                      : qsTranslate("cantai", "No WAV identified. Audio may still be available.")
                 onClicked: function(mouse) { clipPanel.show("info", unlinkedButton, !mouse) }
             }
             Bubble {
                 navigation.order: cantaiPanel.contentOrder + 9
-                visible: clipPanel.canAssign
+                visible: clipPanel.canAssign && !clipPanel.fixed
+                enabled: !regionsModel.rendering && !regionsModel.scanning
                 icon: IconCode.TICK
                 tone: root.linkedColor
                 toolTipTitle: qsTranslate("cantai", "Use the selected sample in the score")
@@ -2603,8 +2706,11 @@ Item {
                 navigation.order: cantaiPanel.contentOrder + 10
                 id: renderButton
                 objectName: "cantaiRender"
+                visible: clipPanel.queuePosition === undefined
+                enabled: visible
+                width: clipPanel.grouped ? Math.max(52, implicitWidth) : 26
                 icon: IconCode.UPDATE
-                enabled: root.phrasePosition(clipPanel.entry) === undefined
+                text: clipPanel.grouped ? "×" + clipPanel.entry.phrase.length : ""
                 toolTipTitle: clipPanel.grouped ? clipPanel.phraseTitle : qsTranslate("cantai", "New take")
                 toolTipDescription: clipPanel.grouped ? clipPanel.ranges.map(e => e.span).join(" · ")
                                                     : clipPanel.info + "\n" + qsTranslate("cantai", "Render only this voice and range")
@@ -2612,6 +2718,23 @@ Item {
                     root.pinMenu()
                     clipPanel.closeAction()
                     regionsModel.renderPhrase(root.selectedCode)
+                }
+            }
+            Rectangle {
+                objectName: "cantaiQueuedBadge"
+                visible: clipPanel.queuePosition !== undefined
+                height: 26
+                width: Math.max(44, badgeLabel.implicitWidth + 10)
+                radius: height / 2
+                color: clipPanel.queuePosition === 0 ? root.activeInk : root.waitingInk
+                Accessible.role: Accessible.StaticText
+                Accessible.name: root.queueLabel(clipPanel.queuePosition)
+                LabelText {
+                    id: badgeLabel
+                    anchors.centerIn: parent
+                    color: "white"
+                    font: ui.theme.bodyBoldFont
+                    text: root.queueBadge(clipPanel.queuePosition)
                 }
             }
             Bubble {
@@ -2627,6 +2750,7 @@ Item {
                 navigation.order: cantaiPanel.contentOrder + 12
                 id: trashButton
                 objectName: "cantaiTrash"
+                visible: !!clipPanel.selected
                 icon: IconCode.DELETE_TANK
                 tone: root.destructiveColor
                 toolTipTitle: qsTranslate("cantai", "Move the selected WAV to the Recycle Bin")
@@ -2640,13 +2764,7 @@ Item {
             x: 12
             y: clipPanel.below ? 41 : 8
             spacing: 6
-            LabelText {
-                visible: clipPanel.grouped && !clipPanel.action
-                width: parent.width
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-                text: clipPanel.phraseTitle
-            }
+
             Flow {
                 id: rangePicker
                 objectName: "cantaiRangePicker"
@@ -2686,9 +2804,10 @@ Item {
                 visible: clipPanel.inspecting
                 spacing: 5
                 LabelText {
+                    visible: clipPanel.layers.length > 1
                     height: 25
                     verticalAlignment: Text.AlignVCenter
-                    text: clipPanel.layers.length > 1 ? qsTranslate("cantai", "Layers") : clipPanel.selected && clipPanel.selected.take ? qsTranslate("cantai", "Take") : "WAV"
+                    text: qsTranslate("cantai", "Layers")
                 }
                 Repeater {
                     model: clipPanel.inspecting && clipPanel.layers.length > 1 ? clipPanel.layers : []
@@ -2726,16 +2845,11 @@ Item {
                     objectName: "cantaiProtect"
                     accentButton: !!clipPanel.selected && clipPanel.selected.locked
                     icon: accentButton ? IconCode.LOCK_CLOSED : IconCode.LOCK_OPEN
-                    text: clipPanel.selected && clipPanel.selected.take
+                    toolTipTitle: clipPanel.selected && clipPanel.selected.take
                           ? (accentButton ? qsTranslate("cantai", "Unprotect take") : qsTranslate("cantai", "Protect take"))
                           : (accentButton ? qsTranslate("cantai", "Unprotect WAV") : qsTranslate("cantai", "Protect WAV"))
                     onClicked: regionsModel.setProtected(clipPanel.chosenId, clipPanel.chosenStamp, !accentButton)
                 }
-            }
-            Flow {
-                visible: clipPanel.inspecting
-                width: parent.width
-                spacing: 5
                 CantaiButton {
                     objectName: "cantaiFavourite"
                     navigation.order: clipPanel.actionOrder + 1
@@ -2758,6 +2872,7 @@ Item {
                     navigation.order: clipPanel.actionOrder + 3
                     objectName: "cantaiKeep"
                     visible: clipPanel.canAssign && !(clipPanel.fixed && clipPanel.selected.locked)
+                    enabled: !regionsModel.rendering && !regionsModel.scanning
                     text: qsTranslate("cantai", "Keep and protect")
                     toolTipTitle: qsTranslate("cantai", "Keep the selected layer and protect the entire take")
                     onClicked: regionsModel.assignClip(root.selectedCode, clipPanel.chosenId, clipPanel.chosenStamp, true)
@@ -2785,7 +2900,7 @@ Item {
                 visible: clipPanel.inspecting
                 width: parent.width
                 color: clipPanel.stale ? root.warningColor : ui.theme.fontPrimaryColor
-                text: qsTranslate("cantai", "Selection %1").arg(clipPanel.sampleName(clipPanel.selected))
+                text: qsTranslate("cantai", "Take %1").arg(clipPanel.sampleName(clipPanel.selected))
                       + (clipPanel.stale ? " · " + qsTranslate("cantai", "Unlinked") : clipPanel.fixed ? " · " + qsTranslate("cantai", "Pinned")
                          : clipPanel.current ? " · " + qsTranslate("cantai", "Linked") : " · " + qsTranslate("cantai", "Preview"))
                       + (clipPanel.selected && clipPanel.selected.locked ? " · " + qsTranslate("cantai", "Protected") : "")
@@ -2793,7 +2908,6 @@ Item {
                       + (clipPanel.selected && clipPanel.selected.partCount > 1
                          ? "\n" + qsTranslate("cantai", "Phrase %1 of %2 · Preview plays this phrase. Pinning it links the whole take.").arg(clipPanel.selected.part).arg(clipPanel.selected.partCount) : "")
                       + (clipPanel.stale ? "\n" + clipPanel.selectedWarning : "")
-                      + (clipPanel.comparing ? "\n" + qsTranslate("cantai", "Choose another number or layer to change the test.") : "")
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
             }
@@ -2827,7 +2941,7 @@ Item {
                         return qsTranslate("cantai", "Still unlinked. %1").arg(clipPanel.warning)
                     }
                     if (clipPanel.showWarning)
-                        return clipPanel.warning + (clipPanel.action ? " " + qsTranslate("cantai", "Preview only. Recheck the links or use the circular arrow to generate a new take.") : "")
+                        return clipPanel.warning
                     const w = clipPanel.selected
                     if (clipPanel.action === "trash") {
                         if (!w)
@@ -2850,12 +2964,12 @@ Item {
                         return qsTranslate("cantai", "Keep one non-empty entry per syllable.")
                     if (clipPanel.action === "render")
                         return clipPanel.entry && clipPanel.entry.ooh
-                               ? qsTranslate("cantai", "This fragment includes or inherits Ooh. If Cantai stalls, try a take without it. The score will stay unchanged.")
-                               : qsTranslate("cantai", "Retry uses the cache. Use the circular arrow for a new take.")
+                               ? qsTranslate("cantai", "Without Ooh affects this take only.")
+                               : qsTranslate("cantai", "Retry checks the cache.")
                     return regionsModel.clipStatus || (clipPanel.link
-                            ? (clipPanel.link.partial ? qsTranslate("cantai", "Green · Plays only where no other take has priority.")
-                               : clipPanel.link.replace ? qsTranslate("cantai", "Green · Take linked to the score.") : qsTranslate("cantai", "Green · Estimated match for manual mode."))
-                            : qsTranslate("cantai", "No reliably linked WAV.")) + " " + qsTranslate("cantai", "Choose a number and press ✓ to pin the sample. Use ★ to mark a favorite.")
+                            ? (clipPanel.link.partial ? qsTranslate("cantai", "Only in gaps")
+                               : clipPanel.link.replace ? qsTranslate("cantai", "Linked") : qsTranslate("cantai", "Estimated match · Manual mode"))
+                            : qsTranslate("cantai", "No reliably linked WAV."))
                 }
             }
             LabelText {

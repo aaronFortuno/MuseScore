@@ -123,6 +123,8 @@ NotationRegionsBeingProcessedModel::NotationRegionsBeingProcessedModel(QObject* 
     : QAbstractListModel(parent), muse::Contextable(muse::iocCtxForQmlObject(this))
 {
     gainProfile(); // Load the saved scale even if Cantai controls stay hidden.
+    m_noticeTimer.setSingleShot(true);
+    connect(&m_noticeTimer, &QTimer::timeout, this, &NotationRegionsBeingProcessedModel::clearMessage);
     m_nextJob.setSingleShot(true);
     connect(&m_nextJob, &QTimer::timeout, this, &NotationRegionsBeingProcessedModel::startNextJob);
     m_responseTimer.setSingleShot(true);
@@ -131,7 +133,7 @@ NotationRegionsBeingProcessedModel::NotationRegionsBeingProcessedModel(QObject* 
             return;
         }
         m_offerNoOoh = bool(m_retry);
-        notice(m_jobLabel + QStringLiteral(" · ") + QCoreApplication::translate("cantai", "No progress from the engine after 15 s."));
+        reportJob(QCoreApplication::translate("cantai", "No progress after 15 s"));
     });
     m_jobTimer.setSingleShot(true);
     connect(&m_jobTimer, &QTimer::timeout, this, [this]() {
@@ -1111,8 +1113,8 @@ void NotationRegionsBeingProcessedModel::setManual(bool on)
             return;
         }
         audioConfiguration()->setAutoProcessOnlineSoundsInBackground(!on);
-        notice(on ? QCoreApplication::translate("cantai", "Manual · Cantai will only play linked WAVs. Gaps will be silent, including on export.")
-                  : QCoreApplication::translate("cantai", "Automatic background rendering enabled throughout MuseScore."));
+        notice(on ? QCoreApplication::translate("cantai", "Manual · Unlinked passages are silent, including on export.")
+                  : QCoreApplication::translate("cantai", "Automatic rendering enabled for all scores."));
     };
     if (!on && cantai::containsCantai(m_onlineSounds)) {
         m_processingConfirmation.request(*interactive(), cantai::ProcessingConfirmation::Action::Automatic, m_onlineSounds.size(),
@@ -1122,17 +1124,27 @@ void NotationRegionsBeingProcessedModel::setManual(bool on)
     }
 }
 
-void NotationRegionsBeingProcessedModel::notice(const QString& msg)
+void NotationRegionsBeingProcessedModel::notice(const QString& msg, bool transient)
 {
+    m_noticeTimer.stop();
     m_message = msg;
+    if (transient) {
+        m_noticeTimer.start(3500);
+    }
     emit jobChanged();
 }
 
 void NotationRegionsBeingProcessedModel::clearMessage()
 {
-    if (!rendering()) {
+    if (!m_message.isEmpty()) {
         notice({});
     }
+}
+
+void NotationRegionsBeingProcessedModel::reportJob(const QString& status)
+{
+    m_jobStatus = status;
+    emit jobChanged();
 }
 
 bool NotationRegionsBeingProcessedModel::selectRange(bool allStaves)
@@ -1244,8 +1256,8 @@ void NotationRegionsBeingProcessedModel::assignClip(const QString& code, const Q
     }
     stopClip();
     notice(id.isEmpty() ? QCoreApplication::translate("cantai", "Automatic selection. Protections are preserved.")
-           : protect ? QCoreApplication::translate("cantai", "Choice saved and protected. Green indicates what plays in the score.")
-                     : QCoreApplication::translate("cantai", "Choice saved. Check the marked number before playback."));
+           : protect ? QCoreApplication::translate("cantai", "Choice saved and protected.")
+                     : QCoreApplication::translate("cantai", "Choice saved."), true);
     rebuildFragments();
 }
 
@@ -1329,7 +1341,7 @@ void NotationRegionsBeingProcessedModel::trashClip(const QString& id, const QStr
             notice(QCoreApplication::translate("cantai", "Could not move the WAV to the Recycle Bin."));
             return;
         }
-        notice(QCoreApplication::translate("cantai", "WAV moved to Recycle Bin. You can restore it in Windows."));
+        notice(QCoreApplication::translate("cantai", "WAV moved to the Recycle Bin."), true);
         rebuildFragments();
         return;
     }
@@ -1346,6 +1358,11 @@ void NotationRegionsBeingProcessedModel::releaseTrack()
     m_offerNoOoh = false;
     m_activeCode.clear();
     m_rendering = false;
+    m_jobStatus.clear();
+    if (m_highestProgress != 0) {
+        m_highestProgress = 0;
+        emit jobProgressChanged();
+    }
     if (m_renderTrack != INVALID_TRACK_ID) {
         const auto track = m_renderTrack;
         m_renderTrack = INVALID_TRACK_ID;
@@ -1395,12 +1412,14 @@ void NotationRegionsBeingProcessedModel::finishJob(const QString& msg, bool succ
     }
     releaseTrack();
     m_catalogDocument.clear(); // refresh once when the queue drains
-    notice(m_queue.empty() && !m_failures.empty()
-           ? QCoreApplication::translate("cantai", "Issues (%1) · %2").arg(m_failures.size()).arg(m_failures.last())
-           : m_jobLabel + " · " + msg);
     scheduleScan();
     if (!m_queue.empty()) {
         m_nextJob.start(250);
+        reportJob({});
+    } else if (!m_failures.empty()) {
+        notice(QCoreApplication::translate("cantai", "Issues (%1) · %2").arg(m_failures.size()).arg(m_failures.last()));
+    } else {
+        notice(m_jobLabel + " · " + msg, true);
     }
 }
 
@@ -1432,7 +1451,12 @@ void NotationRegionsBeingProcessedModel::removePending(int index)
         m_queue.erase(m_queue.begin() + index);
         if (!rendering()) {
             m_nextJob.stop();
-            notice(QCoreApplication::translate("cantai", "Queue empty."));
+            m_jobStatus.clear();
+            if (!m_failures.empty()) {
+                notice(QCoreApplication::translate("cantai", "Issues (%1) · %2").arg(m_failures.size()).arg(m_failures.last()));
+            } else {
+                notice(QCoreApplication::translate("cantai", "Queue empty."), true);
+            }
         } else {
             emit jobChanged();
         }
@@ -1461,14 +1485,19 @@ void NotationRegionsBeingProcessedModel::updateJobProgress(int progress)
 {
     // Identical progress reports (including a stream of zeroes) are not
     // evidence of progress. Never extend the watchdog for them.
+    progress = std::clamp(progress, 0, 100);
     if (progress <= m_highestProgress) {
         return;
     }
     m_highestProgress = progress;
     m_jobTimer.start(180000);
     m_responseTimer.stop();
-    m_offerNoOoh = false;
-    notice(m_jobLabel + QStringLiteral(" · %1 %").arg(progress));
+    // Do not rebuild the pending list and every marker on each percentage change.
+    if (!m_jobStatus.isEmpty() || m_offerNoOoh) {
+        m_offerNoOoh = false;
+        reportJob({});
+    }
+    emit jobProgressChanged();
 }
 
 void NotationRegionsBeingProcessedModel::retryNoOoh()
@@ -1478,7 +1507,7 @@ void NotationRegionsBeingProcessedModel::retryNoOoh()
     }
     m_queue.insert(m_queue.begin(), std::move(*m_retry));
     releaseTrack();
-    notice(QCoreApplication::translate("cantai", "Retrying without Ooh. Queue preserved."));
+    reportJob(QCoreApplication::translate("cantai", "Retrying without Ooh…"));
     m_nextJob.start(250);
 }
 
@@ -1490,6 +1519,7 @@ void NotationRegionsBeingProcessedModel::cancelRender()
         releaseTrack();
         scheduleScan();
     }
+    m_jobStatus.clear();
     notice(QCoreApplication::translate("cantai", "Queue stopped. The engine may finish requests already sent."));
 }
 
@@ -1501,6 +1531,7 @@ int NotationRegionsBeingProcessedModel::enqueueFragments(const QStringList& code
     }
     if (!rendering()) {
         m_failures.clear();
+        clearMessage();
     }
     int accepted = 0;
     for (const auto& code : codes) {
@@ -1542,6 +1573,7 @@ void NotationRegionsBeingProcessedModel::renderPhrase(const QString& code)
         const auto before = m_queue.size();
         if (!rendering()) {
             m_failures.clear();
+            clearMessage();
         }
         for (const auto& member : members) {
             if (!appendRequest(member, true, false)) {
@@ -1565,6 +1597,7 @@ void NotationRegionsBeingProcessedModel::renderFragment(const QString& code, boo
 {
     if (!rendering()) {
         m_failures.clear();
+        clearMessage();
     }
     if (appendRequest(code, separate, skipOoh, original, pronunciation)) {
         if (m_rendering || m_nextJob.isActive()) {
@@ -1658,7 +1691,7 @@ void NotationRegionsBeingProcessedModel::startNextJob()
     // only the muted worker track owns the queue. Automatic mode still shares
     // the renderer with background requests from the score.
     if (!manual() && !m_tracksBeingProcessed.empty()) {
-        notice(QCoreApplication::translate("cantai", "Waiting for the engine…"));
+        reportJob(QCoreApplication::translate("cantai", "Waiting for the engine…"));
         m_nextJob.start(500);
         return;
     }
@@ -1721,7 +1754,7 @@ void NotationRegionsBeingProcessedModel::startNextJob()
     LOGI() << "[CantaiQueue] preparing " << job << " playing=" << isPlaying() << " pending=" << m_queue.size();
     m_highestProgress = 0;
     m_jobTimer.start(180000);
-    notice(m_jobLabel + QStringLiteral(" · ") + QCoreApplication::translate("cantai", "Preparing notes (%1)…").arg(passage.count));
+    reportJob(QCoreApplication::translate("cantai", "Preparing…"));
     const auto reject = [this, job](int, const std::string&) {
         if (job == m_jobNumber) {
             finishJob(QCoreApplication::translate("cantai", "The engine could not prepare the temporary track."));
@@ -1771,6 +1804,7 @@ void NotationRegionsBeingProcessedModel::startNextJob()
                             m_verifyingOutput = true;
                             m_responseTimer.stop();
                             m_offerNoOoh = false;
+                            reportJob(QCoreApplication::translate("cantai", "Checking WAVs…"));
                             verifyFinishedTake(job, 0);
                         }
                     } else {
@@ -1778,7 +1812,7 @@ void NotationRegionsBeingProcessedModel::startNextJob()
                     }
                 });
                 m_responseTimer.start(15000);
-                notice(m_jobLabel + QStringLiteral(" · ") + QCoreApplication::translate("cantai", "Waiting for Cantai to respond…"));
+                reportJob(QCoreApplication::translate("cantai", "Waiting for Cantai…"));
                 if (!input.isStarted) {
                     LOGI() << "[CantaiQueue] submitting " << job << " playing=" << isPlaying();
                     playback()->processInput(id);

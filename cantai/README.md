@@ -1,6 +1,14 @@
-# MuseScore Studio Personal · Cantai 0.22.5 · Windows x64
+# MuseScore Studio Personal · Cantai 0.22.6 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.22.6
+
+Passa el ratolí per un fragment per veure’n les preses. La fletxa circular genera una presa nova. Si hi veus **×2**, s’enviaran dos fragments de la mateixa frase. El número en violeta indica el torn a la cua i el percentatge en verd blavós indica el progrés del fragment actiu.
+
+Tria una presa per escoltar-la i accedir al cadenat, l’estrella, la comparació i la paperera. La confirmació d’eliminació es manté. Si la càpsula mostra un **!**, fes-hi clic per consultar el motiu i tornar a comprovar el vincle.
+
+Desplega **Cua** per avançar una petició, saltar l’activa o aturar-les totes. Les confirmacions breus es tanquen soles. Els errors i els avisos que requereixen una decisió no tenen temporitzador.
 
 ## Canvis de la 0.22.5
 
@@ -212,7 +220,7 @@ Prem **Cantai** per desplegar la barra. El recompte indica quants fragments tene
 | Número verd | Aquesta presa sona a la partitura. El detall de la capa indica si està fixada. |
 | Vora turquesa | La presa està protegida. |
 
-Passa el ratolí per damunt d'un fragment per veure'n els controls. Fes clic per mantenir-los oberts. Prem la **fletxa circular** per enviar immediatament una presa nova. Si ja n’hi ha una en curs, la nova es posa a la cua. El botó es desactiva si aquest fragment ja està en espera o en procés. La fletxa petita del costat obre el reintent amb memòria cau i, si escau, l’opció **Sense Ooh**. La paperera continua demanant confirmació. També pots obrir **Llista**, triar un passatge i prémer **Obre el fragment**. Fes clic fora o prem **Esc** per tancar el desplegable.
+Passa el ratolí per damunt d'un fragment per veure'n els controls. Fes clic per mantenir-los oberts. Prem la **fletxa circular** per enviar immediatament una presa nova. Si ja n’hi ha una en curs, la nova es posa a la cua. Durant l’espera o la síntesi, l’indicador de progrés ocupa el lloc del botó. La fletxa petita del costat obre el reintent amb memòria cau i, si escau, l’opció **Sense Ooh**. La paperera continua demanant confirmació. També pots obrir **Llista**, triar un passatge i prémer **Obre el fragment**. Fes clic fora o prem **Esc** per tancar el desplegable.
 
 Quan els fragments queden molt junts, el gestor reserva primer l'espai dels cercles i després amplia els que tenen lloc per al codi. Evita els altres indicadors, les dinàmiques, el text de pentagrama, les expressions i les síl·labes visibles. En una vista molt comprimida pot faltar espai fins i tot per al cercle. Amplia el zoom o utilitza **Llista** per accedir al fragment. La posició del cercle no modifica l'interval de síntesi.
 
@@ -220,7 +228,7 @@ Quan els fragments queden molt junts, el gestor reserva primer l'espai dels cerc
 
 1. Atura la reproducció i obre la càpsula del fragment. Tria el número d'una presa i, si té capes, una lletra. Per exemple, **1B** és la segona capa de la primera presa.
 2. Prem **Compara**. La selecció queda com a **Referència**. Tria un altre número o una altra capa per canviar la **Prova**. Pots comparar dues capes de la mateixa presa. Alterna els dos botons per escoltar cada WAV des de l'inici. Tornar a prémer el que sona l'atura.
-3. La preescolta deixa intacta la reproducció de la partitura. **Selecció** indica què tens a punt de triar. En acabar la cua, prem **✓** per fixar només la mostra o **Fixa i protegeix** per fixar-la i protegir també les altres capes de la presa. Quan es tracta d'un WAV estimat, només es protegeix aquell fitxer.
+3. La preescolta deixa intacta la reproducció de la partitura. **Presa** indica què tens a punt de triar. En acabar la cua, prem **✓** per fixar només la mostra o **Fixa i protegeix** per fixar-la i protegir també les altres capes de la presa. Quan es tracta d'un WAV estimat, només es protegeix aquell fitxer.
 4. Comprova la marca verda i torna a reproduir la partitura. Després de tancar i reobrir la peça, comprova que es manté la tria. Els números poden canviar quan afegeixes preses. El vincle es desa amb l'identificador del WAV i la data de modificació.
 
 La comparació és temporal. Les preses desactualitzades es poden escoltar, però cal regenerar-les abans de fixar-les. Per recuperar la selecció automàtica, prem el codi del fragment i **Desfés la tria**. Les proteccions es mantenen fins que les retiris expressament. El gestor impedeix eliminar un WAV amb una tria desada encara que el desprotegeixis.
@@ -243,11 +251,11 @@ A la partitura, el **violeta** indica una petició pendent i el número n’indi
 
 ## Cua de síntesi durant la reproducció
 
-En mode **Manual**, prem el cercle d’un fragment i la fletxa circular. Repeteix els dos clics amb dos fragments més. Pots continuar escoltant la partitura. **Cua · 2** indica dues peticions pendents, a banda de la que s'està processant. Desplega la cua per veure el fragment actiu i l'ordre de les peticions.
+En mode **Manual**, prem el cercle d’un fragment i la fletxa circular. Repeteix els dos clics amb dos fragments més. Pots continuar escoltant la partitura. **Cua · 2** indica dues peticions pendents, a banda de la que s'està processant. La barra mostra la veu i els compassos en curs. Desplega la cua per veure l’ordre de les peticions.
 
-- **Fes-la primera** situa una petició just després de l'activa. Les altres mantenen l'ordre relatiu.
+- La fletxa **↑** (Fes-la primera) situa una petició just després de l'activa. Les altres mantenen l'ordre relatiu.
 - **Salta aquesta** deixa d'esperar la petició activa i passa a la següent. Si el motor ja ha rebut una petició, encara la pot acabar. El botó només apareix si hi ha alguna petició pendent.
-- La **×** d'una fila retira només aquella petició. **Atura tot** buida la cua. Un clic fora del desplegable el tanca i la cua continua.
+- La **×** d'una fila retira només aquella petició. **Atura tot** buida la cua desplegada. Quan només queda la petició activa, el quadrat d’aturada permet cancel·lar-la. Un clic fora del desplegable el tanca i la cua continua.
 
 Si un fragment amb la indicació Ooh no avança en 15 segons, pots reintentar-lo amb **Sense Ooh**. Després de tres minuts sense cap augment del percentatge, el gestor registra la incidència i continua amb la següent petició. Revisa les preses abans de repetir-la. Seleccionar compassos, editar o desfer un canvi manté l’ordre de la cua. Cada petició conserva les notes i la lletra del moment de l’enviament. Si després les canvies, la presa antiga pot quedar marcada com a desactualitzada. En desfer el canvi es torna a comprovar si coincideix. Pots retirar una petició pendent amb la **×** o saltar la que s’està processant.
 

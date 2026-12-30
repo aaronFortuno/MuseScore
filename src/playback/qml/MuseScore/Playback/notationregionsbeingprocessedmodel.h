@@ -99,7 +99,8 @@ class NotationRegionsBeingProcessedModel : public QAbstractListModel, public mus
     Q_PROPERTY(bool manual READ manual WRITE setManual NOTIFY manualChanged)
     Q_PROPERTY(bool rendering READ rendering NOTIFY jobChanged)
     Q_PROPERTY(QVariantMap queuePositions READ queuePositions NOTIFY jobChanged)
-    Q_PROPERTY(int jobProgress READ jobProgress NOTIFY jobChanged)
+    Q_PROPERTY(int jobProgress READ jobProgress NOTIFY jobProgressChanged)
+    Q_PROPERTY(QString jobStatus READ jobStatus NOTIFY jobChanged)
     Q_PROPERTY(QStringList pending READ pending NOTIFY jobChanged)
     Q_PROPERTY(int activeJob READ activeJob NOTIFY jobChanged)
     Q_PROPERTY(QString activeLabel READ activeLabel NOTIFY jobChanged)
@@ -164,6 +165,7 @@ public:
     QStringList pending() const;
     QVariantMap queuePositions() const;
     int jobProgress() const { return m_rendering ? m_highestProgress : 0; }
+    QString jobStatus() const { return m_jobStatus; }
     Q_INVOKABLE void clearMessage();
     Q_INVOKABLE void assignClip(const QString& code, const QString& id, const QString& stamp, bool protect);
     QVariantMap withAudio() const { return m_withAudio; }
@@ -201,6 +203,7 @@ signals:
     void assignmentsChanged();
     void manualChanged();
     void jobChanged();
+    void jobProgressChanged();
     void clipsChanged();
     void storageChanged();
     void playingClipChanged();
@@ -322,6 +325,8 @@ private:
                        const QStringList& pronunciation = {});
     void startNextJob();
     QTimer m_jobTimer;
+    QTimer m_noticeTimer;
+    QString m_jobStatus;
     QString m_message;
     QString m_jobLabel;
     QString m_jobFolder;
@@ -337,7 +342,8 @@ private:
     int m_highestProgress = 0;
     void updateJobProgress(int progress);
     muse::audio::TrackId m_renderTrack = muse::audio::INVALID_TRACK_ID;
-    void notice(const QString& msg);
+    void notice(const QString& msg, bool transient = false);
+    void reportJob(const QString& status);
     void finishJob(const QString& msg, bool success = false);
     void releaseTrack();
     int m_clipGeneration = 0;

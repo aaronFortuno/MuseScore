@@ -72,10 +72,6 @@
         <translation>Cerrar</translation>
     </message>
     <message>
-        <source>Now   %1</source>
-        <translation>Ahora   %1</translation>
-    </message>
-    <message>
         <source>Skip this request</source>
         <translation>Saltar esta petición</translation>
     </message>
@@ -208,10 +204,6 @@
         <translation>En la partitura</translation>
     </message>
     <message>
-        <source>Manual mode</source>
-        <translation>Modo manual</translation>
-    </message>
-    <message>
         <source>Only in gaps</source>
         <translation>Solo en tramos libres</translation>
     </message>
@@ -220,20 +212,8 @@
         <translation>Toma sin Ooh</translation>
     </message>
     <message>
-        <source>Individual take</source>
-        <translation>Toma independiente</translation>
-    </message>
-    <message>
-        <source>Candidate WAV</source>
-        <translation>WAV candidato</translation>
-    </message>
-    <message>
         <source>Layers: %1</source>
         <translation>Capas: %1</translation>
-    </message>
-    <message>
-        <source>Press to play or stop · Right-click to toggle favorite</source>
-        <translation>Pulsa para escuchar o parar · Clic derecho para marcar como favorita</translation>
     </message>
     <message>
         <source>Next</source>
@@ -258,10 +238,6 @@
     <message>
         <source>Layers</source>
         <translation>Capas</translation>
-    </message>
-    <message>
-        <source>Take</source>
-        <translation>Toma</translation>
     </message>
     <message>
         <source>Press to listen · ✓ to link · Right-click to toggle favorite</source>
@@ -308,20 +284,12 @@
         <translation>Referencia %1</translation>
     </message>
     <message>
-        <source>Selection %1</source>
-        <translation>Selección %1</translation>
-    </message>
-    <message>
         <source>Pinned</source>
         <translation>Fijada</translation>
     </message>
     <message>
         <source>Preview</source>
         <translation>Preescucha</translation>
-    </message>
-    <message>
-        <source>Choose another number or layer to change the test.</source>
-        <translation>Elige otro número o capa para cambiar la prueba.</translation>
     </message>
     <message>
         <source>Select a sample by number first.</source>
@@ -360,28 +328,8 @@
         <translation>¿Quieres enviarlo a la papelera?</translation>
     </message>
     <message>
-        <source>This fragment includes or inherits Ooh. If Cantai stalls, try a take without it. The score will stay unchanged.</source>
-        <translation>El fragmento incluye o hereda Ooh. Si Cantai no avanza, prueba una toma sin esta indicación. Se conserva la partitura.</translation>
-    </message>
-    <message>
-        <source>Green · Plays only where no other take has priority.</source>
-        <translation>Verde · Suena solo donde no hay otra toma prioritaria.</translation>
-    </message>
-    <message>
-        <source>Green · Take linked to the score.</source>
-        <translation>Verde · Toma vinculada a la partitura.</translation>
-    </message>
-    <message>
-        <source>Green · Estimated match for manual mode.</source>
-        <translation>Verde · Coincidencia estimada para el modo manual.</translation>
-    </message>
-    <message>
         <source>No reliably linked WAV.</source>
         <translation>Ningún WAV vinculado con suficiente confianza.</translation>
-    </message>
-    <message>
-        <source>Choose a number and press ✓ to pin the sample. Use ★ to mark a favorite.</source>
-        <translation>Elige un número y pulsa ✓ para fijar la muestra. Usa ★ para marcarla como favorita.</translation>
     </message>
     <message>
         <source>New take without the Ooh marking</source>
@@ -398,10 +346,6 @@
     <message>
         <source>Clear choice</source>
         <translation>Deshacer elección</translation>
-    </message>
-    <message>
-        <source>No progress from the engine after 15 s.</source>
-        <translation>El motor no ha avanzado en 15 s.</translation>
     </message>
     <message>
         <source>No progress for 3 min. Check WAV files before retrying.</source>
@@ -452,14 +396,6 @@
         <translation>Detén la reproducción antes de cambiar de modo.</translation>
     </message>
     <message>
-        <source>Manual · Cantai will only play linked WAVs. Gaps will be silent, including on export.</source>
-        <translation>Manual · Cantai solo reproducirá los WAV vinculados. Los huecos quedarán en silencio, también al exportar.</translation>
-    </message>
-    <message>
-        <source>Automatic background rendering enabled throughout MuseScore.</source>
-        <translation>Procesamiento automático en segundo plano activado en todo MuseScore.</translation>
-    </message>
-    <message>
         <source>Stop playback and wait for processing to finish before choosing.</source>
         <translation>Detén la reproducción y espera a que termine el procesamiento antes de elegir.</translation>
     </message>
@@ -482,14 +418,6 @@
     <message>
         <source>Automatic selection. Protections are preserved.</source>
         <translation>Selección automática. Se mantienen las protecciones.</translation>
-    </message>
-    <message>
-        <source>Choice saved and protected. Green indicates what plays in the score.</source>
-        <translation>Elección guardada y protegida. El verde indica lo que suena en la partitura.</translation>
-    </message>
-    <message>
-        <source>Choice saved. Check the marked number before playback.</source>
-        <translation>Elección guardada. Comprueba el número marcado antes de reproducir.</translation>
     </message>
     <message>
         <source>Could not save protection.</source>
@@ -516,10 +444,6 @@
         <translation>No se ha podido enviar el WAV a la papelera.</translation>
     </message>
     <message>
-        <source>WAV moved to Recycle Bin. You can restore it in Windows.</source>
-        <translation>WAV enviado a la papelera. Puedes restaurarlo desde Windows.</translation>
-    </message>
-    <message>
         <source>The sample changed. Select it again.</source>
         <translation>La muestra ha cambiado. Vuelve a seleccionarla.</translation>
     </message>
@@ -534,10 +458,6 @@
     <message>
         <source>Request skipped. The engine may still finish it.</source>
         <translation>Petición omitida. El motor aún puede completarla.</translation>
-    </message>
-    <message>
-        <source>Retrying without Ooh. Queue preserved.</source>
-        <translation>Reintentando sin Ooh. Se conserva la cola.</translation>
     </message>
     <message>
         <source>Queue stopped. The engine may finish requests already sent.</source>
@@ -584,10 +504,6 @@
         <translation>No se ha podido registrar la toma. Petición cancelada.</translation>
     </message>
     <message>
-        <source>Preparing notes (%1)…</source>
-        <translation>Preparando notas (%1)…</translation>
-    </message>
-    <message>
         <source>The engine could not prepare the temporary track.</source>
         <translation>El motor no ha podido preparar la pista temporal.</translation>
     </message>
@@ -614,10 +530,6 @@
     <message>
         <source>No new WAV verified.</source>
         <translation>No se ha verificado ningún WAV nuevo.</translation>
-    </message>
-    <message>
-        <source>Waiting for Cantai to respond…</source>
-        <translation>Esperando respuesta de Cantai…</translation>
     </message>
     <message>
         <source>Comparing notes with WAVs…</source>
@@ -776,10 +688,6 @@
         <translation>Opciones de síntesis</translation>
     </message>
     <message>
-        <source>Retry uses the cache. Use the circular arrow for a new take.</source>
-        <translation>El reintento usa la caché. Para generar una toma nueva, pulsa la flecha circular.</translation>
-    </message>
-    <message>
         <source>Click to queue · Esc to exit</source>
         <translation>Clic para añadir a la cola · Esc para salir</translation>
     </message>
@@ -810,10 +718,6 @@
     <message>
         <source>Check saved audio again without generating a new take.</source>
         <translation>Vuelve a comprobar los audios guardados sin generar ninguna toma.</translation>
-    </message>
-    <message>
-        <source>Preview only. Recheck the links or use the circular arrow to generate a new take.</source>
-        <translation>Solo para escucha previa. Revisa los vínculos o pulsa la flecha circular para generar otra toma.</translation>
     </message>
     <message>
         <source>Unlinked</source>
@@ -1142,6 +1046,58 @@
     <message>
         <source>Show fragment IDs</source>
         <translation>Mostrar los ID de los fragmentos</translation>
+    </message>
+    <message>
+        <source>Automatic rendering enabled for all scores.</source>
+        <translation>Generación automática activada para todas las partituras.</translation>
+    </message>
+    <message>
+        <source>Checking WAVs…</source>
+        <translation>Comprobando los WAV…</translation>
+    </message>
+    <message>
+        <source>Choice saved and protected.</source>
+        <translation>Selección guardada y protegida.</translation>
+    </message>
+    <message>
+        <source>Choice saved.</source>
+        <translation>Selección guardada.</translation>
+    </message>
+    <message>
+        <source>Estimated match · Manual mode</source>
+        <translation>Coincidencia estimada · Modo manual</translation>
+    </message>
+    <message>
+        <source>Manual · Unlinked passages are silent, including on export.</source>
+        <translation>Manual · Los fragmentos sin vincular no sonarán, tampoco al exportar.</translation>
+    </message>
+    <message>
+        <source>No progress after 15 s</source>
+        <translation>Sin progreso tras 15 s</translation>
+    </message>
+    <message>
+        <source>Preparing…</source>
+        <translation>Preparando…</translation>
+    </message>
+    <message>
+        <source>Retry checks the cache.</source>
+        <translation>Al reintentar se comprueba la caché.</translation>
+    </message>
+    <message>
+        <source>Retrying without Ooh…</source>
+        <translation>Reintentando sin Ooh…</translation>
+    </message>
+    <message>
+        <source>WAV moved to the Recycle Bin.</source>
+        <translation>WAV enviado a la papelera.</translation>
+    </message>
+    <message>
+        <source>Waiting for Cantai…</source>
+        <translation>Esperando a Cantai…</translation>
+    </message>
+    <message>
+        <source>Without Ooh affects this take only.</source>
+        <translation>«Sin Ooh» solo afecta a esta toma.</translation>
     </message>
 </context>
 </TS>
