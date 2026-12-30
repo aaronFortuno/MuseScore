@@ -57,6 +57,8 @@
 #include "notation/inotation.h"
 #include "notation/inotationparts.h" // IWYU pragma: keep
 #include "notation/inotationplayback.h" // IWYU pragma: keep
+#include "project/inotationproject.h"
+#include "cantaidocument.h"
 
 using namespace muse::audio;
 using namespace mu::playback;
@@ -379,6 +381,20 @@ void NotationRegionsBeingProcessedModel::listenViewModeChanges()
             m_layoutTimer.start(80);
         }
     }, Asyncable::Mode::SetReplace);
+    // Save As can create a copy without changing any notes. Saving in
+    // place can replace the physical file. Observe both after the save.
+    if (const auto project = projectSession()->project()) {
+        auto afterSave = [this]() {
+            QTimer::singleShot(0, this, [this]() {
+                const auto current = projectSession()->project();
+                if (current && !current->isNeedSave() && !m_fragments.empty()) {
+                    documentId(true);
+                }
+            });
+        };
+        project->pathChanged().onNotify(this, afterSave, Asyncable::Mode::SetReplace);
+        project->needSaveChanged().onNotify(this, afterSave, Asyncable::Mode::SetReplace);
+    }
     // Only rescan after a score transaction. Selection and undo-stack UI
     // notifications are not edits. Requests (including the no-Ooh retry)
     // own their event snapshots, so editing or undoing cannot mutate them.
@@ -677,7 +693,7 @@ static QString favouriteKey(const QString& eid, const QVariantMap& row)
            + "_" + row.value("mtime").toString();
 }
 
-QString NotationRegionsBeingProcessedModel::documentId() const
+QString NotationRegionsBeingProcessedModel::documentId(bool remember) const
 {
     const auto master = projectSession()->masterNotation();
     if (!master || !master->masterScore() || !master->masterScore()->fileInfo()) {
@@ -688,7 +704,8 @@ QString NotationRegionsBeingProcessedModel::documentId() const
     if (info->isNewlyCreated() || path.isEmpty()) {
         return {};
     }
-    return QString::fromLatin1(QCryptographicHash::hash(path.toCaseFolded().toUtf8(), QCryptographicHash::Sha256).toHex());
+    QSettings prefs(favouritesPath(), QSettings::IniFormat);
+    return cantai::identifyDocument(prefs, cacheId(), path, info->fileName(false).toString().toQString(), remember);
 }
 
 QVariantMap NotationRegionsBeingProcessedModel::linkHistory() const
@@ -2429,16 +2446,9 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         m_assignments = prepared.active;
         m_withAudio = prepared.withAudio;
         m_outdated = prepared.stale;
-        const auto doc = documentId();
-        if (!prepared.observed.isEmpty() || !prepared.verifiedTimings.isEmpty() || (!doc.isEmpty() && !m_fragments.isEmpty())) {
+        const auto doc = documentId(!m_fragments.empty());
+        if (!prepared.observed.isEmpty() || !prepared.verifiedTimings.isEmpty()) {
             QSettings storage(favouritesPath(), QSettings::IniFormat);
-            if (!doc.isEmpty()) {
-                const auto key = "documents/" + eid + "/" + doc;
-                const auto name = projectSession()->masterNotation()->masterScore()->fileInfo()->fileName(false).toString().toQString();
-                if (storage.value(key).toString() != name) {
-                    storage.setValue(key, name);
-                }
-            }
             // Backfill only after a successful match. Never overwrite the
             // original score fingerprint, selection or snapshot on a shift.
             for (auto it = prepared.verifiedTimings.cbegin(); it != prepared.verifiedTimings.cend(); ++it) {

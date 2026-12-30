@@ -282,7 +282,7 @@ private:
     QString m_storageScore;
     QString m_catalogDocument;
     QString m_storageDocument;
-    QString documentId() const;
+    QString documentId(bool remember = false) const;
     std::shared_ptr<const std::vector<cantai::Target>> m_linkTargets;
     void invalidateStorage();
     bool canCleanStorage() const;

@@ -1099,5 +1099,25 @@
         <source>Review (%1)</source>
         <translation>Por revisar (%1)</translation>
     </message>
+    <message>
+        <source>Alternative</source>
+        <translation>Alternativa</translation>
+    </message>
+    <message>
+        <source>Distinct files (%1) · shared ID</source>
+        <translation>Archivos distintos (%1) · ID compartido</translation>
+    </message>
+    <message>
+        <source>Moved or renamed</source>
+        <translation>Archivo trasladado o renombrado</translation>
+    </message>
+    <message>
+        <source>Playing a matching alternative. Your pinned choice is preserved.</source>
+        <translation>Suena una alternativa compatible. Se conserva la elección fijada.</translation>
+    </message>
+    <message>
+        <source>Unverified locations (%1)</source>
+        <translation>Ubicaciones sin verificar (%1)</translation>
+    </message>
 </context>
 </TS>

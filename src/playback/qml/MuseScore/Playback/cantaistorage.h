@@ -281,8 +281,15 @@ inline void describeStorage(StorageReport& report, const ReferenceIndex& index, 
     scores.prepend(eid);
     for (const auto& score : scores) {
         QStringList names;
+        QSet<QString> identities;
+        bool moved = false;
         for (const auto& doc : index.documents.value(score)) {
             const auto name = report.preferences.value("documents/" + score + "/" + doc).toString();
+            const auto location = report.preferences.value("locations/" + score + "/" + doc).toStringList();
+            if (location.value(1).size() == 64) {
+                identities.insert(location[1]);
+            }
+            moved |= location.value(2) == "moved";
             if (!name.isEmpty()) {
                 names.append(name);
             }
@@ -308,7 +315,17 @@ inline void describeStorage(StorageReport& report, const ReferenceIndex& index, 
                 ++multiple;
             }
         }
+        const int paths = index.documents.value(score).size();
+        QString locationStatus;
+        if (paths > 1) {
+            locationStatus = identities.size() == paths
+                             ? QCoreApplication::translate("cantai", "Distinct files (%1) · shared ID").arg(paths)
+                             : QCoreApplication::translate("cantai", "Unverified locations (%1)").arg(paths);
+        } else if (moved) {
+            locationStatus = QCoreApplication::translate("cantai", "Moved or renamed");
+        }
         report.scores.append(QVariantMap{ { "name", names.join(" / ") }, { "eid", score }, { "current", score == eid },
+                                          { "locationStatus", locationStatus },
                                           { "files", audio.files }, { "bytes", audio.bytes },
                                           { "withWav", audio.folders }, { "multiple", multiple },
                                           { "takes", index.takes.value(score).size() }, { "shared", shared },

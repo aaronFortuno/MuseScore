@@ -310,9 +310,6 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
                     if (chosen || !out.stale.contains(t.code)) {
                         out.stale[t.code] = result.warning;
                     }
-                    if (chosen) {
-                        choice.clear(); // keep the original preference on disk for Undo
-                    }
                 }
                 continue;
             }
@@ -377,9 +374,9 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
         QString selected;
         bool loadFailed = false;
         bool overBudget = false;
-        auto accept = [&](const Wave& w) {
+        auto accept = [&](const Wave& w, bool alternate = false) {
             const bool fixed = !choice.isEmpty() && choice == waveId(w) + "/" + QString::number(w.modified);
-            if (!choice.isEmpty() && !fixed) {
+            if (!choice.isEmpty() && !fixed && !alternate) {
                 return false;
             }
             if (!fixed && w.take.isEmpty() && (w.tested < 2 || w.hits != w.tested)) {
@@ -433,9 +430,20 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
                 }
             }
         }
-        // A missing file or changed timestamp must not silently block every
-        // alternative. Keep the saved choice intact and explain how to review it.
-        if (loaded.empty() && !choice.isEmpty() && !loadFailed) {
+        // A saved choice can disappear, change on disk, or belong to an
+        // earlier edit. Keep it for Undo. Never guess a different layer of
+        // that take or substitute an estimated match from the general cache.
+        bool recovered = false;
+        const auto pinned = choice.section('-', 0, 0);
+        if (loaded.empty() && validTake(pinned) && t.takes.contains(pinned) && !t.content.isEmpty()) {
+            for (const auto& w : eligible) {
+                if (w.take != pinned && !t.recorded.value(w.take).isEmpty() && accept(w, true)) {
+                    recovered = true;
+                    break;
+                }
+            }
+        }
+        if (loaded.empty() && !choice.isEmpty() && !loadFailed && !out.stale.contains(t.code)) {
             out.stale[t.code] = QCoreApplication::translate("cantai", "No active link. Check the saved choice and other overlapping takes.");
         }
         if (loaded.empty() && loadFailed) {
@@ -461,7 +469,10 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
         if (!playing.empty()) {
             out.stale.remove(t.code);
             QVariantMap active { { "id", playing.contains(selected) ? selected : playing.front() },
-                                 { "partial", partial }, { "fixed", !choice.isEmpty() }, { "replace", loaded.front().replace } };
+                                 { "partial", partial }, { "fixed", !choice.isEmpty() && !recovered }, { "replace", loaded.front().replace } };
+            if (recovered) {
+                active["recovered"] = true;
+            }
             if (loaded.size() > 1) {
                 active["parts"] = playing;
             }

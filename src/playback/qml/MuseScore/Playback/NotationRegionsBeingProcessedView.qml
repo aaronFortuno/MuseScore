@@ -2015,7 +2015,7 @@ Item {
                     required property int index
                     readonly property bool score: !!modelData.eid
                     width: historyList.width - 9
-                    height: score ? 100 : 56
+                    height: score ? (modelData.locationStatus ? 124 : 100) : 56
                     radius: 5
                     color: ui.theme.backgroundPrimaryColor
                     LabelText {
@@ -2051,6 +2051,14 @@ Item {
                         elide: Text.ElideRight
                         text: entry.score ? qsTranslate("cantai", "%1 with audio · %2 fragments with alternatives")
                                                .arg(entry.modelData.withWav).arg(entry.modelData.multiple) : ""
+                    }
+                    LabelText {
+                        x: 8
+                        y: 98
+                        width: parent.width - 16
+                        visible: entry.score && !!entry.modelData.locationStatus
+                        text: entry.modelData.locationStatus || ""
+                        font.weight: Font.DemiBold
                     }
                     Row {
                         id: actions
@@ -2246,6 +2254,7 @@ Item {
                     : root.checking ? qsTranslate("cantai", "Reading…")
                     : issue ? "!  " + qsTranslate("cantai", "Unlinked")
                     : link ? (link.partial ? qsTranslate("cantai", "Only in gaps")
+                              : link.recovered ? qsTranslate("cantai", "Alternative")
                               : link.fixed ? qsTranslate("cantai", "Pinned") : qsTranslate("cantai", "Linked"))
                     : hasAudio ? qsTranslate("cantai", "Candidate") : qsTranslate("cantai", "Missing audio"))
                 readonly property int inset: root.reviewingLinks ? 15 : 42
@@ -2513,6 +2522,8 @@ Item {
         }
         readonly property bool current: !!selected && isLinked(selected.id)
         readonly property bool fixed: current && !!link && !!selected && !!link.fixed && selected.id === link.id
+        readonly property string recovery: link && link.recovered
+                ? qsTranslate("cantai", "Playing a matching alternative. Your pinned choice is preserved.") : ""
         readonly property string selectedWarning: selected ? regionsModel.outdated[selected.take || root.selectedCode] || "" : ""
         readonly property bool stale: !!selectedWarning
         property string rechecking: ""
@@ -2664,7 +2675,7 @@ Item {
                 tone: clipPanel.warning ? root.warningColor : ui.theme.accentColor
                 navigation.accessible.description: clipPanel.warning
                 toolTipTitle: clipPanel.info + " · #" + root.selectedCode
-                toolTipDescription: clipPanel.warning || qsTranslate("cantai", "Click for details")
+                toolTipDescription: clipPanel.warning || clipPanel.recovery || qsTranslate("cantai", "Click for details")
                 onClicked: function(mouse) { clipPanel.show("info", fragmentButton, !mouse) }
             }
             Bubble {
@@ -3021,7 +3032,7 @@ Item {
                         return clipPanel.entry && clipPanel.entry.ooh
                                ? qsTranslate("cantai", "Without Ooh affects this take only.")
                                : qsTranslate("cantai", "Retry checks the cache.")
-                    return regionsModel.clipStatus || (clipPanel.link
+                    return regionsModel.clipStatus || clipPanel.recovery || (clipPanel.link
                             ? (clipPanel.link.partial ? qsTranslate("cantai", "Only in gaps")
                                : clipPanel.link.replace ? qsTranslate("cantai", "Linked") : qsTranslate("cantai", "Estimated match · Manual mode"))
                             : qsTranslate("cantai", "No reliably linked WAV."))

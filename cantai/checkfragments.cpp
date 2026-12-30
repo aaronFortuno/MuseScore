@@ -3,6 +3,7 @@
 #include <QTemporaryDir>
 #include <cstdio>
 #include "../src/playback/qml/MuseScore/Playback/cantaiindex.h"
+#include "../src/playback/qml/MuseScore/Playback/cantaidocument.h"
 
 using namespace mu::playback::cantai;
 
@@ -630,8 +631,74 @@ static bool checkSavedRanges()
            && !currentTakeRange({ { 0, 480 }, { 240, 960 } }, 240, 960);
 }
 
+static bool checkDocumentIdentity()
+{
+    QTemporaryDir root;
+    if (!root.isValid()) {
+        return false;
+    }
+    const auto settings = root.filePath("local.ini");
+    const auto chunks = root.filePath("A/render_cache/chunks");
+    const auto path = root.filePath("before.mscz");
+    const auto moved = root.filePath("other/after.mscz");
+    QFile score(path);
+    if (!QDir().mkpath(chunks) || !QDir().mkpath(root.filePath("other"))
+        || !score.open(QIODevice::NewOnly | QIODevice::WriteOnly) || score.write("fixture") != 7) {
+        return false;
+    }
+    score.close();
+    QSettings prefs(settings, QSettings::IniFormat);
+    auto identify = [&](const QString& filename, bool remember = true) {
+        const QFileInfo f(filename);
+        return identifyDocument(prefs, "A", f.canonicalFilePath(), f.baseName(), remember);
+    };
+    auto scan = [&](const QString& id) {
+        auto report = storageReport(settings, "A", chunks, {}, {}, {}, id);
+        catalog::record(report, settings, chunks, "A");
+        return report;
+    };
+    const auto legacy = locationDigest(QFileInfo(path).canonicalFilePath().toCaseFolded().toUtf8());
+    prefs.setValue("documents/A/" + legacy, "before");
+    const auto original = identify(path);
+    const QString take = "CMaaaaaaaaaaaaaaaaaaaa";
+    const auto snapshot = makeSnapshot("A", original, { { "F1", QJsonObject { { "choice", take + "-1/42" } } } });
+    prefs.setValue("snapshots/A/first", QJsonDocument(snapshot).toJson(QJsonDocument::Compact));
+    prefs.sync();
+    const auto known = !physicalDocument(QFileInfo(path).canonicalFilePath()).isEmpty();
+    if (original != legacy || !scan(original).unique || !QFile::rename(path, moved)) {
+        return false;
+    }
+    const auto current = identify(moved);
+    const auto report = scan(current);
+    if (!known) {
+        std::puts("No supported physical file ID. Checking conservative path fallback.");
+        return original != current && !report.unique;
+    }
+    if (current != original || !report.unique || report.history.size() != 1 || report.scores.isEmpty()
+        || report.scores.first().toMap()["locationStatus"].toString().isEmpty()
+        || prefs.value("documents/A/" + original).toString() != "after"
+        || !QFile::copy(moved, path)) {
+        return false;
+    }
+    // A copy may now occupy the first path. A read-only query cannot
+    // register it, and registering it cannot move the snapshot.
+    const auto query = identify(path, false);
+    if (query == original || query.isEmpty() || prefs.contains("documents/A/" + query)) {
+        return false;
+    }
+    const auto copy = identify(path);
+    const auto shared = scan(copy);
+    return query == copy && identify(moved) == original && !shared.unique && shared.history.isEmpty()
+           && !catalog::allowsSingle(settings, "A", original, "F1", take)
+           && scan(original).history.size() == 1 && !scan(original).unique;
+}
+
 int main()
 {
+    if (!checkDocumentIdentity()) {
+        std::fprintf(stderr, "Moved scores or copies changed document ownership\n");
+        return 1;
+    }
     if (!checkInactiveTakes()) {
         std::fprintf(stderr, "Unsafe or incomplete inactive take selection\n");
         return 1;

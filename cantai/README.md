@@ -1,6 +1,12 @@
-# MuseScore Studio Personal · Cantai 0.22.7 · Windows x64
+# MuseScore Studio Personal · Cantai 0.22.8 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.22.8
+
+Si la presa fixada d’un fragment deixa d’encaixar, perd el WAV o canvia de data, el gestor prova les altres preses del mateix fragment amb contingut verificat. A **Llista → Tots** veuràs **Alternativa**. L’identificador de la càpsula explica la substitució. La tria fixada continua desada i es recupera quan torna a ser vàlida. Si cap presa supera les comprovacions, revisa l’avís. No es demana cap síntesi.
+
+A **Àudios → Vincles**, un canvi de nom o de carpeta al mateix volum NTFS local conserva la identitat i les instantànies si el gestor ja havia observat el fitxer amb aquesta versió i pot verificar-lo. Una còpia amb el mateix ID queda registrada com a fitxer diferent. Els fitxers amb ID compartit continuen compartint les preferències de reproducció. Si hi ha ubicacions antigues sense dades suficients, el gestor les manté separades. En trasllats entre discs no es pot confirmar la continuïtat del fitxer.
 
 ## Canvis de la 0.22.7
 
@@ -160,7 +166,7 @@ Quan una presa només encaixa si el gestor interpreta una «y» o una «w» breu
 2. El recompte de preses inclou les sol·licituds registrades, encara que no hagin acabat. La línia de WAV mostra els fitxers trobats i la mida al disc. Un mateix àudio pot aparèixer en més d’una peça. Evita sumar les mides per calcular l’espai que es pot alliberar.
 3. Atura la reproducció i espera que acabi la cua. Prem **Desa els vincles**. El número indica quants fragments a demanda quedaran registrats. La instantània és local i conserva referències als WAV. Si esborres els fitxers fora del gestor o buides la memòria cau, no en podràs recuperar el so amb aquesta funció.
 4. Si canvies de presa, tria la instantània per data i prem **Restaura**. En confirmar, el gestor prova la reproducció internament, desa els vincles actuals si n’hi ha i fixa les preses de la instantània. Per tornar a la tria automàtica d’un fragment, treu-ne la selecció fixa des de la càpsula. Les notes, els WAV i les altres partitures es mantenen.
-5. La paperera de la instantània elimina només aquell registre. A **Àudios**, revisa les alternatives abans de moure-les a la paperera de Windows. El gestor conserva les preses compartides, vinculades, protegides, preferides o guardades en instantànies. Si detecta diversos camins per al mateix ID de partitura, bloqueja tant la restauració com l’eliminació. Un canvi de nom també pot provocar aquest bloqueig.
+5. La paperera de la instantània elimina només aquell registre. A **Àudios**, revisa les alternatives abans de moure-les a la paperera de Windows. El gestor conserva les preses compartides, vinculades, protegides, preferides o guardades en instantànies. Amb diversos fitxers o ubicacions sense verificar per al mateix ID, es bloquegen la restauració i la neteja.
 
 L’inventari només coneix les referències d’aquest perfil. No pot determinar si una altra instal·lació o una còpia que encara no s’ha obert fa servir el mateix àudio.
 

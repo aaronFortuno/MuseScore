@@ -1099,5 +1099,25 @@
         <source>Review (%1)</source>
         <translation>Per revisar (%1)</translation>
     </message>
+    <message>
+        <source>Alternative</source>
+        <translation>Alternativa</translation>
+    </message>
+    <message>
+        <source>Distinct files (%1) · shared ID</source>
+        <translation>Fitxers diferents (%1) · ID compartit</translation>
+    </message>
+    <message>
+        <source>Moved or renamed</source>
+        <translation>Fitxer traslladat o reanomenat</translation>
+    </message>
+    <message>
+        <source>Playing a matching alternative. Your pinned choice is preserved.</source>
+        <translation>Sona una alternativa compatible. Es conserva la tria fixada.</translation>
+    </message>
+    <message>
+        <source>Unverified locations (%1)</source>
+        <translation>Ubicacions sense verificar (%1)</translation>
+    </message>
 </context>
 </TS>
