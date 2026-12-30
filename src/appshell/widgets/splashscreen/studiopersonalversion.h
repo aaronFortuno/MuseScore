@@ -2,4 +2,4 @@
 #pragma once
 
 // Shared by the startup screen and cantai/package.py.
-#define STUDIO_PERSONAL_VERSION "0.22.6"
+#define STUDIO_PERSONAL_VERSION "0.22.7"

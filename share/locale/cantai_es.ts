@@ -164,20 +164,12 @@
         <translation>Leyendo…</translation>
     </message>
     <message>
-        <source>Passages: %1</source>
-        <translation>Pasajes: %1</translation>
-    </message>
-    <message>
         <source>Finding matches…</source>
         <translation>Buscando coincidencias…</translation>
     </message>
     <message>
         <source>No unique match for the current notes. Press Refresh when synthesis finishes.</source>
         <translation>No hay una coincidencia inequívoca con las notas actuales. Pulsa Actualizar al terminar la síntesis.</translation>
-    </message>
-    <message>
-        <source>Requests: %1</source>
-        <translation>Peticiones: %1</translation>
     </message>
     <message>
         <source>No uniquely identified request</source>
@@ -636,10 +628,6 @@
         <translation>Todos los pentagramas</translation>
     </message>
     <message>
-        <source>Selected staves</source>
-        <translation>Pentagramas seleccionados</translation>
-    </message>
-    <message>
         <source>No Cantai notes in this range.</source>
         <translation>No hay notas de Cantai en este tramo.</translation>
     </message>
@@ -668,20 +656,8 @@
         <translation>Marca los fragmentos sin audio o abre uno para pedir otra toma.</translation>
     </message>
     <message>
-        <source>Missing audio only</source>
-        <translation>Solo sin audio</translation>
-    </message>
-    <message>
-        <source>With audio (%1)</source>
-        <translation>Con audio (%1)</translation>
-    </message>
-    <message>
         <source>All passages have candidates.</source>
         <translation>Todos los fragmentos tienen candidatos.</translation>
-    </message>
-    <message>
-        <source>Has audio</source>
-        <translation>Con audio</translation>
     </message>
     <message>
         <source>Synthesis options</source>
@@ -1098,6 +1074,30 @@
     <message>
         <source>Without Ooh affects this take only.</source>
         <translation>«Sin Ooh» solo afecta a esta toma.</translation>
+    </message>
+    <message>
+        <source>All (%1)</source>
+        <translation>Todos (%1)</translation>
+    </message>
+    <message>
+        <source>Candidate</source>
+        <translation>Candidata</translation>
+    </message>
+    <message>
+        <source>Missing (%1)</source>
+        <translation>Faltan (%1)</translation>
+    </message>
+    <message>
+        <source>Missing audio</source>
+        <translation>Sin audio</translation>
+    </message>
+    <message>
+        <source>No link warnings.</source>
+        <translation>No hay avisos de vinculación.</translation>
+    </message>
+    <message>
+        <source>Review (%1)</source>
+        <translation>Por revisar (%1)</translation>
     </message>
 </context>
 </TS>

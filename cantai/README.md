@@ -1,6 +1,14 @@
-# MuseScore Studio Personal · Cantai 0.22.6 · Windows x64
+# MuseScore Studio Personal · Cantai 0.22.7 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.22.7
+
+A **Llista** i **Selecció**, tria **Falten** per generar àudios, **Per revisar** per localitzar els avisos de vinculació o **Tots** per consultar també els fragments amb so. Si un fragment té un avís i li falta l’àudio pot aparèixer als dos primers filtres. Un fragment cobert per una altra presa compatible pot tenir una **Candidata** sense tenir cap vincle propi. Això sol no és un error.
+
+La fletxa de cada fila obre la càpsula sobre la partitura. Prem **Esc** per tornar al mateix filtre amb les marques que encara siguin vàlides. A **Per revisar** pots llegir el motiu de l’avís i obrir la càpsula per tornar a comprovar el vincle. Aquest filtre amaga els controls de generació en lot.
+
+Si el **!** correspon a un altre fragment de la frase agrupada, en fixar la càpsula veuràs els seus compassos i l’inici de l’identificador. Prem aquest botó per obrir el fragment afectat. No s’envia cap petició a Cantai.
 
 ## Canvis de la 0.22.6
 
@@ -200,11 +208,11 @@ El ZIP d'ús personal conté el programa compilat i la prova sintètica. Les veu
 
 Cantai follows the language in MuseScore’s general preferences. Restart MuseScore after a change. The controls support Catalan, English, French and Spanish. Other languages use English unless MuseScore loads a supported fallback. Changing the interface language does not translate lyrics or change the singing language.
 
-Use the list icon or **Cantai → … → Cantai fragments** in narrow windows, choose a passage and select **Open fragment**. Use MuseScore’s panel navigation and arrow keys to reach the controls. Press **Enter** to activate a button. In **List**, use Left and Right to move through the rows. Press Enter to expand a row, then Right and Enter to open its fragment. Press **Esc** to go back one level at a time. In manual mode, generate missing takes before exporting.
+Use the list icon or **Cantai → … → Cantai fragments** in narrow windows, choose a passage and select **Open fragment**. Use MuseScore’s panel navigation and arrow keys to reach the controls. Press **Enter** to activate a button. In **List**, use Left and Right to move through the rows. Press Enter for details or Right and Enter to open a fragment directly. Press **Esc** to go back one level at a time. In manual mode, generate missing takes before exporting.
 
 ## Idioma i teclat
 
-La interfície segueix l’idioma de les preferències generals de MuseScore. Reinicia el programa després de canviar-lo. La lletra, l’idioma de cant i les vinculacions de les preses es mantenen. Per accedir als fragments amb el teclat, entra al panell **Cantai** amb la navegació de MuseScore, utilitza les fletxes i activa els botons amb **Retorn**. A **Llista** tria el passatge i prem **Obre el fragment**. En obrir **Llista** amb Retorn, el focus passa al primer passatge. Amb **←** i **→** et pots moure entre files. Prem **Retorn** per desplegar-ne una i **→** per arribar a **Obre el fragment**. Prem **Retorn** i utilitza les fletxes per recórrer la càpsula. **Esc** desfà un pas cada vegada i et permet tornar a la fila i, després, a la barra.
+La interfície segueix l’idioma de les preferències generals de MuseScore. Reinicia el programa després de canviar-lo. La lletra, l’idioma de cant i les vinculacions de les preses es mantenen. Per accedir als fragments amb el teclat, entra al panell **Cantai** amb la navegació de MuseScore, utilitza les fletxes i activa els botons amb **Retorn**. A **Llista** tria el passatge i prem **Obre el fragment**. En obrir **Llista** amb Retorn, el focus passa al primer passatge. Amb **←** i **→** et pots moure entre files. Prem **Retorn** per desplegar-ne una o **→** per arribar a **Obre el fragment**. Prem **Retorn** i utilitza les fletxes per recórrer la càpsula. **Esc** desfà un pas cada vegada i et permet tornar a la fila i, després, a la barra.
 
 En seleccionar una presa, el botó ★ marca o desmarca la mostra seleccionada com a preferida. Si hi ha diverses capes, comprova la lletra seleccionada. El clic dret continua disponible. Marcar una preferida evita que s’elimini i conserva la tria de reproducció.
 
@@ -239,9 +247,9 @@ Activa **Cantai → Genera en lot** per treballar directament sobre la partitura
 
 Per revisar les peticions abans d’enviar-les, utilitza **Llista** o **Selecció**.
 
-**Llista** i **Selecció** amaguen els fragments que ja tenen àudio candidat. Això inclou els trams coberts per més d’una presa compatible de la mateixa veu. Una petició sense WAV, una presa que ja no coincideix amb la lletra o les notes i un tram cobert només en part continuen disponibles si no hi ha cap altra candidata vigent.
+**Llista** i **Selecció** amaguen per defecte els fragments que ja tenen àudio candidat. Això inclou els trams coberts per més d’una presa compatible de la mateixa veu. Una petició sense WAV, una presa que ja no coincideix amb la lletra o les notes i un tram cobert només en part continuen disponibles si no hi ha cap altra candidata vigent.
 
-Prem **Amb àudio (n)** per consultar els fragments amagats. Queden exclosos de la generació col·lectiva fins i tot si prems **Tria-les totes**. Per demanar una altra presa, obre el fragment concret i prem la fletxa circular. Una candidata estimada pot requerir que en comprovis la vinculació. El recompte de la barra indica les vinculacions actives.
+Prem **Tots (n)** per consultar els fragments amagats. Queden exclosos de la generació col·lectiva fins i tot si prems **Tria-les totes**. Per demanar una altra presa, obre el fragment concret i prem la fletxa circular. Una candidata estimada pot requerir que en comprovis la vinculació. El recompte de la barra indica les vinculacions actives.
 
 - **Selecció**. A la partitura general, selecciona uns compassos en un o més pentagrames. Prem **Selecció** per revisar les veus que hi tenen notes de Cantai. Activa **Tots els pentagrames** per aplicar els mateixos compassos a la resta del cor. Canviar l’abast torna a marcar totes les veus disponibles. Desmarca les que vulguis excloure.
 - **Llista**. Marca les caselles de diversos fragments, encara que no siguin consecutius. Fes clic al text d’una fila per obrir el detall individual.

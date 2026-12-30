@@ -164,20 +164,12 @@
         <translation>Lecture…</translation>
     </message>
     <message>
-        <source>Passages: %1</source>
-        <translation>Passages : %1</translation>
-    </message>
-    <message>
         <source>Finding matches…</source>
         <translation>Recherche de correspondances…</translation>
     </message>
     <message>
         <source>No unique match for the current notes. Press Refresh when synthesis finishes.</source>
         <translation>Aucune correspondance unique avec les notes actuelles. Cliquez sur Actualiser après la synthèse.</translation>
-    </message>
-    <message>
-        <source>Requests: %1</source>
-        <translation>Demandes : %1</translation>
     </message>
     <message>
         <source>No uniquely identified request</source>
@@ -636,10 +628,6 @@
         <translation>Toutes les portées</translation>
     </message>
     <message>
-        <source>Selected staves</source>
-        <translation>Portées sélectionnées</translation>
-    </message>
-    <message>
         <source>No Cantai notes in this range.</source>
         <translation>Aucune note Cantai dans ce passage.</translation>
     </message>
@@ -668,20 +656,8 @@
         <translation>Cochez les passages sans audio ou ouvrez un passage pour demander une autre prise.</translation>
     </message>
     <message>
-        <source>Missing audio only</source>
-        <translation>Sans audio uniquement</translation>
-    </message>
-    <message>
-        <source>With audio (%1)</source>
-        <translation>Avec audio (%1)</translation>
-    </message>
-    <message>
         <source>All passages have candidates.</source>
         <translation>Tous les passages ont des candidats.</translation>
-    </message>
-    <message>
-        <source>Has audio</source>
-        <translation>Avec audio</translation>
     </message>
     <message>
         <source>Synthesis options</source>
@@ -1098,6 +1074,30 @@
     <message>
         <source>Without Ooh affects this take only.</source>
         <translation>« Sans Ooh » ne s’applique qu’à cette prise.</translation>
+    </message>
+    <message>
+        <source>All (%1)</source>
+        <translation>Tous (%1)</translation>
+    </message>
+    <message>
+        <source>Candidate</source>
+        <translation>Prise possible</translation>
+    </message>
+    <message>
+        <source>Missing (%1)</source>
+        <translation>Manquants (%1)</translation>
+    </message>
+    <message>
+        <source>Missing audio</source>
+        <translation>Sans audio</translation>
+    </message>
+    <message>
+        <source>No link warnings.</source>
+        <translation>Aucune alerte de liaison.</translation>
+    </message>
+    <message>
+        <source>Review (%1)</source>
+        <translation>À vérifier (%1)</translation>
     </message>
 </context>
 </TS>

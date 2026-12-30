@@ -175,15 +175,30 @@ Item {
     }
     readonly property color waitingInk: "#7441bf"
     readonly property color activeInk: "#00776e"
-    property bool showExisting: false
+    property string listFilter: "missing"
+    readonly property bool reviewingLinks: listFilter === "issues"
+    readonly property var links: regionsModel.assignments
+    readonly property var warnings: regionsModel.outdated
+    function linkIssue(code) {
+        return links[code] ? "" : warnings[code] || ""
+    }
     readonly property var existing: regionsModel.withAudio
     readonly property bool checking: regionsModel.scanning || regionsModel.preparing
     readonly property var scoped: entries.filter(e => rangeMode ? e.inSelection : !e.previewOnly)
-    readonly property int existingCount: scoped.filter(e => existing[e.code]).length
-    readonly property var listed: showExisting ? scoped : scoped.filter(e => !existing[e.code])
+    // Candidates can overlap or fail to load. Only a diagnostic from the
+    // playback plan warrants an alert, not the absence of a direct link.
+    readonly property var missingRows: scoped.filter(e => !existing[e.code])
+    readonly property var issueRows: scoped.filter(e => !!linkIssue(e.code))
+    readonly property var listed: reviewingLinks ? issueRows : listFilter === "all" ? scoped : missingRows
+
+    function filterRows(filter) {
+        selectedCode = ""
+        listFilter = filter
+        list.positionViewAtBeginning()
+    }
     readonly property var available: scoped.filter(e => !e.rangeIssue && !existing[e.code] && positions[e.code] === undefined)
                                           .map(e => e.code)
-    readonly property var batch: available.filter(code => marked.includes(code))
+    readonly property var batch: reviewingLinks ? [] : available.filter(code => marked.includes(code))
 
     function queueLabel(position) {
         if (position === undefined)
@@ -219,7 +234,7 @@ Item {
         if (!showList) {
             marked = []
             rangeMode = false
-            showExisting = false
+            listFilter = "missing"
         } else {
             notice.expanded = false
         }
@@ -324,7 +339,8 @@ Item {
 
     property var returnButton: null
     property int returnRow: -1
-    property bool returnExisting: false
+    property string returnFilter: "missing"
+    property var returnMarked: []
 
     function focusControl(item) {
         if (item && !item.visible && buttons.narrow && [selectionButton, listButton, storageButton, gainButton].includes(item))
@@ -344,7 +360,7 @@ Item {
         if (!showList)
             return
         if (!list.count) {
-            focusControl(existingCount ? audioFilter : rangeMode ? scope : refreshList)
+            focusControl(reviewingLinks ? issuesFilter : listFilter === "all" ? allFilter : missingFilter)
             return
         }
         const index = Math.min(Math.max(0, row), list.count - 1)
@@ -374,6 +390,7 @@ Item {
         }
         const from = returnButton
         const row = returnRow
+        const returnCode = selectedCode
         const wasList = showList
         const wasRange = rangeMode
         const wasCleanup = storage.quick
@@ -381,12 +398,14 @@ Item {
         notice.expanded = false
         dismiss()
         showStorage = false
-        showList = from === listButton
-        if (showList)
-            showExisting = returnExisting
-        if (showList)
-            Qt.callLater(root.focusRow, row)
-        else
+        showList = from === listButton || from === selectionButton
+        if (showList) {
+            rangeMode = from === selectionButton
+            listFilter = returnFilter
+            marked = returnMarked.filter(code => available.includes(code))
+            const newRow = listed.findIndex(e => e.code === returnCode)
+            Qt.callLater(root.focusRow, newRow >= 0 ? newRow : row)
+        } else
             focusControl(from || (wasList ? (wasRange ? selectionButton : listButton)
                                  : wasStorage ? (wasCleanup ? moreButton : storageButton) : null))
     }
@@ -465,7 +484,7 @@ Item {
         }
     }
 
-    function openFromList(row, origin) {
+    function openFromList(row, origin, keyboard) {
         choose(row, true)
         const code = selectedCode
         Qt.callLater(function() {
@@ -473,14 +492,17 @@ Item {
                 return
             const index = root.pieces.findIndex(p => p.row === root.chosen && root.onScreen(p.box))
             if (index >= 0) {
-                const expanded = root.showExisting
+                const filter = root.listFilter
+                const markedCodes = root.marked
                 const listRow = root.listed.findIndex(e => e.code === code)
                 root.openAt(index, true)
                 if (origin) {
-                    root.returnExisting = expanded
+                    root.returnFilter = filter
+                    root.returnMarked = markedCodes
                     root.returnButton = origin
                     root.returnRow = listRow
-                    Qt.callLater(root.focusControl, fragmentButton)
+                    if (keyboard !== false)
+                        Qt.callLater(root.focusControl, fragmentButton)
                 }
             }
         })
@@ -579,7 +601,7 @@ Item {
                 readonly property var position: root.scoreBatch && entry ? root.positions[entry.code] : root.phrasePosition(entry)
                 readonly property bool queued: position !== undefined
                 readonly property bool running: position === 0
-                readonly property bool outdated: !root.checking && !!entry && (entry.phrase || [entry.code]).some(c => !regionsModel.assignments[c] && !!regionsModel.outdated[c])
+                readonly property bool outdated: !root.checking && !!entry && (entry.phrase || [entry.code]).some(c => !!root.linkIssue(c))
                 readonly property var place: root.placements[index] || null
                 readonly property bool pill: !!place && (place.pill || (queued && place.room >= root.pillWidth))
                 readonly property int voice: entry ? entry.voice : 1
@@ -798,7 +820,9 @@ Item {
             icon: IconCode.LIST
             accentButton: root.showList && !root.rangeMode
             toolTipTitle: qsTranslate("cantai", "Cantai fragments")
-            toolTipDescription: qsTranslate("cantai", "Select missing passages or open a fragment to request another take.")
+            toolTipDescription: root.checking ? qsTranslate("cantai", "Reading…")
+                                : root.issueRows.length ? qsTranslate("cantai", "Review (%1)").arg(root.issueRows.length)
+                                : qsTranslate("cantai", "Select missing passages or open a fragment to request another take.")
             visible: root.review && !buttons.narrow
             onClicked: function(mouse) { togglePanel(mouse) }
             function togglePanel(mouse) {
@@ -2098,10 +2122,13 @@ Item {
 
     Surface {
         id: panel
+        objectName: "cantaiFragmentPanel"
+        readonly property bool canBatch: !root.reviewingLinks && root.available.length > 0
+        readonly property real footer: canBatch ? 58 + 2 * grow : 12
         visible: root.review && root.showList && !root.audioOpen && regionsModel.hasCantai
         readonly property real grow: Math.max(0, ui.theme.bodyFont.pixelSize - 12)
         width: Math.min(370 + 23 * grow, Math.max(0, root.width - 32))
-        height: Math.max(0, Math.min(root.height - y - 18, 535, 125 + (audioFilter.visible ? audioFilter.height + 6 : 0) + Math.max(98, list.contentHeight)))
+        height: Math.max(0, Math.min(root.height - y - 18, 535, list.y + footer + Math.max(70, list.contentHeight)))
         y: buttons.y + buttons.height + 6
         anchors.right: buttons.right
 
@@ -2141,29 +2168,35 @@ Item {
             accentButton: root.allStaves
             onClicked: root.showRange(!root.allStaves)
         }
-        LabelText {
-            x: 14
-            y: 42
-            width: parent.width - 28
-            color: ui.theme.fontPrimaryColor
-            text: root.rangeMode ? (root.allStaves ? qsTranslate("cantai", "All staves") : qsTranslate("cantai", "Selected staves"))
-                                   + "   ·   " + qsTranslate("cantai", "Passages: %1").arg(root.listed.length)
-                                 : qsTranslate("cantai", "Passages: %1").arg(root.listed.length) + "   ·   " + regionsModel.inventoryInfo
-        }
-        CantaiButton {
-            id: audioFilter
-            objectName: "cantaiShowExisting"
-            navigation.order: cantaiPanel.contentOrder + 3 + list.count * 3
+        Flow {
+            id: filters
             x: 12
-            y: 64 + 2 * panel.grow
-            visible: root.existingCount > 0
-            text: root.showExisting ? qsTranslate("cantai", "Missing audio only")
-                                    : qsTranslate("cantai", "With audio (%1)").arg(root.existingCount)
-            accentButton: root.showExisting
-            onClicked: {
-                root.selectedCode = ""
-                root.showExisting = !root.showExisting
-                list.positionViewAtBeginning()
+            y: 48 + 2 * panel.grow
+            width: parent.width - 24
+            spacing: 5
+            CantaiButton {
+                id: missingFilter
+                objectName: "cantaiMissing"
+                navigation.order: cantaiPanel.contentOrder + 1
+                text: qsTranslate("cantai", "Missing (%1)").arg(root.checking ? "…" : root.missingRows.length)
+                accentButton: root.listFilter === "missing"
+                onClicked: root.filterRows("missing")
+            }
+            CantaiButton {
+                id: issuesFilter
+                objectName: "cantaiIssues"
+                navigation.order: cantaiPanel.contentOrder + 2
+                text: qsTranslate("cantai", "Review (%1)").arg(root.checking ? "…" : root.issueRows.length)
+                accentButton: root.reviewingLinks
+                onClicked: root.filterRows("issues")
+            }
+            CantaiButton {
+                id: allFilter
+                objectName: "cantaiShowExisting"
+                navigation.order: cantaiPanel.contentOrder + 3
+                text: qsTranslate("cantai", "All (%1)").arg(root.scoped.length)
+                accentButton: root.listFilter === "all"
+                onClicked: root.filterRows("all")
             }
         }
         LabelText {
@@ -2174,7 +2207,8 @@ Item {
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
             text: root.checking ? qsTranslate("cantai", "Finding matches…") :
-                  root.existingCount ? qsTranslate("cantai", "All passages have candidates.") :
+                  root.reviewingLinks ? qsTranslate("cantai", "No link warnings.") :
+                  root.scoped.length ? qsTranslate("cantai", "All passages have candidates.") :
                   root.rangeMode ? qsTranslate("cantai", "No Cantai notes in this range.") :
                   qsTranslate("cantai", "No unique match for the current notes. Press Refresh when synthesis finishes.")
         }
@@ -2182,9 +2216,9 @@ Item {
             id: list
             objectName: "cantaiList"
             x: 8
-            y: 67 + 2 * panel.grow + (audioFilter.visible ? audioFilter.height + 6 : 0)
+            y: filters.y + filters.implicitHeight + 8
             width: parent.width - 16
-            height: Math.max(0, parent.height - y - 58 - 2 * panel.grow)
+            height: Math.max(0, parent.height - y - panel.footer)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: root.listed
@@ -2194,10 +2228,9 @@ Item {
                 id: line
                 objectName: "cantaiFragment" + index
                 navigation.panel: cantaiPanel
-                navigation.order: cantaiPanel.contentOrder + 1 + index * 2
+                navigation.order: cantaiPanel.contentOrder + 4 + index * 2
                 navigation.accessible.name: qsTranslate("cantai", "%1, voice %2, %3").arg(modelData.name).arg(modelData.voice).arg(modelData.span)
-                                            + (queued ? ", " + root.queueLabel(position) : modelData.rangeIssue ? ", " + modelData.rangeIssue
-                                               : hasAudio ? ", " + qsTranslate("cantai", "Has audio") : "")
+                                            + ", " + statusText
                 onNavigationActivated: list.positionViewAtIndex(line.index, ListView.Contain)
                 required property int index
                 required property var modelData
@@ -2207,8 +2240,17 @@ Item {
                 readonly property bool queued: position !== undefined
                 readonly property bool hasAudio: !!root.existing[modelData.code]
                 readonly property bool picked: root.batch.includes(modelData.code)
+                readonly property var link: root.links[modelData.code]
+                readonly property string issue: root.checking ? "" : root.linkIssue(modelData.code)
+                readonly property string statusText: modelData.rangeIssue || (queued ? root.queueLabel(position)
+                    : root.checking ? qsTranslate("cantai", "Reading…")
+                    : issue ? "!  " + qsTranslate("cantai", "Unlinked")
+                    : link ? (link.partial ? qsTranslate("cantai", "Only in gaps")
+                              : link.fixed ? qsTranslate("cantai", "Pinned") : qsTranslate("cantai", "Linked"))
+                    : hasAudio ? qsTranslate("cantai", "Candidate") : qsTranslate("cantai", "Missing audio"))
+                readonly property int inset: root.reviewingLinks ? 15 : 42
                 width: list.width - 7
-                height: chosen ? openFragment.y + openFragment.height + 10 : 52 + 3 * panel.grow
+                height: chosen ? details.y + details.implicitHeight + 10 : 52 + 3 * panel.grow
                 radius: 5
                 isSelected: chosen
                 normalColor: ui.theme.backgroundPrimaryColor
@@ -2228,16 +2270,17 @@ Item {
                     height: 36
                     width: 3
                     radius: 1
-                    color: line.queued ? (line.position === 0 ? root.activeInk : root.waitingInk) : line.modelData.ink
+                    color: line.queued ? (line.position === 0 ? root.activeInk : root.waitingInk) : line.issue ? root.warningColor : line.modelData.ink
                 }
                 CheckBox {
                     objectName: "cantaiMark" + line.index
+                    visible: !root.reviewingLinks
                     x: 13
                     y: 15
                     checked: line.picked
                     enabled: !root.checking && !line.queued && !line.hasAudio && !line.modelData.rangeIssue
                     navigation.panel: cantaiPanel
-                    navigation.order: cantaiPanel.contentOrder + 1 + list.count * 2 + line.index
+                    navigation.order: cantaiPanel.contentOrder + 4 + list.count * 2 + line.index
                     navigation.accessible.name: line.navigation.accessible.name
                     onClicked: {
                         const code = line.modelData.code
@@ -2245,43 +2288,47 @@ Item {
                     }
                 }
                 LabelText {
-                    x: 42
+                    x: line.inset
                     y: 7
-                    width: parent.width - 135
-                    text: line.modelData.span + "   ·   V" + line.modelData.voice
+                    width: Math.max(0, stateLabel.x - x - 5)
+                    text: line.modelData.name.replace(/\s+/g, " ") + "  ·  V" + line.modelData.voice
                     font.weight: Font.DemiBold
                     font.pixelSize: ui.theme.bodyFont.pixelSize
                 }
                 LabelText {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 11
+                    id: stateLabel
+                    objectName: "cantaiLinkState" + line.index
+                    anchors.right: openFragment.left
+                    anchors.rightMargin: 5
                     y: 8
-                    color: line.modelData.rangeIssue ? root.warningColor : ui.theme.fontPrimaryColor
-                    text: line.modelData.rangeIssue || (line.queued ? root.queueLabel(line.position)
-                          : line.hasAudio ? qsTranslate("cantai", "Has audio") : "#" + line.modelData.code)
+                    width: Math.min(implicitWidth, parent.width * 0.43)
+                    color: line.modelData.rangeIssue || (!line.queued && line.issue) ? root.warningColor : ui.theme.fontPrimaryColor
+                    text: line.statusText
                     font.pixelSize: root.smallSize
                 }
                 LabelText {
-                    x: 42
+                    x: line.inset
                     y: 28 + panel.grow
-                    width: parent.width - 52
-                    color: ui.theme.fontPrimaryColor
-                    text: line.modelData.staff + " · " + line.modelData.name.replace(/\s+/g, " ") + "   ·   "
-                          + qsTranslate("cantai", "Requests: %1").arg(line.modelData.requests.length)
+                    width: Math.max(0, openFragment.x - x - 5)
+                    text: line.modelData.span + "  ·  #" + line.modelData.code
                 }
                 LabelText {
+                    id: reason
                     x: 15
                     y: 53 + 3 * panel.grow
                     visible: line.chosen
-                    width: parent.width - 24
-                    color: ui.theme.fontPrimaryColor
+                    width: parent.width - 28
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    color: line.issue ? root.warningColor : ui.theme.fontPrimaryColor
                     font.pixelSize: root.smallSize
-                    text: line.modelData.unlinked ? qsTranslate("cantai", "No uniquely identified request") : qsTranslate("cantai", "Request ID   ·   start   ·   language   ·   layers")
+                    text: line.issue || (line.modelData.unlinked ? qsTranslate("cantai", "No uniquely identified request")
+                                                                 : qsTranslate("cantai", "Request ID   ·   start   ·   language   ·   layers"))
                 }
                 TextEdit {
                     id: details
                     x: 15
-                    y: 71 + 5 * panel.grow
+                    y: reason.y + reason.implicitHeight + 4
                     width: parent.width - 22
                     visible: line.chosen
                     text: line.chosen ? line.modelData.requests.join("\n").replace(/   ·   /g, " · ") : ""
@@ -2294,15 +2341,16 @@ Item {
                 }
                 CantaiButton {
                     id: openFragment
-                    objectName: "cantaiOpenFragment"
-                    navigation.order: cantaiPanel.contentOrder + 2 + line.index * 2
-                    visible: line.chosen
-                    x: 14
-                    y: details.y + 11 + details.implicitHeight
-                    text: qsTranslate("cantai", "Open fragment")
+                    objectName: "cantaiOpenFragment" + line.index
+                    navigation.order: cantaiPanel.contentOrder + 5 + line.index * 2
+                    enabled: !line.modelData.rangeIssue
+                    anchors.right: parent.right
+                    anchors.rightMargin: 6
+                    y: 11 + panel.grow
+                    toolTipTitle: qsTranslate("cantai", "Open fragment")
                     icon: IconCode.CHEVRON_RIGHT
-                    accentButton: true
-                    onClicked: function(mouse) { root.openFromList(line.rowIndex, mouse ? null : root.rangeMode ? selectionButton : listButton) }
+                    transparent: true
+                    onClicked: function(mouse) { root.openFromList(line.rowIndex, root.rangeMode ? selectionButton : listButton, !mouse) }
                 }
             }
         }
@@ -2312,16 +2360,16 @@ Item {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 11
             spacing: 6
-            visible: root.listed.length > 0
+            visible: panel.canBatch && root.listed.length > 0
             CantaiButton {
-                navigation.order: cantaiPanel.contentOrder + 1 + list.count * 3
+                navigation.order: cantaiPanel.contentOrder + 4 + list.count * 3
                 text: root.batch.length ? qsTranslate("cantai", "Clear selection") : qsTranslate("cantai", "Select all")
                 enabled: !root.checking && root.available.length > 0
                 onClicked: root.marked = root.batch.length ? [] : root.available.slice()
             }
             CantaiButton {
                 objectName: "cantaiQueueBatch"
-                navigation.order: cantaiPanel.contentOrder + 2 + list.count * 3
+                navigation.order: cantaiPanel.contentOrder + 5 + list.count * 3
                 text: root.checking ? qsTranslate("cantai", "Reading…") : qsTranslate("cantai", "Queue (%1)").arg(root.batch.length)
                 accentButton: true
                 enabled: !root.checking && root.batch.length > 0
@@ -2388,7 +2436,11 @@ Item {
                 && (e.isolated || e.code === entry.code || !!regionsModel.assignments[e.code]))
             return matches.length > 1 ? matches : []
         }
-        readonly property bool expanded: !!action || showWarning
+        // The score marker reports issues for the whole phrase. Keep the
+        // selected take intact and point to the exact member needing review.
+        readonly property bool showRelatedIssues: grouped && root.pinned && !action && !root.checking
+                                                  && !warning && ranges.some(e => !!root.linkIssue(e.code))
+        readonly property bool expanded: !!action || showWarning || showRelatedIssues
         readonly property var queuePosition: root.phrasePosition(entry)
         function switchRange(code, keyboard) {
             if (code === root.selectedCode || changedWords)
@@ -2768,7 +2820,7 @@ Item {
             Flow {
                 id: rangePicker
                 objectName: "cantaiRangePicker"
-                visible: clipPanel.action === "render" && clipPanel.ranges.length > 0
+                visible: clipPanel.showRelatedIssues || (clipPanel.action === "render" && clipPanel.ranges.length > 0)
                 width: parent.width
                 spacing: 4
                 Repeater {
@@ -2777,7 +2829,10 @@ Item {
                         required property int index
                         required property var modelData
                         readonly property string words: Array.from(modelData.syllables || []).join(" ")
-                        readonly property string label: modelData.span + " · " + (words || "#" + modelData.code.slice(0, 4))
+                        readonly property string issue: root.linkIssue(modelData.code)
+                        readonly property string label: (issue ? "!  " : "") + modelData.span + " · "
+                                                        + (clipPanel.showRelatedIssues || !words ? "#" + modelData.code.slice(0, 4) : words)
+                        visible: !clipPanel.showRelatedIssues || !!issue
                         objectName: "cantaiRange" + modelData.code
                         navigation.order: cantaiPanel.contentOrder + 13 + clipPanel.layers.length + index
                         navigation.accessible.name: label + " · #" + modelData.code
@@ -2786,7 +2841,7 @@ Item {
                         accentButton: root.selectedCode === modelData.code
                         enabled: !clipPanel.changedWords
                         toolTipTitle: label + " · #" + modelData.code
-                        toolTipDescription: qsTranslate("cantai", "Select the fragment to preview or regenerate.")
+                        toolTipDescription: issue || qsTranslate("cantai", "Select the fragment to preview or regenerate.")
                         onClicked: function(mouse) { clipPanel.switchRange(modelData.code, !mouse) }
                     }
                 }
@@ -2794,7 +2849,7 @@ Item {
             CantaiButton {
                 objectName: "cantaiRenderPart"
                 navigation.order: clipPanel.actionOrder + 7
-                visible: rangePicker.visible && clipPanel.grouped && !clipPanel.changedWords
+                visible: clipPanel.action === "render" && clipPanel.grouped && !clipPanel.changedWords
                 enabled: clipPanel.canRenderPart
                 text: qsTranslate("cantai", "New take for this fragment only")
                 onClicked: clipPanel.render(true)

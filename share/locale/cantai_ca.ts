@@ -164,20 +164,12 @@
         <translation>Llegint…</translation>
     </message>
     <message>
-        <source>Passages: %1</source>
-        <translation>Passatges: %1</translation>
-    </message>
-    <message>
         <source>Finding matches…</source>
         <translation>Cercant coincidències…</translation>
     </message>
     <message>
         <source>No unique match for the current notes. Press Refresh when synthesis finishes.</source>
         <translation>Cap coincidència inequívoca amb les notes actuals. Quan acabi la síntesi, prem Actualitza.</translation>
-    </message>
-    <message>
-        <source>Requests: %1</source>
-        <translation>Peticions: %1</translation>
     </message>
     <message>
         <source>No uniquely identified request</source>
@@ -636,10 +628,6 @@
         <translation>Tots els pentagrames</translation>
     </message>
     <message>
-        <source>Selected staves</source>
-        <translation>Pentagrames seleccionats</translation>
-    </message>
-    <message>
         <source>No Cantai notes in this range.</source>
         <translation>No hi ha notes de Cantai en aquest tram.</translation>
     </message>
@@ -668,20 +656,8 @@
         <translation>Marca els fragments sense àudio o obre un fragment per demanar una altra presa.</translation>
     </message>
     <message>
-        <source>Missing audio only</source>
-        <translation>Només sense àudio</translation>
-    </message>
-    <message>
-        <source>With audio (%1)</source>
-        <translation>Amb àudio (%1)</translation>
-    </message>
-    <message>
         <source>All passages have candidates.</source>
         <translation>Tots els fragments tenen candidats.</translation>
-    </message>
-    <message>
-        <source>Has audio</source>
-        <translation>Amb àudio</translation>
     </message>
     <message>
         <source>Synthesis options</source>
@@ -1098,6 +1074,30 @@
     <message>
         <source>Without Ooh affects this take only.</source>
         <translation>«Sense Ooh» només afecta aquesta presa.</translation>
+    </message>
+    <message>
+        <source>All (%1)</source>
+        <translation>Tots (%1)</translation>
+    </message>
+    <message>
+        <source>Candidate</source>
+        <translation>Candidata</translation>
+    </message>
+    <message>
+        <source>Missing (%1)</source>
+        <translation>Falten (%1)</translation>
+    </message>
+    <message>
+        <source>Missing audio</source>
+        <translation>Sense àudio</translation>
+    </message>
+    <message>
+        <source>No link warnings.</source>
+        <translation>Cap avís de vinculació.</translation>
+    </message>
+    <message>
+        <source>Review (%1)</source>
+        <translation>Per revisar (%1)</translation>
     </message>
 </context>
 </TS>
