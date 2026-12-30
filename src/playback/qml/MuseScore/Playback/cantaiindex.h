@@ -1,0 +1,378 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+#include "cantaistorage.h"
+#include <QCryptographicHash>
+#ifdef Q_OS_WIN
+#include <winsqlite/winsqlite3.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "winsqlite3.lib")
+#endif
+#endif
+
+namespace mu::playback::cantai::catalog {
+inline QString databasePath(const QString& settings)
+{
+    return QFileInfo(settings).absoluteDir().filePath("cantai-inventory.sqlite3");
+}
+
+#ifdef Q_OS_WIN
+// Connections and statements are confined to the thread doing the scan.
+// Closing an unfinished transaction rolls it back.
+class Database
+{
+public:
+    Database() = default;
+    Database(const Database&) = delete;
+    Database& operator=(const Database&) = delete;
+    ~Database() { if (db) { sqlite3_close(db); } }
+
+    bool open(const QString& path, bool write)
+    {
+        const QFileInfo f(path);
+        if (f.isSymLink() || f.isJunction() || (f.exists() && (!f.isFile() || !directPath(f)))) {
+            return false;
+        }
+        const int flags = write ? SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE : SQLITE_OPEN_READONLY;
+        if (sqlite3_open_v2(path.toUtf8().constData(), &db, flags, nullptr) != SQLITE_OK) {
+            return false;
+        }
+        sqlite3_busy_timeout(db, write ? 1500 : 0);
+        return exec("PRAGMA trusted_schema=OFF");
+    }
+
+    bool exec(const char* sql)
+    {
+        return sqlite3_exec(db, sql, nullptr, nullptr, nullptr) == SQLITE_OK;
+    }
+
+    sqlite3* db = nullptr;
+};
+
+class Statement
+{
+public:
+    Statement(Database& db, const char* sql)
+    {
+        if (sqlite3_prepare_v2(db.db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+            stmt = nullptr;
+        }
+    }
+
+    Statement(const Statement&) = delete;
+    Statement& operator=(const Statement&) = delete;
+    ~Statement() { sqlite3_finalize(stmt); }
+
+    bool bind(const QStringList& values)
+    {
+        if (!stmt || sqlite3_reset(stmt) != SQLITE_OK || sqlite3_bind_parameter_count(stmt) != values.size()) {
+            return false;
+        }
+        int column = 0;
+        for (const auto& value : values) {
+            const auto bytes = value.toUtf8();
+            if (sqlite3_bind_text(stmt, ++column, bytes.constData(), int(bytes.size()), SQLITE_TRANSIENT) != SQLITE_OK) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    int step() { return stmt ? sqlite3_step(stmt) : SQLITE_ERROR; }
+    bool write(const QStringList& values) { return bind(values) && step() == SQLITE_DONE; }
+    QString text(int i) const { return QString::fromUtf8(reinterpret_cast<const char*>(sqlite3_column_text(stmt, i))); }
+
+private:
+    sqlite3_stmt* stmt = nullptr;
+};
+
+inline bool initialize(Database& db)
+{
+    if (!db.exec("BEGIN IMMEDIATE")) {
+        return false;
+    }
+    Statement version(db, "PRAGMA user_version");
+    if (version.step() != SQLITE_ROW) {
+        return false;
+    }
+    const auto value = version.text(0);
+    if (version.step() != SQLITE_DONE) {
+        return false;
+    }
+    if (value == "1") {
+        return true;
+    }
+    if (value != "0") {
+        return false;
+    }
+    Statement tables(db, "SELECT 1 FROM sqlite_master LIMIT 1");
+    return tables.step() == SQLITE_DONE && db.exec(
+        "CREATE TABLE scan(id INTEGER PRIMARY KEY CHECK(id=1),generation INTEGER,observed_ms INTEGER);"
+        "INSERT INTO scan VALUES(1,0,0);"
+        "CREATE TABLE documents(score TEXT,digest TEXT,last_seen INTEGER,PRIMARY KEY(score,digest));"
+        "CREATE TABLE owners(take_id TEXT,score TEXT,fragment TEXT,stamp TEXT,last_seen INTEGER,"
+        "PRIMARY KEY(take_id,score,fragment));"
+        "CREATE TABLE takes(take_id TEXT PRIMARY KEY,retained INTEGER,last_seen INTEGER);"
+        "CREATE TABLE files(take_id TEXT,filename TEXT,bytes INTEGER,mtime_ms INTEGER,last_seen INTEGER,"
+        "PRIMARY KEY(take_id,filename));"
+        "PRAGMA user_version=1;");
+}
+
+// Only a veto. The profile and file checks are still required even if there
+// is no database yet. A former owner is not released by a missing INI key.
+inline bool allowsSingle(const QString& settings, const QString& eid, const QString& document,
+                         const QString& code, const QString& take)
+{
+    const auto path = databasePath(settings);
+    if (!QFileInfo::exists(path)) {
+        return true;
+    }
+    Database db;
+    if (!db.open(path, false)) {
+        return false;
+    }
+    Statement conflicts(db, "SELECT 1 FROM owners WHERE take_id=? AND (score<>? OR fragment<>?) "
+                            "UNION ALL SELECT 1 FROM documents WHERE score=? AND digest<>? LIMIT 1");
+    return conflicts.bind({take, eid, code, eid, document}) && conflicts.step() == SQLITE_DONE;
+}
+
+struct History {
+    QMap<QString, QSet<QString>> documents;
+    QMap<QString, QSet<QString>> owners;
+    QSet<QString> sameFiles;
+    QSet<QString> held;
+    QString generation;
+};
+
+inline bool save(Database& db, const StorageReport& report, const ReferenceIndex& index, History& history)
+{
+    Statement advance(db, "UPDATE scan SET generation=generation+1,observed_ms=? WHERE id=1");
+    Statement generation(db, "SELECT generation FROM scan WHERE id=1");
+    if (!advance.write({QString::number(QDateTime::currentMSecsSinceEpoch())}) || generation.step() != SQLITE_ROW) {
+        return false;
+    }
+    const auto gen = generation.text(0);
+    if (generation.step() != SQLITE_DONE || gen.toLongLong() < 1) {
+        return false;
+    }
+    history.generation = gen;
+    Statement doc(db, "INSERT OR REPLACE INTO documents VALUES(?,?,?)");
+    for (auto it = index.documents.cbegin(); it != index.documents.cend(); ++it) {
+        for (const auto& digest : it.value()) {
+            if (digest.isEmpty() || !doc.write({it.key(), digest, gen})) {
+                return false;
+            }
+        }
+    }
+    Statement docs(db, "SELECT score,digest FROM documents");
+    int rc;
+    while ((rc = docs.step()) == SQLITE_ROW) {
+        history.documents[docs.text(0)].insert(docs.text(1));
+    }
+    if (rc != SQLITE_DONE) {
+        return false;
+    }
+
+    Statement previous(db, "SELECT take_id FROM takes WHERE retained=1");
+    while ((rc = previous.step()) == SQLITE_ROW) {
+        history.held.insert(previous.text(0));
+    }
+    if (rc != SQLITE_DONE) {
+        return false;
+    }
+    Statement take(db, "INSERT OR REPLACE INTO takes VALUES(?,?,?)");
+    Statement file(db, "INSERT OR REPLACE INTO files VALUES(?,?,?,?,?)");
+    Statement owner(db, "INSERT OR REPLACE INTO owners VALUES(?,?,?,?,?)");
+    QSet<QString> ids = index.retained;
+    for (auto it = index.owners.cbegin(); it != index.owners.cend(); ++it) {
+        ids.insert(it.key());
+    }
+    for (auto it = report.waveFiles.cbegin(); it != report.waveFiles.cend(); ++it) {
+        ids.insert(it.key());
+    }
+    QMap<QString, QString> stamps;
+    for (const auto& id : std::as_const(ids)) {
+        if (!validTake(id)) {
+            continue;
+        }
+        const bool held = index.retained.contains(id) || report.preferences.value("protected/" + id).toBool()
+                          || (!index.owners.contains(id) && history.held.contains(id));
+        if (!take.write({id, held ? "1" : "0", gen})) {
+            return false;
+        }
+        const auto files = report.waveFiles.value(id);
+        if (!files.isEmpty()) {
+            const auto manifest = QJsonDocument(files).toJson(QJsonDocument::Compact);
+            stamps[id] = QString::fromLatin1(QCryptographicHash::hash(manifest, QCryptographicHash::Sha256).toHex());
+        }
+        for (const auto& info : files) {
+            const auto row = info.toArray();
+            if (!file.write({id, row[0].toString(), QString::number(row[1].toInteger()), QString::number(row[2].toInteger()), gen})) {
+                return false;
+            }
+        }
+        for (const auto& ref : index.owners.value(id)) {
+            const auto eid = ref.section('/', 0, 0);
+            const auto code = ref.section('/', 1);
+            const bool known = index.documents.value(eid).size() == 1
+                               && report.preferences.value("takes/" + ref).toStringList().contains(id)
+                               && report.preferences.value("ranges/" + ref).toStringList().size() == 5
+                               && !report.preferences.value("content/" + id).toString().isEmpty();
+            if (!owner.write({id, eid, code, known ? stamps.value(id) : QString(), gen})) {
+                return false;
+            }
+        }
+    }
+    Statement refs(db, "SELECT take_id,score,fragment,stamp FROM owners");
+    while ((rc = refs.step()) == SQLITE_ROW) {
+        const auto id = refs.text(0);
+        history.owners[id].insert(refs.text(1) + "/" + refs.text(2));
+        if (!refs.text(3).isEmpty() && refs.text(3) == stamps.value(id)) {
+            history.sameFiles.insert(id);
+        }
+    }
+    return rc == SQLITE_DONE;
+}
+
+inline void classify(StorageReport& report, const ReferenceIndex& index, const History& history, const QString& eid,
+                     const QString& chunks)
+{
+    AudioFootprint shared, lost, unknown, held;
+    QVariantList details;
+    QSet<QString> conflicts;
+    const bool copy = history.documents.value(eid).size() > 1;
+    if (copy) {
+        report.unique = false;
+    }
+    for (auto it = report.waveFiles.cbegin(); it != report.waveFiles.cend(); ++it) {
+        const auto id = it.key();
+        const auto owners = index.owners.value(id);
+        const auto past = history.owners.value(id);
+        QSet<QString> scores;
+        bool ambiguous = false;
+        for (const auto& ref : past) {
+            const auto score = ref.section('/', 0, 0);
+            scores.insert(score);
+            ambiguous |= history.documents.value(score).size() > 1;
+        }
+        const bool multiple = scores.size() > 1 || ambiguous;
+        if (past != owners || multiple) {
+            conflicts.insert(id);
+        }
+        if (!owners.isEmpty() && !multiple && past == owners) {
+            continue;
+        }
+        AudioFootprint audio;
+        audio.folders = 1;
+        for (const auto& info : it.value()) {
+            ++audio.files;
+            audio.bytes += info.toArray()[1].toInteger();
+        }
+        QString kind;
+        if (!owners.isEmpty()) {
+            shared.add(audio);
+            kind = "shared";
+        } else if (index.retained.contains(id) || history.held.contains(id)
+                   || report.preferences.value("protected/" + id).toBool()) {
+            held.add(audio);
+            kind = "held";
+        } else {
+            // A lost reference is evidence for review only. Never treat a
+            // missing path, old score or changed WAV as an explicit release.
+            bool verified = false;
+            if (history.sameFiles.contains(id) && !ambiguous) {
+                storageFiles(id, chunks, verified);
+            }
+            if (verified) {
+                lost.add(audio);
+                kind = "lost";
+            } else {
+                unknown.add(audio);
+                kind = "unknown";
+            }
+        }
+        QStringList names;
+        for (const auto& score : std::as_const(scores)) {
+            const auto docs = history.documents.value(score);
+            if (docs.isEmpty()) {
+                names.append(score.left(8));
+            }
+            for (const auto& digest : docs) {
+                const auto name = report.preferences.value("documents/" + score + "/" + digest).toString();
+                names.append(name.isEmpty() ? score.left(8) : name);
+            }
+        }
+        names.sort();
+        auto row = audio.values();
+        row.insert("id", id);
+        row.insert("kind", kind);
+        row.insert("scores", names.join(" / "));
+        details.append(row);
+    }
+    for (auto& value : report.rows) {
+        auto row = value.toMap();
+        if (copy || conflicts.contains(row.value("take").toString())) {
+            row["inactive"] = false;
+            if (row.value("reason").toString().isEmpty()) {
+                row["reason"] = QCoreApplication::translate("cantai", "Shared");
+            }
+            value = row;
+        }
+    }
+    report.disk["generation"] = history.generation;
+    report.disk["lost"] = lost.values();
+    report.disk["shared"] = shared.values();
+    report.disk["held"] = held.values();
+    report.disk["unknown"] = unknown.values();
+    report.disk["details"] = details;
+}
+
+// Only publish a generation if the same references and file metadata were
+// visible on both sides of the transaction. No work on the audio thread.
+inline bool update(StorageReport& report, const QString& settings, const QString& chunks, const QString& eid)
+{
+    if (!report.valid || report.disk.value("partial", true).toBool() || !QFileInfo(settings).isFile()
+        || report.preferences.isEmpty()) {
+        return false;
+    }
+    const auto index = references(report.preferences);
+    Database db;
+    History history;
+    if (!index.valid || !db.open(databasePath(settings), true) || !initialize(db) || !save(db, report, index, history)) {
+        return false;
+    }
+    StorageReport check;
+    check.preferences = report.preferences;
+    inspectCache(check, index, chunks);
+    if (check.disk.value("partial").toBool() || check.waveFiles != report.waveFiles
+        || !QFileInfo(settings).isFile() || storagePreferences(settings) != report.preferences || !db.exec("COMMIT")) {
+        return false;
+    }
+    classify(report, index, history, eid, chunks);
+    return true;
+}
+#else
+inline bool allowsSingle(const QString&, const QString&, const QString&, const QString&, const QString&) { return true; }
+#endif
+
+inline void record(StorageReport& report, const QString& settings, const QString& chunks, const QString& eid)
+{
+#ifdef Q_OS_WIN
+    if (update(report, settings, chunks, eid)) {
+        return;
+    }
+    // A previous owner may exist even if the current profile lists only one.
+    // Keep diagnostics readable but do not offer deletion on a failed scan.
+    report.disk["unavailable"] = true;
+    report.disk["partial"] = true;
+    report.unique = false;
+    for (auto& value : report.rows) {
+        auto row = value.toMap();
+        row["inactive"] = false;
+        if (row.value("reason").toString().isEmpty()) {
+            row["reason"] = QCoreApplication::translate("cantai", "Unverified");
+        }
+        value = row;
+    }
+#endif
+}
+} // namespace mu::playback::cantai::catalog

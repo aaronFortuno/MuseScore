@@ -2,7 +2,7 @@
 // Regression tests for the Windows bundle. Use generated metadata only.
 #include <QTemporaryDir>
 #include <cstdio>
-#include "../src/playback/qml/MuseScore/Playback/cantaistorage.h"
+#include "../src/playback/qml/MuseScore/Playback/cantaiindex.h"
 
 using namespace mu::playback::cantai;
 
@@ -480,6 +480,111 @@ static bool checkInactiveTakes()
         return false;
     }
     prefs.remove("documents/A/copy");
+#ifdef Q_OS_WIN
+    // Reopen the catalog on every observation, as separate application sessions do.
+    prefs.remove("protected/" + old);
+    prefs.setValue("documents/B/doc2", "Second");
+    prefs.setValue("ranges/B/F2", range);
+    auto scan = [&]() {
+        prefs.sync();
+        auto report = storageReport(settings, "A", chunks, fragments, active, {}, "doc");
+        catalog::record(report, settings, chunks, "A");
+        return report;
+    };
+    auto count = [](const StorageReport& report, const QString& name) {
+        return report.disk.value(name).toMap().value("folders", -1).toInt();
+    };
+    const auto initial = scan();
+    if (initial.disk.value("generation").toInt() != 1 || count(initial, "shared") != 1
+        || count(initial, "lost") != 0 || count(initial, "registered") != 4) {
+        return false;
+    }
+    prefs.remove("takes/B/F2");
+    const auto oneLeft = scan();
+    if (count(oneLeft, "lost") != 0 || count(oneLeft, "shared") != 1 || inactiveTakeIds(oneLeft).contains(foreign)
+        || catalog::allowsSingle(settings, "A", "doc", "F1", foreign)) {
+        return false;
+    }
+    prefs.setValue("takes/A/F1", QStringList{ live, alt });
+    const auto lost = scan();
+    if (count(lost, "lost") != 1 || count(lost, "unknown") != 0 || count(lost, "shared") != 0
+        || lost.disk.value("details").toList().size() != 1
+        || !lost.disk.value("details").toList().first().toMap().value("scores").toString().contains("Second")) {
+        return false;
+    }
+    // A changed source between collection and commit must roll back *all* rows.
+    auto staleScan = storageReport(settings, "A", chunks, fragments, active, {}, "doc");
+    prefs.setValue("protected/" + foreign, true);
+    prefs.sync();
+    catalog::record(staleScan, settings, chunks, "A");
+    if (!staleScan.disk.value("unavailable").toBool() || !inactiveTakeIds(staleScan).isEmpty()) {
+        return false;
+    }
+    const auto held = scan();
+    if (held.disk.value("generation").toInt() != 4 || count(held, "held") != 1 || count(held, "lost") != 0) {
+        return false;
+    }
+    prefs.remove("protected/" + foreign);
+    prefs.setValue("takes/A/F1", QStringList{ live, alt, foreign });
+    prefs.setValue("takes/B/F2", QStringList{ foreign });
+    if (count(scan(), "shared") != 1) {
+        return false;
+    }
+    prefs.remove("takes/A/old");
+    QFile modified(takePath(old, chunks) + "/1.wav");
+    if (!modified.resize(44) || count(scan(), "unknown") != 1 || count(scan(), "lost") != 0) {
+        return false;
+    }
+    prefs.setValue("takes/A/old", QStringList{ old });
+    prefs.setValue("documents/A/copy", "Copy");
+    if (!inactiveTakeIds(scan()).isEmpty()) {
+        return false;
+    }
+    prefs.remove("documents/A/copy");
+    if (!inactiveTakeIds(scan()).isEmpty() || catalog::allowsSingle(settings, "A", "doc", "F1", alt)) {
+        return false;
+    }
+    catalog::Database verify;
+    if (!verify.open(catalog::databasePath(settings), false)) {
+        return false;
+    }
+    catalog::Statement sizes(verify, "SELECT (SELECT count(*) FROM owners),(SELECT count(*) FROM files),"
+                                    "(SELECT count(*) FROM documents),(SELECT count(*) FROM takes)");
+    if (sizes.step() != SQLITE_ROW || sizes.text(0) != "5" || sizes.text(1) != "4"
+        || sizes.text(2) != "3" || sizes.text(3) != "4") {
+        return false;
+    }
+    // A profile seeing these files for the first time has no history.
+    QTemporaryDir second;
+    if (!second.isValid()) {
+        return false;
+    }
+    const auto fresh = second.filePath("local.ini");
+    QSettings local(fresh, QSettings::IniFormat);
+    local.setValue("documents/A/doc", "Score");
+    local.setValue("takes/A/F1", QStringList{ live, alt });
+    local.setValue("ranges/A/F1", range);
+    local.setValue("content/" + live, "original");
+    local.setValue("content/" + alt, "original");
+    local.sync();
+    auto first = storageReport(fresh, "A", chunks, fragments, active, {}, "doc");
+    catalog::record(first, fresh, chunks, "A");
+    if (count(first, "unknown") != 2 || count(first, "lost") != 0 || inactiveTakeIds(first) != QStringList{ alt }) {
+        return false;
+    }
+    // A broken database must not silently reset protection or permit removal.
+    QFile broken(catalog::databasePath(fresh));
+    if (!broken.open(QIODevice::WriteOnly | QIODevice::Truncate) || broken.write("invalid") != 7) {
+        return false;
+    }
+    broken.close();
+    auto invalid = storageReport(fresh, "A", chunks, fragments, active, {}, "doc");
+    catalog::record(invalid, fresh, chunks, "A");
+    if (!invalid.disk.value("unavailable").toBool() || !inactiveTakeIds(invalid).isEmpty()
+        || catalog::allowsSingle(fresh, "A", "doc", "F1", alt) || broken.size() != 7) {
+        return false;
+    }
+#endif
     QFile truncated(takePath(alt, chunks) + "/1.wav");
     return truncated.resize(44) && review(active).isEmpty();
 }

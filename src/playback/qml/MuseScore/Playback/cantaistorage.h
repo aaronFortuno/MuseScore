@@ -11,6 +11,7 @@ struct StorageReport {
     QVariantList rows;
     QVariantList scores;
     QVariantMap disk;
+    QMap<QString, QJsonArray> waveFiles; // CM take -> [filename, bytes, mtime] rows
     QVariantList history;
     QJsonObject links;
     bool unique = false;
@@ -189,6 +190,7 @@ struct AudioFootprint {
 inline QMap<QString, AudioFootprint> inspectCache(StorageReport& report, const ReferenceIndex& index, const QString& chunks)
 {
     QMap<QString, AudioFootprint> byTake;
+    report.waveFiles.clear();
     AudioFootprint registered, held, unknown, general, total;
     QVariantList unresolved;
     const auto root = QDir::cleanPath(chunks + "/../../..");
@@ -217,6 +219,7 @@ inline QMap<QString, AudioFootprint> inspectCache(StorageReport& report, const R
                 partial = true;
                 continue;
             }
+            const auto id = dir.fileName();
             AudioFootprint audio;
             const auto files = QDir(folder.absoluteFilePath()).entryInfoList({ "*.wav" }, QDir::Files | QDir::Hidden | QDir::System);
             for (const auto& file : files) {
@@ -226,13 +229,15 @@ inline QMap<QString, AudioFootprint> inspectCache(StorageReport& report, const R
                 }
                 ++audio.files;
                 audio.bytes += file.size();
+                if (validTake(id)) {
+                    report.waveFiles[id].append(QJsonArray{ file.fileName(), file.size(), file.lastModified().toMSecsSinceEpoch() });
+                }
             }
             if (!audio.files) {
                 continue;
             }
             audio.folders = 1;
             total.add(audio);
-            const auto id = dir.fileName();
             if (!validTake(id)) {
                 general.add(audio);
                 continue;

@@ -1422,15 +1422,27 @@ Item {
                 const rows = [
                     entry(qsTranslate("cantai", "All cached WAV files"), { files: disk.total.files, bytes: disk.total.bytes }),
                     entry(qsTranslate("cantai", "Registered takes"), disk.registered),
-                    entry(qsTranslate("cantai", "No registered reference"), disk.unknown),
+                    entry(disk.generation ? qsTranslate("cantai", "Unknown origin")
+                                          : qsTranslate("cantai", "No registered reference"), disk.unknown),
                     entry(qsTranslate("cantai", "Retained without a fragment"), disk.held),
                     entry(qsTranslate("cantai", "General cache"), { files: disk.general.files, bytes: disk.general.bytes }),
                     { title: qsTranslate("cantai", "Requests without WAV files: %1").arg(disk.missing), summary: "" },
                     { title: qsTranslate("cantai", "Removable in this score"), summary: storage.summary(storage.eligible) }
                 ]
-                for (const item of disk.details)
-                    rows.push(entry(item.id + " · " + (item.retained ? qsTranslate("cantai", "Protected") : "?"),
-                                    { files: item.files, bytes: item.bytes }))
+                if (disk.generation) {
+                    rows.splice(2, 0, entry(qsTranslate("cantai", "Shared or previous links"), disk.shared),
+                                entry(qsTranslate("cantai", "Lost references to review"), disk.lost))
+                    rows.push({ title: qsTranslate("cantai", "Local inventory · Scan %1").arg(disk.generation), summary: "" })
+                }
+                for (const item of disk.details) {
+                    const status = item.kind === "lost" ? qsTranslate("cantai", "Lost link")
+                                 : item.kind === "shared" ? qsTranslate("cantai", "Shared")
+                                 : item.kind === "held" || item.retained ? qsTranslate("cantai", "Protected")
+                                 : qsTranslate("cantai", "Unknown origin")
+                    const row = entry(status + " · " + item.id, { files: item.files, bytes: item.bytes })
+                    row.scores = item.scores || ""
+                    rows.push(row)
+                }
                 return rows
             }
             ListView {
@@ -1448,7 +1460,7 @@ Item {
                     id: diskRow
                     required property var modelData
                     width: ListView.view.width - 10
-                    height: modelData.summary ? 48 : 27
+                    height: modelData.scores ? 53 + scoreNames.implicitHeight : modelData.summary ? 48 : 27
                     radius: 5
                     color: ui.theme.backgroundPrimaryColor
                     LabelText {
@@ -1466,6 +1478,16 @@ Item {
                         visible: !!diskRow.modelData.summary
                         text: diskRow.modelData.summary
                     }
+                    LabelText {
+                        id: scoreNames
+                        x: 8
+                        y: 47
+                        width: parent.width - 16
+                        visible: !!text
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
+                        text: diskRow.modelData.scores || ""
+                    }
                 }
             }
             LabelText {
@@ -1474,7 +1496,11 @@ Item {
                 width: parent.width - 28
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
-                text: regionsModel.storageStatus || (parent.disk.partial
+                text: regionsModel.storageStatus || (parent.disk.unavailable
+                      ? qsTranslate("cantai", "History unavailable. Refresh before cleanup.")
+                      : parent.disk.generation
+                      ? qsTranslate("cantai", "Read only. A lost link needs review. Shared takes are included in registered takes.")
+                      : parent.disk.partial
                       ? qsTranslate("cantai", "Incomplete scan. Refresh before reviewing takes.")
                       : qsTranslate("cantai", "Read only. Missing references do not prove a take is unused. Review alternatives in each score."))
             }

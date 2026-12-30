@@ -1091,5 +1091,33 @@
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
+    <message>
+        <source>Shared or previous links</source>
+        <translation>Enlaces compartidos o anteriores</translation>
+    </message>
+    <message>
+        <source>Lost references to review</source>
+        <translation>Posibles huérfanas para revisar</translation>
+    </message>
+    <message>
+        <source>Lost link</source>
+        <translation>Enlace perdido</translation>
+    </message>
+    <message>
+        <source>Unknown origin</source>
+        <translation>Origen desconocido</translation>
+    </message>
+    <message>
+        <source>History unavailable. Refresh before cleanup.</source>
+        <translation>Historial no disponible. Actualiza antes de limpiar.</translation>
+    </message>
+    <message>
+        <source>Local inventory · Scan %1</source>
+        <translation>Inventario local · Lectura %1</translation>
+    </message>
+    <message>
+        <source>Read only. A lost link needs review. Shared takes are included in registered takes.</source>
+        <translation>Solo lectura. Revisa los enlaces perdidos. Las tomas compartidas ya se incluyen en las registradas.</translation>
+    </message>
 </context>
 </TS>

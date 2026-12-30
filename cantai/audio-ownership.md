@@ -1,6 +1,6 @@
 # Local Cantai audio ownership
 
-Version 0.21.8 compares the local profile with WAV files on disk in both directions. No global deletion is available. The SQLite proposal below remains future work.
+Version 0.22.0 records local ownership observations in SQLite on Windows. The Disk view is read-only. Global removal is unavailable.
 
 The Disk view scans immediate cache namespaces under the current MuseSampler cache, counting each render_cache/chunks directory once. Sizes are logical WAV bytes. Shared files appear in each owning score's totals. The global count does not sum those totals. Multiple versions count only distinct isolated takes with WAV files and a single fragment owner. They may include older revisions.
 
@@ -35,9 +35,17 @@ The local profile stores a partial index in `cantai-favourites.ini`. The table d
 
 The existing bulk review checks other registered references, explicit choices, protections, favorites and the presence of a verified linked replacement. It considers isolated takes belonging to the open score. The single-WAV command has separate checks. Neither command establishes a complete history of every document. A candidate in the batch renderer is evidence for avoiding duplicate synthesis only.
 
-## Proposed persistent inventory
+## Local inventory in 0.22.0
 
-Build a local, rebuildable SQLite index alongside the current preferences. Start with read-only scans of the audio cache and preferences. Update the index when a score is opened, saved or copied, when a request starts or completes, and when a choice or protection changes. Keep file I/O and transactions off the audio thread. Store no score text, lyrics or audio in the index. Keep local paths private and exclude them from diagnostic exports by default.
+The Windows build uses the system SQLite library. The database `cantai-inventory.sqlite3` lives alongside the INI. A completed scan records the generation, observation time, document path digests, score and fragment identifiers, isolated take IDs, retention state and relative WAV names with sizes and modification times. It stores no lyrics, audio, document titles or absolute score paths. The view looks up names in the current profile.
+
+The first scan establishes a baseline. Each later scan updates last-seen markers and preserves earlier owners. A missing INI key cannot erase those owners. Deleting the database loses this evidence. Opening a registered score, completing queue work and inspecting storage can refresh the inventory. File enumeration and writes run off the audio thread. The scanner rechecks preferences and isolated WAV metadata before committing. A failure rolls back the transaction and blocks batch cleanup. The single-file command also checks for conflicting historical owners.
+
+A lost link becomes a review candidate only when no registered owner or retention remains, the prior ownership evidence includes a known document, range and content signature, and the WAV set passes checks against the stored metadata. A changed file or ambiguous document can prevent classification. A metadata match cannot prove byte identity. Even an apparently orphaned take may belong to another profile. The shared or historical group overlaps the registered total.
+
+## Longer-term inventory design
+
+The following model describes additional evidence needed before global removal or deduplication can be considered.
 
 | Record | Identity and relationships |
 | --- | --- |
@@ -50,7 +58,7 @@ Build a local, rebuildable SQLite index alongside the current preferences. Start
 
 Import existing evidence without changing the INI or WAV files. Retain unresolved references even if the corresponding score is closed, absent or on a disconnected drive. Never infer release from the disappearance of a path. Make scans idempotent and preserve explicit decisions across rescans.
 
-## Decisions for review
+## Requirements for any future removal
 
 1. **Keep** every referenced, protected, favorite, in-flight or incompletely scanned take. A previous version can still be useful for undo. A validated choice in one score cannot release a reference in another.
 2. **Unknown** covers legacy files, absent provenance, conflicting IDs, missing metadata and incomplete scans. Show these separately. A file with zero known links starts here.
@@ -59,7 +67,7 @@ Import existing evidence without changing the INI or WAV files. Retain unresolve
 
 A later removal proposal should require an explicit preview, recheck all references and file identities under a consistent snapshot, reject links outside the cache, and abort on concurrent changes. Quarantine complete takes with a restoration manifest before any permanent removal. Restoration must work after interruption and refuse to overwrite a replacement file.
 
-## Acceptance checks
+## Long-term acceptance checks
 
 - Two scores use one take. Releasing it from one still identifies the other as an owner, including after restart.
 - A copied score shares its cache ID with the original. A missing or renamed document leaves its bindings intact.

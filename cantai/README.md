@@ -1,6 +1,16 @@
-# MuseScore Studio Personal · Cantai 0.21.9 · Windows x64
+# MuseScore Studio Personal · Cantai 0.22.0 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.22.0
+
+A **Cantai → Àudio → Disc** pots consultar les preses de les partitures conegudes pel perfil local, incloses les que tens tancades. Cada lectura completa actualitza l’historial a `cantai-inventory.sqlite3`, al costat de `cantai-favourites.ini`. La primera lectura estableix el punt de partida. Les lectures següents permeten detectar canvis de vinculació.
+
+- **Vincles compartits o anteriors** inclou les preses registrades amb més d’una obra, còpies ambigües o vincles anteriors diferents dels actuals. El recompte ja forma part de les preses registrades.
+- **Possibles òrfenes per revisar** mostra preses que havien tingut un vincle conegut, l’han perdut i conserven els mateixos noms de WAV, mides i dates de modificació. Consulta l’identificador i les obres associades abans de decidir què ha passat.
+- **Origen desconegut** inclou els WAV que no podem atribuir amb prou garanties. Una obra que no ha passat per aquest perfil pot tenir vincles que desconeixem.
+
+**Disc** és de consulta. La neteja continua limitada a l’obra oberta i respecta els vincles anteriors amb altres obres. Si falla la lectura de l’historial, actualitza l’inventari abans de tornar a intentar la neteja.
 
 ## Canvis de la 0.21.9
 

@@ -1091,5 +1091,33 @@
         <source>Cancel</source>
         <translation>Cancel·la</translation>
     </message>
+    <message>
+        <source>Shared or previous links</source>
+        <translation>Vincles compartits o anteriors</translation>
+    </message>
+    <message>
+        <source>Lost references to review</source>
+        <translation>Possibles òrfenes per revisar</translation>
+    </message>
+    <message>
+        <source>Lost link</source>
+        <translation>Vincle perdut</translation>
+    </message>
+    <message>
+        <source>Unknown origin</source>
+        <translation>Origen desconegut</translation>
+    </message>
+    <message>
+        <source>History unavailable. Refresh before cleanup.</source>
+        <translation>Historial no disponible. Actualitza abans de fer neteja.</translation>
+    </message>
+    <message>
+        <source>Local inventory · Scan %1</source>
+        <translation>Inventari local · Lectura %1</translation>
+    </message>
+    <message>
+        <source>Read only. A lost link needs review. Shared takes are included in registered takes.</source>
+        <translation>Només lectura. Cal revisar els vincles perduts. Les preses compartides ja estan incloses a les registrades.</translation>
+    </message>
 </context>
 </TS>

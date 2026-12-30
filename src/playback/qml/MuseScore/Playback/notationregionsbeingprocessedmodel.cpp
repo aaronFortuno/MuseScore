@@ -30,7 +30,7 @@
 #include "cantaiwaves.h"
 #include <QCoreApplication>
 #include "cantaiplayback.h"
-#include "cantaistorage.h"
+#include "cantaiindex.h"
 #include <QPointer>
 #include <QMouseEvent>
 #include <algorithm>
@@ -288,6 +288,7 @@ void NotationRegionsBeingProcessedModel::clear()
     ++m_generation;
     m_processingConfirmation.invalidate();
     m_inventory.reset();
+    m_catalogDocument.clear();
     m_locations.clear();
     m_fragments.clear();
     m_fragmentRects.clear();
@@ -851,6 +852,7 @@ void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, con
                                           inactive, ids, source = m_linkTargets, cancel = m_cancelPlan, inventory = m_inventory,
                                           audio = m_audioCache, current = m_planLifetime]() {
         auto report = cantai::storageReport(path, eid, chunks, fragments, links, stale, document);
+        cantai::catalog::record(report, path, chunks, eid);
         if (inactive) {
             if (!source || !current || !cancel || cancel->load() || ids != cantai::inactiveTakeIds(report)) {
                 return cantai::StorageReport{};
@@ -1155,6 +1157,7 @@ void NotationRegionsBeingProcessedModel::trashClip(const QString& id, const QStr
         const auto take = row["take"].toString();
         const auto index = cantai::references(cantai::storagePreferences(favouritesPath()));
         if (!index.unique(cacheId(), documentId()) || !index.exclusive(cacheId(), m_clipCode, take)
+            || !cantai::catalog::allowsSingle(favouritesPath(), cacheId(), documentId(), m_clipCode, take)
             || std::any_of(m_assignments.cbegin(), m_assignments.cend(), [&](const QVariant& link) {
                 return link.toMap()["id"].toString().startsWith(take + "-");
             })) {
@@ -1242,6 +1245,7 @@ void NotationRegionsBeingProcessedModel::finishJob(const QString& msg, bool succ
         m_failures.push_back(m_jobLabel + " · " + msg);
     }
     releaseTrack();
+    m_catalogDocument.clear(); // refresh once when the queue drains
     notice(m_queue.empty() && !m_failures.empty()
            ? QCoreApplication::translate("cantai", "Issues (%1) · %2").arg(m_failures.size()).arg(m_failures.last())
            : m_jobLabel + " · " + msg);
@@ -2266,6 +2270,20 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
                     storage.setValue(key, it.value());
                 }
             }
+        }
+        // A saved score (including Save As) or a finished batch contributes
+        // history even if the user never opens the inventory panel.
+        if (!doc.isEmpty() && !m_fragments.empty() && !rendering() && m_inventory
+            && m_catalogDocument != eid + "/" + doc) {
+            m_catalogDocument = eid + "/" + doc;
+            (void)QtConcurrent::run([settings = favouritesPath(), chunks = m_inventory->chunksPath, eid]() {
+                cantai::StorageReport report;
+                report.preferences = cantai::storagePreferences(settings);
+                const auto index = cantai::references(report.preferences);
+                cantai::inspectCache(report, index, chunks);
+                report.valid = index.valid;
+                cantai::catalog::record(report, settings, chunks, eid);
+            });
         }
         m_preparing = false;
         emit assignmentsChanged();
