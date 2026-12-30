@@ -42,7 +42,7 @@
 #include "notation/inotationconfiguration.h"
 
 namespace mu::playback {
-namespace cantai { struct Inventory; struct Passage; struct StorageReport; struct Target; }
+namespace cantai { struct AudioCache; struct Inventory; struct Passage; struct StorageReport; struct Target; }
 class NotationRegionsBeingProcessedModel : public QAbstractListModel, public muse::async::Asyncable, public muse::Contextable
 {
     Q_OBJECT
@@ -265,6 +265,7 @@ private:
     bool m_preparing = false;
     std::shared_ptr<std::atomic_bool> m_cancelPlan;
     std::shared_ptr<const void> m_planLifetime;
+    std::shared_ptr<const cantai::AudioCache> m_audioCache;
     struct Request {
         QString code;
         QString eid;
@@ -297,6 +298,8 @@ private:
     int m_selectFrom = 0;
     int m_selectTo = 0;
     bool m_rendering = false;
+    bool m_verifyingOutput = false;
+    void verifyFinishedTake(int job, int attempt);
     int m_jobNumber = 0;
     int m_highestProgress = 0;
     void updateJobProgress(int progress);

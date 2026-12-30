@@ -235,10 +235,7 @@ inline QVariantList storageFiles(const QString& take, const QString& chunks, boo
         const auto inv = readPrepared(dir.absoluteFilePath("../prepared"));
         const auto waves = isolatedWaves({ take }, chunks);
         if (!inv.skipped && inv.phrases.size() == 1 && waves.size() == size_t(files.size())) {
-            const auto& p = inv.phrases.front();
-            verified = p.layers == files.size() && std::all_of(waves.begin(), waves.end(), [&](const Wave& w) {
-                return p.frameCounts.contains(w.frames) && p.preRollMs.contains(w.leadMs);
-            });
+            verified = completeOutput(inv, waves);
         }
     }
     return result;

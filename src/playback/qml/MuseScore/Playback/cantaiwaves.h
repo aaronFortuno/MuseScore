@@ -120,7 +120,9 @@ inline std::vector<Wave> candidates(const Inventory& inventory, const std::vecto
     std::vector<Wave> result;
     QSet<qint64> sizes;
     for (size_t idx : indices) {
-        sizes.unite(inventory.phrases.at(idx).frameCounts);
+        for (const auto& timing : inventory.phrases.at(idx).timings) {
+            sizes.insert(timing.first);
+        }
     }
     if (sizes.empty() || inventory.chunksPath.isEmpty()) {
         return result;
@@ -138,7 +140,7 @@ inline std::vector<Wave> candidates(const Inventory& inventory, const std::vecto
         }
         for (size_t idx : indices) {
             const auto& phrase = inventory.phrases.at(idx);
-            if (!phrase.frameCounts.contains(w.frames) || !phrase.preRollMs.contains(w.leadMs)) {
+            if (!phrase.timings.count({ w.frames, w.leadMs })) {
                 continue;
             }
             // All matching requests in a row refer to the same score notes.
@@ -229,8 +231,8 @@ inline std::vector<PhrasePart> splitWaves(const Inventory& inv, const std::vecto
         const auto& p = inv.phrases[i];
         if (p.notes.size() != 1 || p.notes.front().end - p.offset < 0.6
             || std::abs(p.offset - base.offset) > 0.001 || std::abs(p.notes.front().end - base.notes.front().end) > 0.035
-            || p.frameCounts.size() != 1 || p.frameCounts != base.frameCounts
-            || p.preRollMs.size() != 1 || p.preRollMs != base.preRollMs || pitches.contains(p.notes.front().pitch)) {
+            || p.timings.empty() || *p.timings.begin() != *p.timings.rbegin()
+            || *p.timings.begin() != *base.timings.begin() || pitches.contains(p.notes.front().pitch)) {
             return {};
         }
         pitches.insert(p.notes.front().pitch);
@@ -238,7 +240,7 @@ inline std::vector<PhrasePart> splitWaves(const Inventory& inv, const std::vecto
     }
     for (size_t i = 0; i < times.size(); ++i) {
         const auto& wave = waves[first + i];
-        if (!base.frameCounts.contains(wave.frames) || !base.preRollMs.contains(wave.leadMs)) {
+        if (!base.timings.count({ wave.frames, wave.leadMs })) {
             return {};
         }
         QFile file(takePath(wave.take, inv.chunksPath) + "/" + wave.id + ".wav");
@@ -266,6 +268,30 @@ inline std::vector<PhrasePart> splitWaves(const Inventory& inv, const std::vecto
         }
     }
     return parts;
+}
+
+// Require every expected file for a freshly completed render or an inventory
+// decision. Playback can still use a remaining layer after deliberate removal.
+inline bool completeOutput(const Inventory& inv, const std::vector<Wave>& waves, size_t first = 0)
+{
+    if (inv.skipped || inv.phrases.empty() || first >= waves.size()) {
+        return false;
+    }
+    std::multiset<WaveTiming> expected;
+    for (const auto& p : inv.phrases) {
+        if (p.timings.size() != size_t(p.layers)) {
+            return false;
+        }
+        expected.insert(p.timings.begin(), p.timings.end());
+    }
+    for (size_t i = first; i < waves.size(); ++i) {
+        auto it = expected.find({ waves[i].frames, waves[i].leadMs });
+        if (it == expected.end()) {
+            return false;
+        }
+        expected.erase(it);
+    }
+    return expected.empty();
 }
 
 // The sampler may return several layers for one isolated request. Keep each
@@ -320,18 +346,37 @@ inline std::vector<Wave> isolatedWaves(const QStringList& takes, const QString& 
         if (data.skipped || data.phrases.size() != 1) {
             continue;
         }
-        const auto& phrase = data.phrases.front();
         auto begin = result.begin() + first;
-        if (size_t(phrase.layers) == count && phrase.frameCounts.size() == 1 && phrase.preRollMs.size() == 1
-            && std::all_of(begin, result.end(), [&](const Wave& w) {
-                return phrase.frameCounts.contains(w.frames) && phrase.preRollMs.contains(w.leadMs);
-            })) {
+        if (completeOutput(data, result, first)) {
             for (auto it = begin; it != result.end(); ++it) {
                 it->layered = true;
             }
         }
     }
     return result;
+}
+
+struct TakeOutput {
+    int count = 0;
+    TakeIssue issue = TakeIssue::Metadata;
+};
+
+inline TakeOutput verifyOutput(const QString& take, const QString& chunks = {})
+{
+    const auto path = takePath(take, chunks);
+    if (path.isEmpty()) {
+        return {};
+    }
+    const auto waves = isolatedWaves({ take }, chunks);
+    const auto inv = readPrepared(QDir::cleanPath(path + "/../prepared"));
+    const int count = int(waves.size());
+    if (completeOutput(inv, waves)) {
+        return { count, TakeIssue::Ready };
+    }
+    if (inv.skipped || inv.phrases.empty()) {
+        return { count, TakeIssue::Metadata };
+    }
+    return { count, inv.phrases.size() > 1 ? TakeIssue::SplitFiles : TakeIssue::Wave };
 }
 
 inline bool playClip(const QString& path)

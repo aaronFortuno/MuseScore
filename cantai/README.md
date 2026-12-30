@@ -1,6 +1,12 @@
-# MuseScore Studio Personal · Cantai 0.21.5 · Windows x64
+# MuseScore Studio Personal · Cantai 0.21.6 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.21.6
+
+- Quan el motor anuncia que ha acabat una presa individual, el gestor comprova els WAV i les dades de síntesi en segon pla. Si falten fitxers o encara s’estan escrivint, repeteix la lectura fins a quatre vegades durant uns quatre segons. La cua continua després de la comprovació. No es demana una segona síntesi.
+- Cada capa es comprova amb la seva parella de durada i marge inicial. Si una tria fixada ha desaparegut o ha canviat, comprova-la a la càpsula. Pots triar una altra presa o obrir l’identificador i prémer **Desfés la tria**. Es mantenen les proteccions.
+- En revisar els vincles, el gestor reutilitza les mostres en memòria dels WAV que conserven el camí, la mida, la data de modificació i el marge inicial. Torna a comprovar les notes, la lletra i la posició. La reproducció en curs conserva els seus àudios fins que tornis a iniciar-la.
 
 ## Canvis de la 0.21.5
 

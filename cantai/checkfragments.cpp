@@ -30,7 +30,7 @@ static bool check(const char* label, const QJsonObject& segment, const std::vect
         return false;
     }
     const bool matched = phrase.notes.size() == score.size() && match(phrase, score, sameContent) == 0;
-    if (matched != expected || phrase.frameCounts.empty() || !phrase.preRollMs.contains(100)) {
+    if (matched != expected || phrase.timings.size() != 1 || phrase.timings.begin()->second != 100) {
         std::fprintf(stderr, "Cantai fragment check failed: %s\n", label);
         return false;
     }
@@ -67,22 +67,50 @@ static bool checkDiagnostics()
     if (!expect(TakeIssue::Metadata)) {
         return false;
     }
-    p.frameCounts.insert(44100);
-    p.preRollMs.insert(99);
+    p.timings = { { 44100, 99 } };
     inv.phrases.push_back(p);
     if (!expect(TakeIssue::Wave)) {
         return false;
     }
     // A length from one phrase and an offset from another cannot prove a match.
-    p.frameCounts = { 44099 };
-    p.preRollMs = { 100 };
+    p.timings = { { 44099, 100 } };
     inv.phrases.push_back(p);
     if (!expect(TakeIssue::Wave)) {
         return false;
     }
-    p.frameCounts.insert(44100);
+    p.timings.emplace(44100, 100);
     inv.phrases.push_back(p);
     return expect(TakeIssue::Ready) && checkWave(inv, {}, true, 44100, 100) == TakeIssue::Range;
+}
+
+static bool checkLayerTiming()
+{
+    QTemporaryDir dir;
+    QFile json(dir.filePath("1.json"));
+    if (!dir.isValid() || !json.open(QIODevice::WriteOnly)) {
+        return false;
+    }
+    json.write(R"({"response":[
+        {"segment":{"note_seq":"0 60 0","note_dur":"0.1 1 0.1","offset":1,"duration":1.2,"pst":-0.1}},
+        {"segment":{"note_seq":"0 60 0","note_dur":"0.2 1 0.1","offset":1,"duration":1.3,"pst":-0.2}}
+    ]})");
+    json.close();
+    auto inv = readPrepared(dir.path());
+    if (inv.phrases.size() != 1 || inv.phrases.front().timings.size() != 2) {
+        return false;
+    }
+    const auto& notes = inv.phrases.front().notes;
+    Wave a { "1", 0, 0, 104 * 512, 100 };
+    Wave b { "2", 0, 0, 112 * 512, 200 };
+    if (checkWave(inv, notes, true, a.frames, b.leadMs) != TakeIssue::Wave
+        || checkWave(inv, notes, true, b.frames, a.leadMs) != TakeIssue::Wave
+        || checkWave(inv, notes, true, a.frames, a.leadMs) != TakeIssue::Ready
+        || completeOutput(inv, {}) || completeOutput(inv, { a }) || completeOutput(inv, { a, a })
+        || !completeOutput(inv, { b, a }) || !completeOutput(inv, { b, b, a }, 1)) {
+        return false;
+    }
+    inv.skipped = 1;
+    return !completeOutput(inv, { a, b });
 }
 
 static bool checkSplit()
@@ -94,12 +122,11 @@ static bool checkSplit()
     a.offset = 1;
     a.layers = 2;
     a.notes = { notes[0], { 2, 3.08, 62 } };
-    a.preRollMs.insert(180);
-    a.frameCounts.insert(100000);
+    a.timings = { { 100000, 180 }, { 100000, 180 } };
     Phrase b = a;
     b.notes = { notes[2] };
     b.offset = 4.5;
-    b.frameCounts = { 34000 };
+    b.timings = { { 34000, 180 }, { 34000, 180 } };
     inv.phrases = { b, a };
     const std::vector<WaveTiming> files { { 34000, 180 }, { 100000, 180 }, { 34000, 180 }, { 100000, 180 } };
     auto parts = splitLayout(inv, files);
@@ -125,12 +152,18 @@ static bool checkSplit()
     if (coversNotes(parts, inv, changed, true)) {
         return false;
     }
+    inv.phrases[0].timings = { { 34000, 180 }, { 35000, 190 } };
+    if (!splitLayout(inv, files).empty()
+        || splitLayout(inv, { files[0], files[1], { 35000, 190 }, files[3] }).size() != 2) {
+        return false;
+    }
+    inv.phrases[0] = b;
     inv.phrases[0].request = "2";
     if (!splitLayout(inv, files).empty()) {
         return false;
     }
     inv.phrases[0].request = "1";
-    inv.phrases[0].frameCounts = a.frameCounts;
+    inv.phrases[0].timings = a.timings;
     return splitLayout(inv, { files[1], files[3] }).empty();
 }
 
@@ -143,13 +176,12 @@ static bool checkDivisi()
     a.offset = 1;
     a.layers = 1;
     a.notes = { notes[0], notes[2], notes[4] };
-    a.preRollMs.insert(180);
-    a.frameCounts.insert(190000);
+    a.timings.emplace(190000, 180);
     Phrase b = a;
     b.request = "2";
     b.offset = 2;
     b.notes = { notes[1], notes[3] };
-    b.frameCounts = { 145000 };
+    b.timings = { { 145000, 180 } };
     inv.phrases = { b, a };
     const std::vector<WaveTiming> files { { 145000, 180 }, { 190000, 180 } };
     auto parts = splitLayout(inv, files);
@@ -353,7 +385,7 @@ int main()
         std::fprintf(stderr, "Cantai divisi or internal breath check failed\n");
         return 1;
     }
-    if (!checkSplit()) {
+    if (!checkLayerTiming() || !checkSplit()) {
         std::fprintf(stderr, "Cantai split phrase check failed\n");
         return 1;
     }

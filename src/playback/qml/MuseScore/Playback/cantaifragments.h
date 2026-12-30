@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -45,14 +46,17 @@ inline bool currentTakeRange(const std::vector<std::pair<int, int>>& notes, int 
     return startsHere && endsHere;
 }
 
+using WaveTiming = std::pair<qint64, int>;
+
 struct Phrase {
     QString request;
     QString language;
     double offset = 0;
     std::vector<Note> notes;
     int layers = 0;
-    QSet<qint64> frameCounts;
-    QSet<int> preRollMs;
+    // Each singer contributes a pair. Mixing the length of one layer with
+    // the padding of another can admit a WAV that belongs to neither.
+    std::multiset<WaveTiming> timings;
     double lead = 0;
     bool inferredGlide = false;
 };
@@ -197,18 +201,17 @@ inline Inventory readPrepared(const QString& path)
             if (seconds > 0 && seconds < 3600 && std::abs(seconds - (time - p.offset + p.lead)) < 0.02) {
                 // Observed 44.1 kHz PCM cache, padded to the next 512-frame block.
                 // This is a candidate filter, never proof of a link.
-                p.frameCounts.insert(qint64(std::ceil(seconds * 44100 / 512 - 1e-8)) * 512);
+                const qint64 frames = qint64(std::ceil(seconds * 44100 / 512 - 1e-8)) * 512;
                 const double pst = seg.value("pst").toDouble(2);
                 if (pst >= -1 && pst <= 0) {
-                    p.preRollMs.insert(qRound(-1000 * pst));
+                    p.timings.emplace(frames, qRound(-1000 * pst));
                 }
             }
             const QString key = QString::number(qRound64(p.offset * 1000000.0)) + "/" + seq + "/" + p.language;
             if (groups.contains(key)) {
                 auto& known = result.phrases[groups.value(key)];
                 ++known.layers;
-                known.frameCounts.unite(p.frameCounts);
-                known.preRollMs.unite(p.preRollMs);
+                known.timings.merge(p.timings);
             } else {
                 groups.insert(key, result.phrases.size());
                 p.layers = 1;
@@ -299,11 +302,11 @@ inline TakeIssue checkWave(const Inventory& inv, const std::vector<Note>& notes,
             }
             continue;
         }
-        if (p.frameCounts.contains(frames) && p.preRollMs.contains(leadMs)) {
+        if (p.timings.count({ frames, leadMs })) {
             return TakeIssue::Ready;
         }
         if (issue != TakeIssue::Wave) {
-            issue = p.frameCounts.empty() || p.preRollMs.empty() ? TakeIssue::Metadata : TakeIssue::Wave;
+            issue = p.timings.empty() ? TakeIssue::Metadata : TakeIssue::Wave;
         }
     }
     return issue;
@@ -318,8 +321,6 @@ struct PhrasePart {
     size_t lastNote = 0;
 };
 
-using WaveTiming = std::pair<qint64, int>;
-
 inline std::vector<PhrasePart> splitLayout(const Inventory& inv, const std::vector<WaveTiming>& files)
 {
     if (inv.skipped || inv.phrases.size() < 2 || inv.phrases.size() > files.size()) {
@@ -329,15 +330,20 @@ inline std::vector<PhrasePart> splitLayout(const Inventory& inv, const std::vect
     std::map<WaveTiming, size_t> owner;
     for (size_t i = 0; i < inv.phrases.size(); ++i) {
         const auto& p = inv.phrases[i];
-        if (p.notes.empty() || p.frameCounts.size() != 1 || p.preRollMs.size() != 1
-            || !owner.emplace(WaveTiming { *p.frameCounts.begin(), *p.preRollMs.begin() }, i).second) {
+        if (p.notes.empty() || p.timings.empty()) {
             return {};
+        }
+        for (const auto& timing : p.timings) {
+            if (owner.emplace(timing, i).first->second != i) {
+                return {}; // ambiguous between phrases, not just layers
+            }
         }
         layout.push_back({ i, {} });
     }
+    std::map<WaveTiming, size_t> used;
     for (size_t i = 0; i < files.size(); ++i) {
         auto it = owner.find(files[i]);
-        if (it == owner.end()) {
+        if (it == owner.end() || ++used[files[i]] > inv.phrases[it->second].timings.count(files[i])) {
             return {};
         }
         layout[it->second].files.push_back(i);

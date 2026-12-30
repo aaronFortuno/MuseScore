@@ -270,6 +270,8 @@ void NotationRegionsBeingProcessedModel::clear()
     }
     invalidateStorage();
     m_planLifetime.reset();
+    m_audioCache.reset();
+    m_linkTargets.reset();
     m_assignments.clear();
     m_withAudio.clear();
     m_outdated.clear();
@@ -688,14 +690,15 @@ void NotationRegionsBeingProcessedModel::changeSnapshot(const QString& action, c
         finish(watcher->result());
     });
     watcher->setFuture(QtConcurrent::run([wanted, prefs, eid, inventory = m_inventory, current = m_assignments,
-                                          source = m_linkTargets, cancel = m_cancelPlan, previous = m_storage->links]() {
+                                          source = m_linkTargets, cancel = m_cancelPlan, previous = m_storage->links,
+                                          audio = m_audioCache]() {
         auto targets = *source;
         for (auto& target : targets) {
             if (wanted.contains(target.code)) {
                 target.choice = wanted[target.code].toObject()["choice"].toString();
             }
         }
-        const auto plan = cantai::prepare(*inventory, std::move(targets), *cancel);
+        const auto plan = cantai::prepare(*inventory, std::move(targets), *cancel, audio.get());
         QVariantMap restored;
         for (auto it = wanted.begin(); it != wanted.end(); ++it) {
             const auto row = plan.active.value(it.key()).toMap();
@@ -1139,6 +1142,7 @@ void NotationRegionsBeingProcessedModel::trashClip(const QString& id, const QStr
 void NotationRegionsBeingProcessedModel::releaseTrack()
 {
     ++m_jobNumber;
+    m_verifyingOutput = false;
     m_jobTimer.stop();
     m_responseTimer.stop();
     m_retry.reset();
@@ -1152,6 +1156,38 @@ void NotationRegionsBeingProcessedModel::releaseTrack()
             playback()->removeTrack(track);
         }
     }
+}
+
+// The engine's Finished notification can precede the last WAV footer or
+// prepared JSON. Keep the queue sequential, but never block the UI or resubmit.
+void NotationRegionsBeingProcessedModel::verifyFinishedTake(int job, int attempt)
+{
+    if (job != m_jobNumber || !m_verifyingOutput) {
+        return;
+    }
+    using Watcher = QFutureWatcher<cantai::TakeOutput>;
+    auto* watcher = new Watcher(this);
+    connect(watcher, &Watcher::finished, this, [this, watcher, job, attempt]() {
+        watcher->deleteLater();
+        if (job != m_jobNumber || !m_verifyingOutput) {
+            return;
+        }
+        const auto result = watcher->result();
+        if (result.issue == cantai::TakeIssue::Ready) {
+            finishJob(QCoreApplication::translate("cantai", "WAVs in new take: %1.").arg(result.count), true);
+            return;
+        }
+        if (attempt < 4) {
+            QTimer::singleShot(250 << attempt, this, [this, job, attempt]() {
+                verifyFinishedTake(job, attempt + 1);
+            });
+            return;
+        }
+        finishJob(result.count ? cantai::takeWarning(result.issue) : QCoreApplication::translate("cantai", "No new WAV verified."));
+    });
+    watcher->setFuture(QtConcurrent::run([folder = m_jobFolder]() {
+        return cantai::verifyOutput(folder);
+    }));
 }
 
 void NotationRegionsBeingProcessedModel::finishJob(const QString& msg, bool success)
@@ -1524,7 +1560,7 @@ void NotationRegionsBeingProcessedModel::startNextJob()
                 input.processedChannel.onReceive(this, [this, job](const InputProcessingProgress::StatusInfo& status,
                                                                   const ChunkInfoList&,
                                                                   const InputProcessingProgress::ProgressInfo& progress) {
-                    if (job != m_jobNumber) {
+                    if (job != m_jobNumber || m_verifyingOutput) {
                         return;
                     }
                     if (status.status == InputProcessingProgress::Finished) {
@@ -1533,9 +1569,10 @@ void NotationRegionsBeingProcessedModel::startNextJob()
                         } else if (m_jobFolder.isEmpty()) {
                             finishJob(QCoreApplication::translate("cantai", "Request complete. Audio may have been reused."), true);
                         } else {
-                            const int count = int(cantai::isolatedWaves({ m_jobFolder }).size());
-                            finishJob(count ? QCoreApplication::translate("cantai", "WAVs in new take: %1.").arg(count)
-                                            : QCoreApplication::translate("cantai", "No new WAV verified."), count > 0);
+                            m_verifyingOutput = true;
+                            m_responseTimer.stop();
+                            m_offerNoOoh = false;
+                            verifyFinishedTake(job, 0);
                         }
                     } else {
                         updateJobProgress(progress.current);
@@ -2150,8 +2187,10 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
             return;
         }
         auto prepared = watcher->result();
-        m_planLifetime = prepared.plan;
+        // Publish the replacement before releasing the previous snapshot.
         cantai::local::publish(eid.toStdString(), prepared.plan);
+        m_planLifetime = prepared.plan;
+        m_audioCache = prepared.cache;
         m_assignments = prepared.active;
         m_withAudio = prepared.withAudio;
         m_outdated = prepared.stale;
@@ -2175,8 +2214,8 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         m_preparing = false;
         emit assignmentsChanged();
     });
-    watcher->setFuture(QtConcurrent::run([inventory, cancel, targets = std::move(targets)]() mutable {
-        return cantai::prepare(*inventory, std::move(targets), *cancel);
+    watcher->setFuture(QtConcurrent::run([inventory, cancel, previous = m_audioCache, targets = std::move(targets)]() mutable {
+        return cantai::prepare(*inventory, std::move(targets), *cancel, previous.get());
     }));
     layoutFragments();
     emit fragmentsChanged();

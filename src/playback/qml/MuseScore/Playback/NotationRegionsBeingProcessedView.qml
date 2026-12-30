@@ -1744,7 +1744,7 @@ Item {
             return !!link && (link.id === id || (!!link.parts && link.parts.indexOf(id) >= 0))
         }
         readonly property bool current: !!selected && isLinked(selected.id)
-        readonly property bool fixed: current && !!link.fixed && selected.id === link.id
+        readonly property bool fixed: current && !!link && !!selected && !!link.fixed && selected.id === link.id
         readonly property string selectedWarning: selected ? regionsModel.outdated[selected.take || root.selectedCode] || "" : ""
         readonly property bool stale: !!selectedWarning
         property string rechecking: ""

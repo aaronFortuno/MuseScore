@@ -21,7 +21,15 @@ struct Target {
     QMap<QString, QString> recorded;
 };
 
+// Only share immutable samples from the previous plan, never its placement,
+// priority or validation. Weak references do not retain discarded recordings.
+struct AudioCache {
+    using Key = std::tuple<QString, qint64, qint64, int>;
+    std::map<Key, std::weak_ptr<const std::vector<int16_t>>> samples;
+};
+
 struct Prepared {
+    std::shared_ptr<AudioCache> cache = std::make_shared<AudioCache>();
     std::shared_ptr<local::Plan> plan = std::make_shared<local::Plan>();
     QVariantMap active;
     QVariantMap withAudio;
@@ -34,7 +42,8 @@ inline QString waveId(const Wave& w)
     return w.take.isEmpty() ? w.id : w.take + "-" + w.id;
 }
 
-inline bool readAudio(local::Clip& clip, const Wave& w, const QString& dir, qint64& remaining, bool& overBudget)
+inline bool readAudio(local::Clip& clip, const Wave& w, const QString& dir, qint64& remaining, bool& overBudget,
+                      const AudioCache* previous, AudioCache& next, const std::atomic_bool& cancelled)
 {
     const qint64 monoBytes = qint64(w.frames) * sizeof(int16_t);
     if (monoBytes > remaining) {
@@ -50,8 +59,29 @@ inline bool readAudio(local::Clip& clip, const Wave& w, const QString& dir, qint
     }
     QFile file(f.filePath());
     Wave info {};
-    if (!loadWave(file, info) || info.frames != w.frames || !file.seek(44)) {
+    if (!loadWave(file, info) || info.frames != w.frames || info.leadMs != w.leadMs || !file.seek(44)) {
         return false;
+    }
+    clip.id = waveId(w).toStdString();
+    clip.fileStart = clip.start - info.leadMs / 1000.0;
+    clip.end = std::min(clip.end, clip.fileStart + (info.frames - 1) / 44100.0);
+    const AudioCache::Key key { f.absoluteFilePath(), w.modified, w.bytes, info.leadMs };
+    if (previous) {
+        const auto it = previous->samples.find(key);
+        if (it != previous->samples.end()) {
+            if (auto pcm = it->second.lock()) {
+                const auto bytes = qint64(pcm->size()) * qint64(sizeof(int16_t));
+                if (bytes > remaining) {
+                    overBudget = true;
+                    return false;
+                }
+                clip.mono = bytes == monoBytes;
+                clip.pcm = std::move(pcm);
+                remaining -= bytes;
+                next.samples.emplace(key, clip.pcm);
+                return true;
+            }
+        }
     }
     // Most local renders contain two bit-identical channels. Store one
     // channel only after a full comparison. Even one differing sample
@@ -61,7 +91,7 @@ inline bool readAudio(local::Clip& clip, const Wave& w, const QString& dir, qint
     std::array<int16_t, 8192> block;
     for (int offset = 0; offset < w.frames;) {
         const int count = std::min(int(block.size() / 2), w.frames - offset);
-        if (file.read(reinterpret_cast<char*>(block.data()), count * 4) != count * 4) {
+        if (cancelled.load() || file.read(reinterpret_cast<char*>(block.data()), count * 4) != count * 4) {
             return false;
         }
         auto* dst = samples->data() + offset;
@@ -93,9 +123,7 @@ inline bool readAudio(local::Clip& clip, const Wave& w, const QString& dir, qint
     clip.mono = mono;
     clip.pcm = std::move(samples);
     remaining -= bytes;
-    clip.id = waveId(w).toStdString();
-    clip.fileStart = clip.start - info.leadMs / 1000.0;
-    clip.end = std::min(clip.end, clip.fileStart + (info.frames - 1) / 44100.0);
+    next.samples.emplace(key, clip.pcm);
     return true;
 }
 
@@ -191,7 +219,8 @@ inline TakeResult matchingTake(const Target& t, const QString& take, const QStri
     return result;
 }
 
-inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const std::atomic_bool& cancelled)
+inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const std::atomic_bool& cancelled,
+                        const AudioCache* previous = nullptr)
 {
     Prepared out;
     // Load only one WAV per interval. Favour explicit assignments, then
@@ -338,7 +367,7 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
                     part.start = source->start;
                     part.end = source->end;
                 }
-                if (!readAudio(part, *source, dir, remaining, overBudget)) {
+                if (cancelled.load() || !readAudio(part, *source, dir, remaining, overBudget, previous, *out.cache, cancelled)) {
                     loadFailed = true;
                     return false;
                 }
@@ -364,6 +393,11 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
                     break;
                 }
             }
+        }
+        // A missing file or changed timestamp must not silently block every
+        // alternative. Keep the saved choice intact and explain how to review it.
+        if (loaded.empty() && !choice.isEmpty() && !loadFailed) {
+            out.stale[t.code] = QCoreApplication::translate("cantai", "No active link. Check the saved choice and other overlapping takes.");
         }
         if (loaded.empty() && loadFailed) {
             out.stale[t.code] = overBudget
