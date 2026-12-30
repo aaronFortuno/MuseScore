@@ -1119,5 +1119,49 @@
         <source>Unverified locations (%1)</source>
         <translation>Ubicacions sense verificar (%1)</translation>
     </message>
+    <message>
+        <source>All scores</source>
+        <translation>Totes les obres</translation>
+    </message>
+    <message>
+        <source>File identified</source>
+        <translation>Fitxer identificat</translation>
+    </message>
+    <message>
+        <source>History only</source>
+        <translation>Només a l’historial</translation>
+    </message>
+    <message>
+        <source>ID %1 · Path %2 · Snapshots %3</source>
+        <translation>ID %1 · Camí %2 · Instantànies %3</translation>
+    </message>
+    <message>
+        <source>Legacy location</source>
+        <translation>Ubicació antiga</translation>
+    </message>
+    <message>
+        <source>Locations</source>
+        <translation>Ubicacions</translation>
+    </message>
+    <message>
+        <source>Multiple scores</source>
+        <translation>Diverses obres</translation>
+    </message>
+    <message>
+        <source>No locations to review.</source>
+        <translation>Cap ubicació pendent de revisió.</translation>
+    </message>
+    <message>
+        <source>Open the original score at its old path to identify it. Shared or uncertain origins stay protected.</source>
+        <translation>Obre la partitura original a la ubicació antiga per identificar-la. Els orígens compartits o incerts es mantenen protegits.</translation>
+    </message>
+    <message>
+        <source>Review locations</source>
+        <translation>Revisa les ubicacions</translation>
+    </message>
+    <message>
+        <source>Shared ID</source>
+        <translation>ID compartit</translation>
+    </message>
 </context>
 </TS>

@@ -1363,6 +1363,8 @@ Item {
         property bool historyOpen: false
         property bool diskOpen: false
         property bool orphanView: false
+        property bool locationView: false
+        property string origin: ""
         property string action: ""
         property var pending: ({})
         readonly property var history: regionsModel.linkHistory
@@ -1383,6 +1385,8 @@ Item {
             confirming = false
             candidatesOnly = false
             orphanView = false
+            locationView = false
+            origin = ""
             action = ""
         }
         onVisibleChanged: {
@@ -1413,6 +1417,7 @@ Item {
             width: parent.width - 155
             font: ui.theme.largeBodyBoldFont
             text: storage.quick ? qsTranslate("cantai", "Clean up inactive takes")
+                : storage.locationView ? qsTranslate("cantai", "Locations")
                 : storage.orphanView ? qsTranslate("cantai", "Orphaned takes")
                 : storage.diskOpen ? qsTranslate("cantai", "Local audio")
                 : storage.historyOpen ? qsTranslate("cantai", "Scores and links") : storage.confirming ? qsTranslate("cantai", "Review selection") : qsTranslate("cantai", "Takes in this score")
@@ -1735,7 +1740,7 @@ Item {
             visible: !storage.confirming && !storage.action && !storage.quick
             text: storage.historyOpen ? qsTranslate("cantai", "Back") : qsTranslate("cantai", "Links")
             onClicked: {
-                if (storage.orphanView) {
+                if (storage.orphanView || storage.locationView) {
                     storage.reset()
                     return
                 }
@@ -1759,12 +1764,142 @@ Item {
                 storage.historyOpen = true
             }
         }
+        CantaiButton {
+            objectName: "cantaiLocations"
+            navigation.order: storage.footerOrder + 4
+            visible: storage.historyOpen && !storage.locationView && !storage.orphanView && !storage.action
+                     && !!locations.rows.length
+            enabled: !storage.busy
+            anchors.left: storageLinks.right
+            anchors.leftMargin: 6
+            y: parent.height - 40
+            text: qsTranslate("cantai", "Locations")
+            onClicked: {
+                storage.reset()
+                storage.locationView = true
+                locations.onlyIssues = locations.pending.length > 0
+            }
+        }
+        Item {
+            id: locations
+            anchors.fill: parent
+            visible: storage.locationView
+            property bool onlyIssues: false
+            readonly property var rows: (storage.history.disk || {}).locations || []
+            readonly property var pending: rows.filter(r => r.review)
+            Row {
+                x: 12
+                y: 46
+                spacing: 5
+                CantaiButton {
+                    objectName: "cantaiPendingLocations"
+                    navigation.order: storage.footerOrder + 5
+                    text: qsTranslate("cantai", "Review (%1)").arg(locations.pending.length)
+                    accentButton: locations.onlyIssues
+                    onClicked: locations.onlyIssues = true
+                }
+                CantaiButton {
+                    objectName: "cantaiAllLocations"
+                    navigation.order: storage.footerOrder + 6
+                    text: qsTranslate("cantai", "All") + " (" + locations.rows.length + ")"
+                    accentButton: !locations.onlyIssues
+                    onClicked: locations.onlyIssues = false
+                }
+            }
+            ListView {
+                id: locationList
+                objectName: "cantaiLocationList"
+                x: 12
+                y: 86
+                width: parent.width - 24
+                height: Math.max(0, locationHelp.y - y - 10)
+                clip: true
+                spacing: 5
+                boundsBehavior: Flickable.StopAtBounds
+                QQC.ScrollBar.vertical: StyledScrollBar { policy: QQC.ScrollBar.AsNeeded }
+                model: visible ? (locations.onlyIssues ? locations.pending : locations.rows) : []
+                onModelChanged: positionViewAtBeginning()
+                delegate: ListItemBlank {
+                    id: locationRow
+                    required property var modelData
+                    required property int index
+                    navigation.panel: cantaiPanel
+                    navigation.order: storage.footerOrder + 7 + index
+                    property bool showFullId: false
+                    onClicked: showFullId = !showFullId
+                    navigation.accessible.name: locationName.text + ", " + locationState.text + ", " + evidence.text
+                    onNavigationActivated: locationList.positionViewAtIndex(index, ListView.Contain)
+                    width: locationList.width - 10
+                    height: evidence.y + evidence.implicitHeight + 9
+                    radius: 5
+                    normalColor: ui.theme.backgroundPrimaryColor
+                    LabelText {
+                        id: locationName
+                        x: 9
+                        y: 7
+                        width: parent.width - 18
+                        font: ui.theme.bodyBoldFont
+                        elide: Text.ElideMiddle
+                        text: (locationRow.modelData.current ? "● " : "") + locationRow.modelData.name
+                    }
+                    LabelText {
+                        id: locationState
+                        x: 9
+                        y: locationName.y + locationName.implicitHeight + 4
+                        width: parent.width - 18
+                        color: locationRow.modelData.review ? root.warningColor : ui.theme.fontPrimaryColor
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
+                        text: locationRow.modelData.status + (locationRow.modelData.shared ? " · " + qsTranslate("cantai", "Shared ID") : "")
+                    }
+                    LabelText {
+                        id: evidence
+                        x: 9
+                        y: locationState.y + locationState.implicitHeight + 4
+                        width: parent.width - 18
+                        font.pixelSize: root.smallSize
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
+                        text: qsTranslate("cantai", "ID %1 · Path %2 · Snapshots %3")
+                              .arg(locationRow.showFullId ? locationRow.modelData.score : locationRow.modelData.score.slice(0, 8))
+                              .arg(locationRow.showFullId ? locationRow.modelData.path : locationRow.modelData.path.slice(0, 8))
+                              .arg(locationRow.modelData.snapshots)
+                    }
+                }
+            }
+            LabelText {
+                id: locationHelp
+                x: 14
+                y: parent.height - 52 - implicitHeight
+                width: parent.width - 28
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                text: locations.onlyIssues && !locations.pending.length ? qsTranslate("cantai", "No locations to review.")
+                      : qsTranslate("cantai", "Open the original score at its old path to identify it. Shared or uncertain origins stay protected.")
+            }
+        }
         Item {
             id: diskPage
-            visible: storage.diskOpen
+            visible: storage.diskOpen && !storage.locationView
             anchors.fill: parent
             readonly property var lost: (disk.details || []).filter(r => r.kind === "lost")
-            readonly property var removable: lost.filter(r => r.removable)
+            readonly property var origins: {
+                const values = [{ text: qsTranslate("cantai", "All scores"), value: "" }]
+                const seen = new Set()
+                for (const row of lost) {
+                    const key = row.origin ? "score/" + row.origin : "shared"
+                    if (seen.has(key))
+                        continue
+                    seen.add(key)
+                    const label = row.origin ? (row.title ? row.title + " · " : "") + row.origin.slice(0, 8)
+                                             : qsTranslate("cantai", "Multiple scores")
+                    values.push({ text: label, value: key })
+                }
+                return values
+            }
+            readonly property var filtered: lost.filter(r => !storage.origin
+                || storage.origin === (r.origin ? "score/" + r.origin : "shared"))
+            readonly property var removable: filtered.filter(r => r.removable)
             readonly property var picked: removable.filter(r => storage.selected.includes(r.id))
             function summary() {
                 return qsTranslate("cantai", "Takes: %1").arg(picked.length) + " · "
@@ -1867,25 +2002,45 @@ Item {
                     storage.orphanView = true
                 }
             }
+            StyledDropdown {
+                id: originFilter
+                objectName: "cantaiOrphanScope"
+                x: 12
+                y: 47
+                width: parent.width - 24
+                visible: storage.orphanView && !storage.confirming && diskPage.origins.length > 2
+                navigation.name: "CantaiOrphanScope"
+                navigation.panel: cantaiPanel
+                navigation.order: storage.footerOrder + 6
+                model: diskPage.origins
+                currentIndex: diskPage.origins.findIndex(option => option.value === storage.origin)
+                onActivated: function(index, value) {
+                    if (storage.confirming || storage.busy || value === storage.origin)
+                        return
+                    storage.selected = []
+                    storage.origin = value
+                    orphanList.positionViewAtBeginning()
+                }
+            }
             ListView {
                 id: orphanList
                 visible: storage.orphanView
                 x: 12
-                y: 48
+                y: originFilter.visible ? originFilter.y + originFilter.height + 7 : 48
                 width: parent.width - 24
                 height: Math.max(0, parent.height - y - 116)
                 clip: true
                 spacing: 5
                 boundsBehavior: Flickable.StopAtBounds
                 QQC.ScrollBar.vertical: StyledScrollBar { policy: QQC.ScrollBar.AsNeeded }
-                model: !visible ? [] : storage.confirming ? diskPage.picked : diskPage.lost
+                model: !visible ? [] : storage.confirming ? diskPage.picked : diskPage.filtered
                 delegate: ListItemBlank {
                     id: orphanRow
                     required property var modelData
                     required property int index
                     objectName: "cantaiOrphan" + index
                     navigation.panel: cantaiPanel
-                    navigation.order: storage.footerOrder + 6 + index
+                    navigation.order: storage.footerOrder + 7 + index
                     navigation.accessible.name: origins.text + " " + details.text
                     onNavigationActivated: orphanList.positionViewAtIndex(index, ListView.Contain)
                     readonly property bool picked: storage.selected.includes(modelData.id)
@@ -1929,7 +2084,7 @@ Item {
                         elide: Text.ElideNone
                         text: orphanRow.modelData.id + " · " + orphanRow.modelData.files + " WAV · "
                             + storage.size(orphanRow.modelData.bytes)
-                            + (orphanRow.modelData.removable ? "" : " · " + qsTranslate("cantai", "Unverified"))
+                            + (orphanRow.modelData.removable ? "" : " · " + (orphanRow.modelData.reason || qsTranslate("cantai", "Unverified")))
                     }
                 }
             }
@@ -1957,7 +2112,7 @@ Item {
                 spacing: 6
                 visible: storage.orphanView
                 CantaiButton {
-                    navigation.order: storage.footerOrder + 6 + orphanList.count
+                    navigation.order: storage.footerOrder + 7 + orphanList.count
                     visible: storage.confirming || diskPage.removable.length > 1
                     text: storage.confirming ? qsTranslate("cantai", "Cancel")
                           : diskPage.picked.length === diskPage.removable.length ? qsTranslate("cantai", "Deselect all")
@@ -1971,7 +2126,7 @@ Item {
                 }
                 CantaiButton {
                     objectName: "cantaiReviewOrphans"
-                    navigation.order: storage.footerOrder + 7 + orphanList.count
+                    navigation.order: storage.footerOrder + 8 + orphanList.count
                     visible: !storage.confirming && diskPage.picked.length > 0
                     text: qsTranslate("cantai", "Review selection")
                     onClicked: {
@@ -1981,7 +2136,7 @@ Item {
                 }
                 CantaiButton {
                     objectName: "cantaiTrashOrphans"
-                    navigation.order: storage.footerOrder + 8 + orphanList.count
+                    navigation.order: storage.footerOrder + 9 + orphanList.count
                     visible: storage.confirming && diskPage.picked.length > 0
                     text: qsTranslate("cantai", "Move to Recycle Bin")
                     icon: IconCode.DELETE_TANK
@@ -1996,7 +2151,7 @@ Item {
         }
         Item {
             anchors.fill: parent
-            visible: storage.historyOpen && !storage.diskOpen
+            visible: storage.historyOpen && !storage.diskOpen && !storage.locationView
             ListView {
                 id: historyList
                 x: 12
@@ -2112,7 +2267,7 @@ Item {
                 }
                 CantaiButton {
                     objectName: "cantaiSnapshot"
-                    navigation.order: cantaiPanel.contentOrder + 5 + historyList.count * 2
+                    navigation.order: cantaiPanel.contentOrder + 6 + historyList.count * 2
                     enabled: !storage.busy && !!storage.history.unique && (!!storage.action || storage.history.count > 0)
                     accentButton: storage.action !== "forget"
                     text: storage.action === "restore" ? qsTranslate("cantai", "Restore")

@@ -1,6 +1,14 @@
-# MuseScore Studio Personal · Cantai 0.22.8 · Windows x64
+# MuseScore Studio Personal · Cantai 0.22.9 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.22.9
+
+Obre **Àudios → Vincles → Ubicacions** o **Àudios → Disc → Ubicacions**. **Per revisar** agrupa els registres antics, les identitats incompletes i les còpies amb ID compartit. **Totes** inclou també les ubicacions identificades. El punt marca el document obert. Prem una fila per consultar els identificadors complets. El codi del camí és una empremta local i no permet reconstruir la ruta.
+
+Si conserves el fitxer original a la seva ubicació antiga, obre’l amb Cantai i deixa que acabi la lectura. Si el gestor pot identificar-lo, el registre s’actualitza. Un canvi de carpeta anterior al primer registre físic pot continuar pendent. Aquesta vista no fusiona ni oblida documents.
+
+A **Disc → Preses òrfenes**, quan hi ha més d’un origen pots filtrar per obra. Les preses que havien pertangut a més d’una obra apareixen a **Diverses obres** i queden fora de les seleccions d’una sola obra. Canviar de filtre desmarca la selecció. **Revisa les ubicacions** indica que almenys un origen necessita revisió i impedeix enviar aquella presa a la paperera.
 
 ## Canvis de la 0.22.8
 

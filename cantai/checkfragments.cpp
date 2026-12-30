@@ -485,6 +485,10 @@ static bool checkInactiveTakes()
     // Reopen the catalog on every observation, as separate application sessions do.
     prefs.remove("protected/" + old);
     prefs.setValue("documents/B/doc2", "Second");
+    // Same title or same audio metadata do not identify a file.
+    const QStringList sourceA{ locationDigest("path A"), locationDigest("file A"), "original" };
+    const QStringList sourceB{ locationDigest("path B"), locationDigest("file B"), "moved" };
+    prefs.setValue("locations/A/doc", sourceA);
     prefs.setValue("ranges/B/F2", range);
     auto scan = [&]() {
         prefs.sync();
@@ -507,7 +511,24 @@ static bool checkInactiveTakes()
         return false;
     }
     prefs.setValue("takes/A/F1", QStringList{ live, alt });
+    const auto legacy = scan();
+    const auto locations = legacy.disk.value("locations").toList();
+    const auto details = legacy.disk.value("details").toList();
+    if (locations.size() != 2 || !locations.first().toMap()["current"].toBool()
+        || locations.first().toMap()["review"].toBool() || !locations.last().toMap()["review"].toBool()
+        || !legacy.orphans.isEmpty() || details.size() != 1 || details.first().toMap()["reason"].toString().isEmpty()) {
+        return false;
+    }
+    prefs.setValue("locations/B/doc2", QStringList{ sourceB.front(), "broken", "moved" });
+    if (!scan().orphans.isEmpty()) {
+        return false;
+    }
+    prefs.setValue("locations/B/doc2", sourceB);
     const auto lost = scan();
+    if (!lost.orphans.value(foreign)["origin"].toString().isEmpty()
+        || catalog::sameOrphans({ foreign }, legacy, lost)) {
+        return false;
+    }
     const auto origins = lost.orphans.value(foreign).value("scores").toString();
     if (!origins.contains("Score · F1") || !origins.contains("Second · F2")
         || !catalog::sameOrphans({ foreign }, lost, lost)
@@ -536,7 +557,7 @@ static bool checkInactiveTakes()
         return false;
     }
     const auto held = scan();
-    if (held.disk.value("generation").toInt() != 4 || count(held, "held") != 1 || count(held, "lost") != 0) {
+    if (held.disk.value("generation").toInt() != lost.disk.value("generation").toInt() + 1 || count(held, "held") != 1 || count(held, "lost") != 0) {
         return false;
     }
     if (!held.orphans.isEmpty() || catalog::sameOrphans({ foreign }, lost, held)) {
@@ -550,6 +571,9 @@ static bool checkInactiveTakes()
     }
     prefs.remove("takes/A/old");
     const auto otherLost = scan();
+    if (otherLost.orphans.value(old)["origin"].toString() != "A" || otherLost.orphans.value(old)["title"].toString() != "Score") {
+        return false;
+    }
     auto otherPlaying = active;
     otherPlaying["F1"] = QVariantMap{ { "id", live + "-1" }, { "parts", QStringList{live + "-1", old + "-1"} } };
     auto mixed = storageReport(settings, "A", chunks, fragments, otherPlaying, {}, "doc");
@@ -567,6 +591,11 @@ static bool checkInactiveTakes()
         return false;
     }
     prefs.remove("documents/A/copy");
+    const auto historyOnly = scan();
+    const auto archived = historyOnly.disk.value("locations").toList();
+    if (archived.size() != 3 || !archived.first().toMap()["review"].toBool()) {
+        return false;
+    }
     if (!inactiveTakeIds(scan()).isEmpty() || catalog::allowsSingle(settings, "A", "doc", "F1", alt)) {
         return false;
     }
@@ -688,6 +717,10 @@ static bool checkDocumentIdentity()
     }
     const auto copy = identify(path);
     const auto shared = scan(copy);
+    const auto rows = shared.disk.value("locations").toList();
+    if (rows.size() != 2 || !rows.first().toMap()["shared"].toBool() || !rows.last().toMap()["review"].toBool()) {
+        return false;
+    }
     return query == copy && identify(moved) == original && !shared.unique && shared.history.isEmpty()
            && !catalog::allowsSingle(settings, "A", original, "F1", take)
            && scan(original).history.size() == 1 && !scan(original).unique;

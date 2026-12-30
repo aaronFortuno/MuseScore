@@ -1119,5 +1119,49 @@
         <source>Unverified locations (%1)</source>
         <translation>Ubicaciones sin verificar (%1)</translation>
     </message>
+    <message>
+        <source>All scores</source>
+        <translation>Todas las obras</translation>
+    </message>
+    <message>
+        <source>File identified</source>
+        <translation>Archivo identificado</translation>
+    </message>
+    <message>
+        <source>History only</source>
+        <translation>Solo en el historial</translation>
+    </message>
+    <message>
+        <source>ID %1 · Path %2 · Snapshots %3</source>
+        <translation>ID %1 · Ruta %2 · Instantáneas %3</translation>
+    </message>
+    <message>
+        <source>Legacy location</source>
+        <translation>Ubicación antigua</translation>
+    </message>
+    <message>
+        <source>Locations</source>
+        <translation>Ubicaciones</translation>
+    </message>
+    <message>
+        <source>Multiple scores</source>
+        <translation>Varias obras</translation>
+    </message>
+    <message>
+        <source>No locations to review.</source>
+        <translation>No hay ubicaciones pendientes de revisión.</translation>
+    </message>
+    <message>
+        <source>Open the original score at its old path to identify it. Shared or uncertain origins stay protected.</source>
+        <translation>Abre la partitura original en su ubicación anterior para identificarla. Los orígenes compartidos o inciertos siguen protegidos.</translation>
+    </message>
+    <message>
+        <source>Review locations</source>
+        <translation>Revisa las ubicaciones</translation>
+    </message>
+    <message>
+        <source>Shared ID</source>
+        <translation>ID compartido</translation>
+    </message>
 </context>
 </TS>

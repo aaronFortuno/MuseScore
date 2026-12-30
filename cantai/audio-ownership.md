@@ -45,6 +45,14 @@ The first scan establishes a baseline. Each later scan updates last-seen markers
 
 A lost link becomes a review candidate only when no registered owner or retention remains, the prior ownership evidence includes a known document, range and content signature, and the WAV set passes checks against the stored metadata. A changed file or ambiguous document can prevent classification. A metadata match cannot prove byte identity. Even an apparently orphaned take may belong to another profile. The shared or historical group overlaps the registered total.
 
+## Location review and cleanup in 0.22.9
+
+The Locations view includes every document digest in the local SQLite history, even after its active reference disappears. It distinguishes legacy entries, files identified during a previous observation, verified moves and history-only records. A shared ID remains a conflict. The view displays digests and snapshot counts. It cannot infer an old path or merge documents from a title match.
+
+An orphan candidate now requires one registered document with a recorded path digest and a physical identity digest for **each** former score. A missing, malformed or ambiguous location blocks selection even if the historical WAV metadata matches. Opening a score at its original path can supply the missing evidence. These records describe past observations. They cannot establish that the source file still exists today or exclude references in another profile.
+
+The source filter partitions candidates by score ID. A take that previously belonged to multiple scores goes into a separate group. Changing scope clears selection. The C++ checks run independently of the visible filter, both at preview and after confirmation.
+
 ## Reviewing lost links in 0.22.1
 
 The command accepts only IDs from the current verified orphan set. Every historical owner must have matching file metadata and a single document digest still present in the profile. Current playback, including additional divisi parts, excludes a take. The confirmation shows former owners and totals. A second scan compares the selection, files, preferences and origins, then checks the playback plan with all selected takes omitted.

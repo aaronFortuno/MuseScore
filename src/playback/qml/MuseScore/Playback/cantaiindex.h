@@ -266,9 +266,68 @@ inline bool save(Database& db, const StorageReport& report, const ReferenceIndex
     return rc == SQLITE_DONE;
 }
 
+// A document title, snapshot or old path digest alone cannot establish
+// which file owned the take. Never infer ownership from a display name.
+inline bool recordedLocation(const QStringList& data)
+{
+    static const QRegularExpression digest(QStringLiteral("^[0-9a-f]{64}$"));
+    return data.size() == 3 && digest.match(data[0]).hasMatch() && digest.match(data[1]).hasMatch()
+           && (data[2] == "original" || data[2] == "moved");
+}
+
+inline QSet<QString> reviewLocations(StorageReport& report, const ReferenceIndex& index,
+                                     const History& history, const QString& eid)
+{
+    QMap<QString, int> snapshots;
+    for (const auto& saved : index.snapshots) {
+        ++snapshots[saved["score"].toString() + "/" + saved["document"].toString()];
+    }
+    QVariantList rows;
+    QSet<QString> verified;
+    auto scores = history.documents.keys();
+    if (scores.removeOne(eid)) {
+        scores.prepend(eid);
+    }
+    for (const auto& score : scores) {
+        const auto docs = history.documents.value(score);
+        const bool shared = docs.size() > 1;
+        auto sorted = docs.values();
+        sorted.sort();
+        for (const auto& doc : sorted) {
+            const auto key = score + "/" + doc;
+            const auto title = report.preferences.value("documents/" + key).toString();
+            const auto data = report.preferences.value("locations/" + key).toStringList();
+            const bool registered = !title.isEmpty() && index.documents.value(score).contains(doc);
+            const bool identified = registered && recordedLocation(data);
+            const bool open = score == eid && doc == report.openDocument;
+            if (identified && !shared && docs == index.documents.value(score)) {
+                verified.insert(score);
+            }
+            QString state;
+            if (!registered) {
+                state = QCoreApplication::translate("cantai", "History only");
+            } else if (!identified) {
+                state = data.isEmpty() ? QCoreApplication::translate("cantai", "Legacy location")
+                                       : QCoreApplication::translate("cantai", "Unverified");
+            } else if (data[2] == "moved") {
+                state = QCoreApplication::translate("cantai", "Moved or renamed");
+            } else {
+                state = QCoreApplication::translate("cantai", "File identified");
+            }
+            rows.append(QVariantMap{ { "name", title.isEmpty() ? score : title }, { "score", score },
+                                     { "document", doc }, { "path", data.value(0, doc) }, { "status", state },
+                                     { "snapshots", snapshots.value(key) }, { "current", open }, { "shared", shared },
+                                     { "review", !identified || shared } });
+        }
+    }
+    report.disk["locations"] = rows;
+    return verified;
+}
+
 inline void classify(StorageReport& report, const ReferenceIndex& index, const History& history, const QString& eid,
                      const QString& chunks)
 {
+    const auto verifiedScores = reviewLocations(report, index, history, eid);
     AudioFootprint shared, lost, unknown, held;
     QVariantList details;
     QSet<QString> conflicts;
@@ -311,7 +370,7 @@ inline void classify(StorageReport& report, const ReferenceIndex& index, const H
             kind = "held";
         } else {
             bool verified = false;
-            if (history.sameFiles.contains(id) && !ambiguous) {
+            if (history.sameFiles.contains(id)) {
                 layers = storageFiles(id, chunks, verified);
             }
             if (verified) {
@@ -324,9 +383,11 @@ inline void classify(StorageReport& report, const ReferenceIndex& index, const H
         }
         QStringList names;
         bool known = !past.isEmpty() && !history.incomplete.contains(id);
+        bool locationBlocked = ambiguous;
         for (const auto& ref : past) {
             const auto score = ref.section('/', 0, 0);
             const auto docs = history.documents.value(score);
+            locationBlocked |= !verifiedScores.contains(score);
             QStringList titles;
             if (docs.size() != 1 || docs != index.documents.value(score)) {
                 known = false;
@@ -348,7 +409,21 @@ inline void classify(StorageReport& report, const ReferenceIndex& index, const H
         row.insert("id", id);
         row.insert("kind", kind);
         row.insert("scores", names.join("\n"));
-        if (kind == "lost" && known && report.unique && !report.playing.contains(id)
+        if (kind == "lost") {
+            // A multi-score take has its own scope, so a per-score selection
+            // cannot silently include WAVs formerly shared with another score.
+            const auto origin = scores.size() == 1 ? *scores.cbegin() : QString();
+            row.insert("origin", origin);
+            if (!origin.isEmpty()) {
+                const auto docs = history.documents.value(origin);
+                const auto digest = docs.size() == 1 ? *docs.cbegin() : QString();
+                row.insert("title", report.preferences.value("documents/" + origin + "/" + digest).toString());
+            }
+            if (locationBlocked) {
+                row.insert("reason", QCoreApplication::translate("cantai", "Review locations"));
+            }
+        }
+        if (kind == "lost" && known && !locationBlocked && report.unique && !report.playing.contains(id)
             && !report.preferences.value("content/" + id).toString().isEmpty()) {
             row.insert("removable", true);
             auto proof = row;

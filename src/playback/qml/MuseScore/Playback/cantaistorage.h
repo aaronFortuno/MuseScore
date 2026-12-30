@@ -10,6 +10,7 @@ namespace mu::playback::cantai {
 struct StorageReport {
     QVariantList rows;
     QVariantList scores;
+    QString openDocument;
     QVariantMap disk;
     QMap<QString, QJsonArray> waveFiles; // CM take -> [filename, bytes, mtime] rows
     QVariantList history;
@@ -274,6 +275,7 @@ inline QMap<QString, AudioFootprint> inspectCache(StorageReport& report, const R
 inline void describeStorage(StorageReport& report, const ReferenceIndex& index, const QString& eid, const QString& document,
                             const QString& chunks)
 {
+    report.openDocument = document;
     report.unique = index.unique(eid, document);
     const auto byTake = inspectCache(report, index, chunks);
     auto scores = index.takes.keys();

@@ -1119,5 +1119,49 @@
         <source>Unverified locations (%1)</source>
         <translation>Emplacements non vérifiés (%1)</translation>
     </message>
+    <message>
+        <source>All scores</source>
+        <translation>Toutes les partitions</translation>
+    </message>
+    <message>
+        <source>File identified</source>
+        <translation>Fichier identifié</translation>
+    </message>
+    <message>
+        <source>History only</source>
+        <translation>Historique uniquement</translation>
+    </message>
+    <message>
+        <source>ID %1 · Path %2 · Snapshots %3</source>
+        <translation>ID %1 · Chemin %2 · Instantanés %3</translation>
+    </message>
+    <message>
+        <source>Legacy location</source>
+        <translation>Ancien emplacement</translation>
+    </message>
+    <message>
+        <source>Locations</source>
+        <translation>Emplacements</translation>
+    </message>
+    <message>
+        <source>Multiple scores</source>
+        <translation>Plusieurs partitions</translation>
+    </message>
+    <message>
+        <source>No locations to review.</source>
+        <translation>Aucun emplacement à vérifier.</translation>
+    </message>
+    <message>
+        <source>Open the original score at its old path to identify it. Shared or uncertain origins stay protected.</source>
+        <translation>Ouvrez la partition originale à son ancien emplacement pour l’identifier. Les origines partagées ou incertaines restent protégées.</translation>
+    </message>
+    <message>
+        <source>Review locations</source>
+        <translation>Vérifier les emplacements</translation>
+    </message>
+    <message>
+        <source>Shared ID</source>
+        <translation>ID partagé</translation>
+    </message>
 </context>
 </TS>
