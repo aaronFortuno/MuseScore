@@ -1135,5 +1135,29 @@
         <source>Shared takes are included in registered takes.</source>
         <translation>Las tomas compartidas ya están incluidas en las registradas.</translation>
     </message>
+    <message>
+        <source>Dynamics</source>
+        <translation>Dinámicas</translation>
+    </message>
+    <message>
+        <source>Local playback dynamics</source>
+        <translation>Dinámicas de las tomas locales</translation>
+    </message>
+    <message>
+        <source>Undo changes</source>
+        <translation>Deshacer cambios</translation>
+    </message>
+    <message>
+        <source>Defaults</source>
+        <translation>Valores iniciales</translation>
+    </message>
+    <message>
+        <source>Changes apply immediately to local takes in all scores and are saved automatically.</source>
+        <translation>Los cambios se oyen al instante en las tomas locales de todas las partituras y se guardan automáticamente.</translation>
+    </message>
+    <message>
+        <source>Could not save. Changes apply only to this session.</source>
+        <translation>No se han podido guardar los cambios. Solo se aplicarán durante esta sesión.</translation>
+    </message>
 </context>
 </TS>

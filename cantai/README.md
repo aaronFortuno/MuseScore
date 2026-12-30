@@ -1,6 +1,21 @@
-# MuseScore Studio Personal · Cantai 0.22.1 · Windows x64
+# MuseScore Studio Personal · Cantai 0.22.2 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.22.2
+
+Obre **Cantai → Dinàmiques**. Si la barra és estreta, busca la icona *f*. Pots escoltar un passatge en bucle i moure els lliscadors mentre sona. Per fer un ajust fi utilitza les fletxes del camp numèric. Els sis controls admeten valors de −48 a 0 dB en passos de 0,5 dB. A 0 dB la presa conserva el seu volum original.
+
+| Dinàmica | *pp* | *p* | *mp* | *mf* | *f* | *ff* |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Guany inicial en dB | −19 | −14 | −9 | −4 | −2 | 0 |
+
+- **Desfés els canvis** recupera els valors que hi havia en obrir el panell. **Valors inicials** recupera la taula anterior.
+- El gestor desa els ajustos automàticament a `cantai-dynamics.ini` al perfil local. En tancar el panell amb la creu, fent clic fora o prement Esc, es conserven els canvis.
+- L’escala afecta les preses locals de totes les partitures del perfil. Cada veu segueix la seva corba d’automatització. Els crescendos i diminuendos passen pels nivells intermedis en dB. Sense corba la presa conserva el nivell original.
+- Els ajustos no modifiquen la partitura ni els WAV i no desencadenen cap síntesi. La preescolta d’una presa aïllada continua reproduint el fitxer original.
+
+Per provar-ho, posa *pp* a l’acompanyament i *mf* a la melodia. Si l’acompanyament tapa la melodia, abaixa només el lliscador *pp*. Prem **Desfés els canvis** per comparar el resultat amb l’equilibri anterior.
 
 ## Canvis de la 0.22.1
 

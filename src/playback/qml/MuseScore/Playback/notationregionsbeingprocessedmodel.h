@@ -43,6 +43,32 @@
 
 namespace mu::playback {
 namespace cantai { struct AudioCache; struct Inventory; struct Passage; struct StorageReport; struct Target; }
+// One gain scale for every open score in this application profile.
+class CantaiGainProfile final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList levels READ levels NOTIFY levelsChanged)
+    Q_PROPERTY(bool saveError READ saveError NOTIFY saveErrorChanged)
+public:
+    explicit CantaiGainProfile(QObject* parent);
+    QVariantList levels() const { return m_levels; }
+    bool saveError() const { return m_saveError; }
+    Q_INVOKABLE void adjust(int index, double db);
+    Q_INVOKABLE void restore(const QVariantList& values);
+    Q_INVOKABLE void reset();
+    Q_INVOKABLE void flush();
+
+signals:
+    void levelsChanged();
+    void saveErrorChanged();
+
+private:
+    void apply(const QVariantList& values, bool write);
+    QTimer m_timer;
+    QVariantList m_levels;
+    bool m_saveError = false;
+};
+
 class NotationRegionsBeingProcessedModel : public QAbstractListModel, public muse::async::Asyncable, public muse::Contextable
 {
     Q_OBJECT
@@ -50,6 +76,7 @@ class NotationRegionsBeingProcessedModel : public QAbstractListModel, public mus
     Q_PROPERTY(QVariant notationViewMatrix READ notationViewMatrix WRITE setNotationViewMatrix NOTIFY notationViewMatrixChanged)
 
     Q_PROPERTY(QObject* watchWindow READ watchWindow WRITE setWatchWindow)
+    Q_PROPERTY(QObject* gainProfile READ gainProfile CONSTANT)
     Q_PROPERTY(bool isEmpty READ isEmpty NOTIFY isEmptyChanged)
     Q_PROPERTY(QVariantList fragments READ fragments NOTIFY fragmentsChanged)
     Q_PROPERTY(bool hasCantai READ hasCantai NOTIFY fragmentsChanged)
@@ -115,6 +142,7 @@ public:
                                     const QStringList& pronunciation);
     Q_INVOKABLE void trashClip(const QString& id, const QString& stamp);
     Q_INVOKABLE void setProtected(const QString& id, const QString& stamp, bool protect);
+    QObject* gainProfile() const;
     Q_INVOKABLE void inspectStorage();
     Q_INVOKABLE void changeSnapshot(const QString& action, const QString& key);
     QVariantMap linkHistory() const;

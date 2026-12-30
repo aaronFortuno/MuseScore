@@ -1135,5 +1135,29 @@
         <source>Shared takes are included in registered takes.</source>
         <translation>Les prises partagées sont incluses dans les prises enregistrées.</translation>
     </message>
+    <message>
+        <source>Dynamics</source>
+        <translation>Nuances</translation>
+    </message>
+    <message>
+        <source>Local playback dynamics</source>
+        <translation>Nuances des prises locales</translation>
+    </message>
+    <message>
+        <source>Undo changes</source>
+        <translation>Annuler les modifications</translation>
+    </message>
+    <message>
+        <source>Defaults</source>
+        <translation>Valeurs par défaut</translation>
+    </message>
+    <message>
+        <source>Changes apply immediately to local takes in all scores and are saved automatically.</source>
+        <translation>Les changements s’entendent immédiatement sur les prises locales de toutes les partitions et s’enregistrent automatiquement.</translation>
+    </message>
+    <message>
+        <source>Could not save. Changes apply only to this session.</source>
+        <translation>Échec de l’enregistrement. Les changements ne s’appliquent qu’à cette session.</translation>
+    </message>
 </context>
 </TS>

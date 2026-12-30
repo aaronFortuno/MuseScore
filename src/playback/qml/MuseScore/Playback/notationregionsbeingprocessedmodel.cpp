@@ -122,6 +122,7 @@ static const Segment* findSegmentTo(const Score* score, const System* system, co
 NotationRegionsBeingProcessedModel::NotationRegionsBeingProcessedModel(QObject* parent)
     : QAbstractListModel(parent), muse::Contextable(muse::iocCtxForQmlObject(this))
 {
+    gainProfile(); // Load the saved scale even if Cantai controls stay hidden.
     m_nextJob.setSingleShot(true);
     connect(&m_nextJob, &QTimer::timeout, this, &NotationRegionsBeingProcessedModel::startNextJob);
     m_responseTimer.setSingleShot(true);
@@ -553,6 +554,115 @@ void NotationRegionsBeingProcessedModel::onViewMatrixChanged()
 }
 
 static QPointer<NotationRegionsBeingProcessedModel> clipOwner;
+
+static QString gainSettingsPath()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/cantai-dynamics.ini";
+}
+
+static QVariantList defaultGains()
+{
+    const cantai::local::GainScale scale;
+    QVariantList levels;
+    for (double db : scale.db) {
+        levels.append(db);
+    }
+    return levels;
+}
+
+CantaiGainProfile::CantaiGainProfile(QObject* parent)
+    : QObject(parent)
+{
+    m_timer.setSingleShot(true);
+    m_timer.setInterval(300);
+    connect(&m_timer, &QTimer::timeout, this, &CantaiGainProfile::flush);
+    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this]() {
+        if (m_timer.isActive() || m_saveError) {
+            flush();
+        }
+    });
+    QSettings settings(gainSettingsPath(), QSettings::IniFormat);
+    const auto saved = settings.value("scale/decibels").toStringList();
+    QVariantList values;
+    for (const auto& value : saved) {
+        values.append(value);
+    }
+    if (settings.status() == QSettings::NoError) {
+        apply(values, false);
+    }
+    if (m_levels.isEmpty()) {
+        apply(defaultGains(), false);
+    }
+}
+
+void CantaiGainProfile::apply(const QVariantList& values, bool write)
+{
+    cantai::local::GainScale scale;
+    if (values.size() != int(scale.db.size())) {
+        return;
+    }
+    QVariantList levels;
+    for (int i = 0; i < values.size(); ++i) {
+        bool ok = false;
+        const double db = values[i].toDouble(&ok);
+        if (!ok || !std::isfinite(db) || db < -48.0 || db > 0.0) {
+            return;
+        }
+        scale.db[i] = std::round(db * 2.0) / 2.0;
+        levels.append(scale.db[i]);
+    }
+    if (m_levels == levels) {
+        return;
+    }
+    m_levels = levels;
+    cantai::local::gainSettings.store(scale.pack(), std::memory_order_relaxed);
+    if (write) {
+        m_timer.start();
+    }
+    emit levelsChanged();
+}
+
+void CantaiGainProfile::adjust(int index, double db)
+{
+    if (index >= 0 && index < m_levels.size()) {
+        auto updated = m_levels;
+        updated[index] = db;
+        apply(updated, true);
+    }
+}
+
+void CantaiGainProfile::restore(const QVariantList& values)
+{
+    apply(values, true);
+}
+
+void CantaiGainProfile::reset()
+{
+    apply(defaultGains(), true);
+}
+
+void CantaiGainProfile::flush()
+{
+    m_timer.stop();
+    QStringList values;
+    for (const auto& value : std::as_const(m_levels)) {
+        values.append(QString::number(value.toDouble()));
+    }
+    QSettings settings(gainSettingsPath(), QSettings::IniFormat);
+    settings.setValue("scale/decibels", values);
+    settings.sync();
+    const bool failed = settings.status() != QSettings::NoError;
+    if (m_saveError != failed) {
+        m_saveError = failed;
+        emit saveErrorChanged();
+    }
+}
+
+QObject* NotationRegionsBeingProcessedModel::gainProfile() const
+{
+    static auto* profile = new CantaiGainProfile(QCoreApplication::instance());
+    return profile;
+}
 
 static QString favouritesPath()
 {

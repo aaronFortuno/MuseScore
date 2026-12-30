@@ -75,10 +75,15 @@ Item {
 
     NotationRegionsBeingProcessedModel {
         id: regionsModel
-        watchWindow: root.visible && (root.audioOpen || root.showStorage || root.showList || notice.expanded)
+        watchWindow: root.visible && (root.audioOpen || root.showStorage || root.showGains || root.showList || notice.expanded)
                      ? root.Window.window : null
         onWindowPressed: function(scenePos) {
             const hit = item => item && item.visible && item.contains(item.mapFromItem(null, scenePos.x, scenePos.y))
+            if (root.showGains) {
+                if (hit(gains) || hit(gainButton))
+                    return
+                root.showGains = false
+            }
             if (notice.expanded && !hit(notice))
                 notice.expanded = false
             if (root.showStorage && !hit(storage) && !hit(storageButton) && !hit(cleanupButton))
@@ -100,6 +105,7 @@ Item {
     onNoteInputActiveChanged: {
         if (!noteInputActive)
             return
+        showGains = false
         scoreBatch = false
         notice.expanded = false
         showList = false
@@ -145,6 +151,9 @@ Item {
     }
     property bool showList: false
     property bool showStorage: false
+    property bool showGains: false
+    onShowStorageChanged: if (showStorage) showGains = false
+    onScoreBatchChanged: if (scoreBatch) showGains = false
     property bool labels: false
     property string selectedCode: ""
     property bool audioOpen: false
@@ -196,6 +205,8 @@ Item {
     }
 
     onShowListChanged: {
+        if (showList)
+            showGains = false
         if (!showList) {
             marked = []
             rangeMode = false
@@ -334,6 +345,11 @@ Item {
     }
 
     function escapePanel() {
+        if (showGains) {
+            showGains = false
+            focusControl(gainButton)
+            return
+        }
         if (scoreBatch) {
             if (notice.expanded)
                 notice.expanded = false
@@ -380,7 +396,7 @@ Item {
         if (!part || !entries[part.row])
             return
         const code = entries[part.row].code
-        if (scoreBatch || (!pin && (pinned || showList || showStorage)))
+        if (scoreBatch || (!pin && (pinned || showList || showStorage || showGains)))
             return
         if (pin && pinned && selectedCode === code && activeIndex === index) {
             dismiss()
@@ -394,6 +410,7 @@ Item {
         pinned = pin
         showStorage = false
         showList = false
+        showGains = false
         audioOpen = true
         if (change) {
             clipPanel.reset()
@@ -402,7 +419,7 @@ Item {
     }
 
     function enterMarker(index) {
-        if (scoreBatch || pinned || showList || showStorage)
+        if (scoreBatch || pinned || showList || showStorage || showGains)
             return
         leaveDelay.stop()
         hoverIndex = index
@@ -468,7 +485,7 @@ Item {
                 root.dismiss()
         }
     }
-    readonly property bool hasOpenPanel: review && !noteInputActive && (scoreBatch || audioOpen || showList || showStorage || notice.expanded)
+    readonly property bool hasOpenPanel: review && !noteInputActive && (scoreBatch || audioOpen || showList || showStorage || showGains || notice.expanded)
     readonly property bool batchEscape: visible && hasOpenPanel && scoreBatch
     Shortcut {
         sequence: "Escape"
@@ -477,6 +494,7 @@ Item {
     }
 
     onReviewChanged: {
+        showGains = false
         scoreBatch = false
         dismiss()
         notice.expanded = false
@@ -484,8 +502,10 @@ Item {
         showStorage = false
     }
     onEntriesChanged: {
-        if (!regionsModel.hasCantai)
+        if (!regionsModel.hasCantai) {
             scoreBatch = false
+            showGains = false
+        }
         if (!selectedCode)
             return
         if (!entries.some(entry => entry.code === selectedCode))
@@ -692,7 +712,7 @@ Item {
 
     Row {
         id: buttons
-        readonly property bool compact: root.width < 380 + 32 * ui.theme.bodyFont.pixelSize
+        readonly property bool compact: root.width < 420 + 37 * ui.theme.bodyFont.pixelSize
         anchors.right: parent.right
         anchors.rightMargin: 16
         y: 12
@@ -830,7 +850,28 @@ Item {
             }
         }
         CantaiButton {
+            id: gainButton
+            objectName: "cantaiDynamics"
             navigation.order: 8
+            visible: root.review
+            enabled: !root.noteInputActive
+            icon: IconCode.DYNAMIC_FORTE
+            accentButton: root.showGains
+            text: buttons.compact ? "" : qsTranslate("cantai", "Dynamics")
+            toolTipTitle: qsTranslate("cantai", "Local playback dynamics")
+            onClicked: function(mouse) {
+                root.dismiss()
+                root.showList = false
+                root.showStorage = false
+                root.scoreBatch = false
+                notice.expanded = false
+                root.showGains = !root.showGains
+                if (!mouse && root.showGains)
+                    Qt.callLater(root.focusControl, gainClose)
+            }
+        }
+        CantaiButton {
+            navigation.order: 9
             icon: IconCode.AUDIO
             toolTipTitle: "Cantai"
             toolTipDescription: qsTranslate("cantai", "Show or hide controls. The count shows how many fragments have linked audio.")
@@ -994,6 +1035,153 @@ Item {
                         onClicked: regionsModel.removePending(pendingActions.position)
                     }
                 }
+            }
+        }
+    }
+
+    Surface {
+        id: gains
+        objectName: "cantaiGainPanel"
+        visible: root.review && root.showGains && regionsModel.hasCantai
+        z: 17
+        anchors.right: buttons.right
+        y: buttons.y + buttons.height + 6
+        width: Math.min(380, Math.max(0, root.width - 32))
+        height: Math.max(0, Math.min(root.height - y - 12, 104 + fields.implicitHeight))
+        clip: true
+        readonly property var profile: regionsModel.gainProfile
+        property var original: []
+        onVisibleChanged: {
+            if (visible) {
+                original = Array.from(profile.levels)
+                scroller.contentItem.contentY = 0
+            }
+        }
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onWheel: function(e) { e.accepted = true }
+        }
+        LabelText {
+            x: 14
+            y: 13
+            width: parent.width - 65
+            font: ui.theme.bodyBoldFont
+            text: qsTranslate("cantai", "Local playback dynamics")
+        }
+        CantaiButton {
+            id: gainClose
+            objectName: "cantaiGainClose"
+            navigation.order: cantaiPanel.contentOrder
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            y: 7
+            icon: IconCode.CROSS
+            toolTipTitle: qsTranslate("cantai", "Close")
+            onClicked: function(mouse) {
+                root.showGains = false
+                if (!mouse)
+                    root.focusControl(gainButton)
+            }
+        }
+        QQC.ScrollView {
+            id: scroller
+            x: 14
+            y: 44
+            width: parent.width - 22
+            height: Math.max(0, parent.height - 98)
+            contentWidth: availableWidth
+            contentHeight: fields.implicitHeight
+            clip: true
+            QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
+            Column {
+                id: fields
+                width: scroller.availableWidth - 10
+                spacing: 6
+                Repeater {
+                    model: ["pp", "p", "mp", "mf", "f", "ff"]
+                    delegate: Item {
+                        id: dyn
+                        required property int index
+                        required property string modelData
+                        readonly property real db: gains.profile.levels[index]
+                        width: fields.width
+                        height: 32
+                        LabelText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 34
+                            font: ui.theme.bodyBoldFont
+                            text: dyn.modelData
+                        }
+                        StyledSlider {
+                            objectName: "cantaiGainSlider" + dyn.index
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: 36
+                            width: Math.max(0, numberBox.x - x - 12)
+                            navigation.panel: cantaiPanel
+                            navigation.order: cantaiPanel.contentOrder + 1 + 2 * dyn.index
+                            navigation.accessible.name: dyn.modelData + " (dB)"
+                            from: -48
+                            to: 0
+                            stepSize: 0.5
+                            snapMode: QQC.Slider.SnapAlways
+                            value: dyn.db
+                            onMoved: gains.profile.adjust(dyn.index, value)
+                        }
+                        IncrementalPropertyControl {
+                            id: numberBox
+                            objectName: "cantaiGainNumber" + dyn.index
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 99
+                            navigation.panel: cantaiPanel
+                            navigation.order: cantaiPanel.contentOrder + 2 + 2 * dyn.index
+                            navigation.accessible.name: dyn.modelData + " (dB)"
+                            currentValue: dyn.db
+                            minValue: -48
+                            maxValue: 0
+                            decimals: 1
+                            step: 0.5
+                            measureUnitsSymbol: "dB"
+                            onValueEditingFinished: function(db) { gains.profile.adjust(dyn.index, db) }
+                        }
+                    }
+                }
+                LabelText {
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                    color: gains.profile.saveError ? root.destructiveColor : ui.theme.fontPrimaryColor
+                    text: gains.profile.saveError
+                          ? qsTranslate("cantai", "Could not save. Changes apply only to this session.")
+                          : qsTranslate("cantai", "Changes apply immediately to local takes in all scores and are saved automatically.")
+                }
+            }
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 10
+            spacing: 6
+            CantaiButton {
+                navigation.order: cantaiPanel.contentOrder + 13
+                visible: gains.profile.saveError
+                text: qsTranslate("cantai", "Retry")
+                onClicked: gains.profile.flush()
+            }
+            CantaiButton {
+                objectName: "cantaiGainUndo"
+                navigation.order: cantaiPanel.contentOrder + 14
+                text: qsTranslate("cantai", "Undo changes")
+                enabled: gains.original.some((db, i) => db !== gains.profile.levels[i])
+                onClicked: gains.profile.restore(gains.original)
+            }
+            CantaiButton {
+                objectName: "cantaiGainReset"
+                navigation.order: cantaiPanel.contentOrder + 15
+                text: qsTranslate("cantai", "Defaults")
+                onClicked: gains.profile.reset()
             }
         }
     }

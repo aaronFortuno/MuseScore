@@ -308,14 +308,16 @@ index f976c8782b0014ed67231b80fadb0a05dd0a2bc1..be5ca534b2f3c7b1a7def7108bc5e977
  };
 diff --git a/framework/musesampler/internal/cantailocalclips.h b/framework/musesampler/internal/cantailocalclips.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..488f8434726d667be3fb3fbd3f13ab456dc5b968
+index 0000000000000000000000000000000000000000..6e911933ad0d2f649b60fc198480e0e04b57d091
 --- /dev/null
 +++ b/framework/musesampler/internal/cantailocalclips.h
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,307 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +#pragma once
 +#include "mpe/events.h"
 +#include <algorithm>
++#include <array>
++#include <atomic>
 +#include <cmath>
 +#include <cstdint>
 +#include <memory>
@@ -408,6 +410,49 @@ index 0000000000000000000000000000000000000000..488f8434726d667be3fb3fbd3f13ab45
 +    return hashes;
 +}
 +
++// Six half-dB controls share one lock-free snapshot. The mixer never
++// touches the settings file or the UI, including during slider drags.
++struct GainScale {
++    std::array<double, 6> db { -19, -14, -9, -4, -2, 0 };
++
++    uint64_t pack() const
++    {
++        uint64_t bits = 0;
++        for (size_t i = 0; i < db.size(); ++i) {
++            bits |= uint64_t(std::lround(-2.0 * std::clamp(db[i], -48.0, 0.0))) << (8 * i);
++        }
++        return bits;
++    }
++
++    static GainScale unpack(uint64_t bits)
++    {
++        GainScale scale;
++        for (size_t i = 0; i < scale.db.size(); ++i) {
++            scale.db[i] = -0.5 * double((bits >> (8 * i)) & 255);
++        }
++        return scale;
++    }
++
++    double at(double level) const
++    {
++        constexpr double pp = double(mpe::dynamicLevelFromType(mpe::DynamicType::pp)) / mpe::MAX_DYNAMIC_LEVEL;
++        constexpr double step = double(mpe::DYNAMIC_LEVEL_STEP) / mpe::MAX_DYNAMIC_LEVEL;
++        const double x = (level - pp) / step;
++        // Preserve the original slopes beyond the editable range.
++        if (x <= 0.0) {
++            return db.front() + x * 5.0;
++        }
++        if (x >= 5.0) {
++            return std::min(0.0, db.back() + (x - 5.0) * 2.0);
++        }
++        const auto i = size_t(x);
++        return db[i] + (db[i + 1] - db[i]) * (x - i);
++    }
++};
++
++static_assert(std::atomic<uint64_t>::is_always_lock_free);
++inline std::atomic<uint64_t> gainSettings { GainScale{}.pack() };
++
 +struct Player {
 +    Snapshot plan;
 +    struct PlayingClip {
@@ -418,6 +463,7 @@ index 0000000000000000000000000000000000000000..488f8434726d667be3fb3fbd3f13ab45
 +    void bind(const mpe::PlaybackData& data, bool manual)
 +    {
 +        clips.clear();
++        m_started = false;
 +        plan = lookup(data.setupData.scoreId.value_or(std::string()));
 +        if (!plan) {
 +            return;
@@ -461,7 +507,7 @@ index 0000000000000000000000000000000000000000..488f8434726d667be3fb3fbd3f13ab45
 +    // Planar bus, mono or interleaved stereo PCM16 at 44100 Hz. Use absolute
 +    // transport position for seeks, count-in and loop restarts.
 +    void mix(float* left, float* right, int frames, double time, double rate, bool manual,
-+             const mpe::DynamicAutomationLayers* dynamics = nullptr) const
++             const mpe::DynamicAutomationLayers* dynamics = nullptr)
 +    {
 +        if (rate <= 0 || frames <= 0) {
 +            return;
@@ -471,25 +517,44 @@ index 0000000000000000000000000000000000000000..488f8434726d667be3fb3fbd3f13ab45
 +        if (!manual) {
 +            mixPass(left, right, frames, time, rate, true, nullptr);
 +        }
-+        mixPass(left, right, frames, time, rate, false, dynamics);
++        const auto bits = gainSettings.load(std::memory_order_relaxed);
++        if (!m_started || m_bits != bits) {
++            m_bits = bits;
++            m_target = GainScale::unpack(bits);
++            if (!m_started) {
++                m_current = m_target;
++                m_started = true;
++            }
++        }
++        // Slew edits over at least one buffer, with no delay at transport start.
++        auto next = m_current;
++        const double alpha = std::min(1.0, frames / (0.015 * rate));
++        for (size_t i = 0; i < next.db.size(); ++i) {
++            const double delta = m_target.db[i] - next.db[i];
++            next.db[i] = std::abs(delta) < 0.001 ? m_target.db[i] : next.db[i] + alpha * delta;
++        }
++        mixPass(left, right, frames, time, rate, false, dynamics, &next);
++        m_current = next;
 +    }
 +
 +private:
 +    // Control the local PCM only. Keep the native bus crossfade independent.
-+    // pp, p, mp, mf, f, ff correspond to -19, -14, -9, -4, -2, 0 dB.
-+    static float levelAt(const mpe::DynamicAutomationMap& curve, mpe::timestamp_t pos)
++    bool m_started = false;
++    uint64_t m_bits = 0;
++    GainScale m_current;
++    GainScale m_target;
++
++    static float levelAt(const mpe::DynamicAutomationMap& curve, mpe::timestamp_t pos, const GainScale& scale)
 +    {
 +        const double level = mpe::evaluateCurveAt(curve, pos).raw();
 +        if (!(level > 0.0)) {
 +            return 0.f;
 +        }
-+        constexpr double mf = double(mpe::dynamicLevelFromType(mpe::DynamicType::mf)) / mpe::MAX_DYNAMIC_LEVEL;
-+        const double db = -4.0 + (level - mf) * (level < mf ? 100.0 : 40.0);
-+        return float(std::pow(10.0, std::min(0.0, db) / 20.0));
++        return float(std::pow(10.0, scale.at(level) / 20.0));
 +    }
 +
 +    void mixPass(float* left, float* right, int frames, double time, double rate, bool attenuate,
-+                 const mpe::DynamicAutomationLayers* dynamics) const
++                 const mpe::DynamicAutomationLayers* dynamics, const GainScale* target = nullptr) const
 +    {
 +        const double until = time + frames / rate;
 +        for (const auto& [c, layer] : clips) {
@@ -509,7 +574,8 @@ index 0000000000000000000000000000000000000000..488f8434726d667be3fb3fbd3f13ab45
 +            // Absolute 5 ms grid keeps level changes smooth across buffers,
 +            // seeks and loops. Do no allocation or curve search per sample.
 +            double next = 0;
-+            float a = 1.f, b = 1.f;
++            const bool changing = target && target->db != m_current.db;
++            float a = 1.f, b = 1.f, aNext = 1.f, bNext = 1.f;
 +            for (int i = begin; i < end; ++i) {
 +                const double t = time + i / rate;
 +                const double pos = (t - c->fileStart) * 44100.0;
@@ -533,10 +599,18 @@ index 0000000000000000000000000000000000000000..488f8434726d667be3fb3fbd3f13ab45
 +                    if (i == begin || step >= next) {
 +                        next = std::floor(step) + 1.0;
 +                        const auto us = mpe::timestamp_t(next * 5000.0);
-+                        a = levelAt(*curve, us - 5000);
-+                        b = levelAt(*curve, us);
++                        a = levelAt(*curve, us - 5000, m_current);
++                        b = levelAt(*curve, us, m_current);
++                        if (changing) {
++                            aNext = levelAt(*curve, us - 5000, *target);
++                            bNext = levelAt(*curve, us, *target);
++                        }
 +                    }
 +                    volume = b + (a - b) * float(next - step);
++                    if (changing) {
++                        const float endGain = bNext + (aNext - bNext) * float(next - step);
++                        volume += (endGain - volume) * (float(i + 1) / frames);
++                    }
 +                }
 +                left[i] += l * (gain * volume / 32768.f);
 +                right[i] += r * (gain * volume / 32768.f);

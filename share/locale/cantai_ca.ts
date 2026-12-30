@@ -1135,5 +1135,29 @@
         <source>Shared takes are included in registered takes.</source>
         <translation>Les preses compartides ja estan incloses a les registrades.</translation>
     </message>
+    <message>
+        <source>Dynamics</source>
+        <translation>Dinàmiques</translation>
+    </message>
+    <message>
+        <source>Local playback dynamics</source>
+        <translation>Dinàmiques de les preses locals</translation>
+    </message>
+    <message>
+        <source>Undo changes</source>
+        <translation>Desfés els canvis</translation>
+    </message>
+    <message>
+        <source>Defaults</source>
+        <translation>Valors inicials</translation>
+    </message>
+    <message>
+        <source>Changes apply immediately to local takes in all scores and are saved automatically.</source>
+        <translation>Els canvis se senten al moment a les preses locals de totes les partitures i es desen automàticament.</translation>
+    </message>
+    <message>
+        <source>Could not save. Changes apply only to this session.</source>
+        <translation>No s’han pogut desar els canvis. Només s’aplicaran durant aquesta sessió.</translation>
+    </message>
 </context>
 </TS>
