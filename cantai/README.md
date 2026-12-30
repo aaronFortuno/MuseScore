@@ -17,6 +17,14 @@ Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/
 
 Desa una còpia de les obres abans d’editar-les. Altres versions poden ignorar la propietat `spanStyle` o perdre-la quan tornis a desar. Si comparteixes la partitura i vols conservar l’aspecte, exporta també un PDF.
 
+### Drecera estable per a diverses versions de Windows
+
+Si conserves diverses versions, executa una vegada `cantai/Build-StudioLauncher.ps1` des de PowerShell. Per defecte crea el llançador i la drecera a la carpeta que conté el repositori. Amb `-Destination` pots triar una altra carpeta existent.
+
+Mou només **MuseScore Studio Personal.lnk** a l’escriptori. Deixa `MuseScore-Studio-Launcher.exe` al costat de les instal·lacions. Extreu cada ZIP complet en aquesta mateixa carpeta i conserva el nom `MuseScore-Studio-Personal-X.Y.Z-Windows-x64` o utilitza `studio-X.Y.Z`. El llançador també admet la carpeta antiga `studio-install`.
+
+Cada obertura selecciona la versió local més alta que té els fitxers bàsics. Els ZIP sense extreure, les compilacions de prova i les subcarpetes més profundes queden fora de la cerca. Tanca la versió oberta abans de canviar de versió. Per tornar a una versió concreta, obre directament el seu `bin\MuseScoreStudio5.exe`.
+
 ## Regenerar una frase completa
 
 Si una presa curta queda dins d’una sola frase de la mateixa veu i pentagrama, veuràs una única marca a la partitura. Prem la fletxa circular per generar tota la frase. El gestor prepara les peticions juntes i les processa en ordre, primer la frase i després les preses curtes. Si alguna petició no es pot preparar, el gestor no n’afegeix cap. El mode de lots continua demanant només els fragments sense àudio.
