@@ -1,6 +1,12 @@
-# MuseScore Studio Personal · Cantai 0.22.4 · Windows x64
+# MuseScore Studio Personal · Cantai 0.22.5 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.22.5
+
+Amb la reproducció aturada, **Alt + ↑** i **Alt + ↓** fan sonar la nota a la qual arribes dins d’un acord o en passar a una altra veu. **Ctrl + Alt + ↑** i **Ctrl + Alt + ↓** fan el mateix en saltar als extrems de l’acord. Si arribes a un silenci o et quedes a la mateixa nota, no sona res.
+
+S’utilitza la mateixa preescolta que en fer clic. Es respecta la preferència de MuseScore de reproduir notes durant l’edició. La preescolta no posa cap fragment a la cua de Cantai.
 
 ## Canvis de la 0.22.4
 

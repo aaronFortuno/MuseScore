@@ -157,7 +157,7 @@ struct SelectUpNoteInChordCommand {
     cprop_decl title = MnemonicString("action", "Up note in chord");
     cprop_decl description = TranslatableString("action", "Select note/rest above");
     cprop_decl availabilities = Availability::UI;
-    cprop_decl redirect = SelectCommand(SelectionTarget::UpNoteInChord);
+    cprop_decl redirect = SelectCommand(SelectionTarget::UpNoteInChord, PlayMode::PlayNote);
 };
 
 struct SelectDownNoteInChordCommand {
@@ -165,7 +165,7 @@ struct SelectDownNoteInChordCommand {
     cprop_decl title = MnemonicString("action", "Down note in chord");
     cprop_decl description = TranslatableString("action", "Select note/rest below");
     cprop_decl availabilities = Availability::UI;
-    cprop_decl redirect = SelectCommand(SelectionTarget::DownNoteInChord);
+    cprop_decl redirect = SelectCommand(SelectionTarget::DownNoteInChord, PlayMode::PlayNote);
 };
 
 struct SelectTopNoteInChordCommand {
@@ -173,7 +173,7 @@ struct SelectTopNoteInChordCommand {
     cprop_decl title = MnemonicString("action", "Top note in chord");
     cprop_decl description = TranslatableString("action", "Select top note in chord");
     cprop_decl availabilities = Availability::UI;
-    cprop_decl redirect = SelectCommand(SelectionTarget::TopNoteInChord);
+    cprop_decl redirect = SelectCommand(SelectionTarget::TopNoteInChord, PlayMode::PlayNote);
 };
 
 struct SelectBottomNoteInChordCommand {
@@ -181,7 +181,7 @@ struct SelectBottomNoteInChordCommand {
     cprop_decl title = MnemonicString("action", "Bottom note in chord");
     cprop_decl description = TranslatableString("action", "Select bottom note in chord");
     cprop_decl availabilities = Availability::UI;
-    cprop_decl redirect = SelectCommand(SelectionTarget::BottomNoteInChord);
+    cprop_decl redirect = SelectCommand(SelectionTarget::BottomNoteInChord, PlayMode::PlayNote);
 };
 
 struct SelectTopStaffCommand {

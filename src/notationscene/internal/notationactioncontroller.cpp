@@ -733,12 +733,24 @@ muse::Ret NotationActionController::select(SelectionTarget target, PlayMode play
         return muse::make_ret(Ret::Code::InternalError);
     }
 
+    const bool verticalNote = target == SelectionTarget::UpNoteInChord || target == SelectionTarget::DownNoteInChord
+                              || target == SelectionTarget::TopNoteInChord || target == SelectionTarget::BottomNoteInChord;
+    const EngravingItem* previous = verticalNote ? selectedElement() : nullptr;
+
     Ret ret = interaction->select(target);
     if (!ret) {
         return ret;
     }
 
     seekSelectedElement();
+    if (verticalNote && playMode == PlayMode::PlayNote) {
+        // Navigation can succeed at the edge of a chord without moving the selection.
+        const EngravingItem* current = selectedElement();
+        if (!current || current == previous || !current->isNote() || playbackController()->isPlaying()) {
+            return muse::make_ok();
+        }
+    }
+
     if (playMode != PlayMode::NoPlay) {
         playSelectedElement(playMode == PlayMode::PlayChord);
     }
