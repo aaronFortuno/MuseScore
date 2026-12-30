@@ -366,6 +366,52 @@ static bool checkStorage()
     return captureLinks(prefs, "A", chunks, active).isEmpty() && QFileInfo::exists(folder + "/1.wav");
 }
 
+static bool checkDiskInventory()
+{
+    QTemporaryDir root;
+    if (!root.isValid()) {
+        return false;
+    }
+    const auto chunks = root.filePath("A/render_cache/chunks");
+    auto folder = [&](const QString& name) { return root.filePath(name + "/render_cache/chunks"); };
+    auto add = [&](const QString& name, int bytes) {
+        QFile wav(folder(name) + "/1.wav");
+        return QDir().mkpath(folder(name)) && wav.open(QIODevice::WriteOnly) && wav.write(QByteArray(bytes, 'x')) == bytes;
+    };
+    const QString shared = "CMaaaaaaaaaaaaaaaaaaaa", alt = "CMbbbbbbbbbbbbbbbbbbbb", mainTake = "CMcccccccccccccccccccc";
+    const QString unknown = "CMdddddddddddddddddddd", locked = "CMeeeeeeeeeeeeeeeeeeee", missing = "CMffffffffffffffffffff";
+    if (!add(shared, 10) || !add(alt, 20) || !add(mainTake, 30) || !add(unknown, 40) || !add(locked, 50)
+        || !add("A", 60) || !add("CMlegacy", 70)) {
+        return false;
+    }
+    StorageReport report;
+    report.preferences = { { "documents/A/doc", "Score A" }, { "takes/A/F1", QStringList{ shared, mainTake, alt } },
+                           { "takes/B/F2", QStringList{ shared, missing } }, { "protected/" + locked, true },
+                           { "content/" + unknown, "old" } };
+    describeStorage(report, references(report.preferences), "A", "doc", chunks);
+    const auto disk = report.disk;
+    const auto score = report.scores.first().toMap();
+    if (disk.value("partial").toBool() || disk.value("missing").toInt() != 1
+        || disk.value("total").toMap()["bytes"].toLongLong() != 280
+        || disk.value("registered").toMap()["folders"].toInt() != 3
+        || disk.value("unknown").toMap()["bytes"].toLongLong() != 40
+        || disk.value("held").toMap()["bytes"].toLongLong() != 50
+        || disk.value("general").toMap()["bytes"].toLongLong() != 130
+        || disk.value("details").toList().size() != 2 || !report.rows.isEmpty()
+        || score.value("multiple").toInt() != 1 || score.value("shared").toInt() != 1) {
+        return false;
+    }
+    report.preferences.insert("B/" + unknown + "-1_40_123", true);
+    inspectCache(report, references(report.preferences), chunks);
+    if (report.disk.value("held").toMap()["folders"].toInt() != 2) {
+        return false;
+    }
+    report.preferences.insert("snapshots/B/bad", QByteArray("invalid"));
+    inspectCache(report, references(report.preferences), chunks);
+    return report.disk.value("partial").toBool() && report.disk.value("details").toList().isEmpty()
+           && QFileInfo(folder(unknown) + "/1.wav").size() == 40;
+}
+
 static bool checkSavedRanges()
 {
     const std::vector<std::pair<int, int>> sustained { { 0, 960 }, { 960, 1440 } };
@@ -384,6 +430,10 @@ static bool checkSavedRanges()
 
 int main()
 {
+    if (!checkDiskInventory()) {
+        std::fprintf(stderr, "Disk inventory lost an owner or double-counted WAV files\n");
+        return 1;
+    }
     if (!checkSavedRanges()) {
         std::fprintf(stderr, "Saved range no longer follows note boundaries\n");
         return 1;

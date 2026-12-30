@@ -10,6 +10,7 @@ namespace mu::playback::cantai {
 struct StorageReport {
     QVariantList rows;
     QVariantList scores;
+    QVariantMap disk;
     QVariantList history;
     QJsonObject links;
     bool unique = false;
@@ -165,10 +166,108 @@ inline QJsonObject makeSnapshot(const QString& eid, const QString& document, con
              { "count", int(links.size()) }, { "links", links } };
 }
 
+// Read-only reverse lookup. Nothing in this inventory grants permission to
+// remove a file. One cache directory contributes once, even across scores.
+struct AudioFootprint {
+    int folders = 0;
+    int files = 0;
+    qint64 bytes = 0;
+
+    void add(const AudioFootprint& item)
+    {
+        folders += item.folders;
+        files += item.files;
+        bytes += item.bytes;
+    }
+
+    QVariantMap values() const
+    {
+        return { { "folders", folders }, { "files", files }, { "bytes", bytes } };
+    }
+};
+
+inline QMap<QString, AudioFootprint> inspectCache(StorageReport& report, const ReferenceIndex& index, const QString& chunks)
+{
+    QMap<QString, AudioFootprint> byTake;
+    AudioFootprint registered, held, unknown, general, total;
+    QVariantList unresolved;
+    const auto root = QDir::cleanPath(chunks + "/../../..");
+    const QFileInfo base(root);
+    bool partial = !index.valid || !base.isDir() || !base.isReadable() || !directPath(base);
+    if (!partial) {
+        const auto dirs = QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+        for (const auto& dir : dirs) {
+            if (!directPath(dir) || !dir.isReadable()) {
+                partial = true;
+                continue;
+            }
+            const QFileInfo cache(dir.absoluteFilePath() + "/render_cache");
+            if (!cache.exists() && !cache.isSymLink() && !cache.isJunction()) {
+                continue;
+            }
+            if (!directPath(cache) || !cache.isDir() || !cache.isReadable()) {
+                partial = true;
+                continue;
+            }
+            const QFileInfo folder(cache.absoluteFilePath() + "/chunks");
+            if (!folder.exists() && !folder.isSymLink() && !folder.isJunction()) {
+                continue;
+            }
+            if (!directPath(folder) || !folder.isDir() || !folder.isReadable()) {
+                partial = true;
+                continue;
+            }
+            AudioFootprint audio;
+            const auto files = QDir(folder.absoluteFilePath()).entryInfoList({ "*.wav" }, QDir::Files | QDir::Hidden | QDir::System);
+            for (const auto& file : files) {
+                if (!file.isFile() || !file.isReadable() || file.isSymLink() || file.isJunction()) {
+                    partial = true;
+                    continue;
+                }
+                ++audio.files;
+                audio.bytes += file.size();
+            }
+            if (!audio.files) {
+                continue;
+            }
+            audio.folders = 1;
+            total.add(audio);
+            const auto id = dir.fileName();
+            if (!validTake(id)) {
+                general.add(audio);
+                continue;
+            }
+            byTake.insert(id, audio);
+            const auto owners = index.owners.value(id);
+            if (!owners.isEmpty()) {
+                registered.add(audio);
+                continue;
+            }
+            const bool retained = index.retained.contains(id) || report.preferences.value("protected/" + id).toBool();
+            (retained ? held : unknown).add(audio);
+            auto item = audio.values();
+            item.insert("id", id);
+            item.insert("retained", retained);
+            unresolved.append(item);
+        }
+    }
+    int missing = 0;
+    for (auto it = index.owners.cbegin(); it != index.owners.cend(); ++it) {
+        if (!byTake.contains(it.key())) {
+            ++missing;
+        }
+    }
+    report.disk = { { "partial", partial }, { "total", total.values() }, { "registered", registered.values() },
+                    { "held", held.values() }, { "unknown", unknown.values() }, { "general", general.values() },
+                    { "missing", missing }, { "details", unresolved } };
+    return byTake;
+}
+
 inline void describeStorage(StorageReport& report, const ReferenceIndex& index, const QString& eid, const QString& document,
                             const QString& chunks)
 {
     report.unique = index.unique(eid, document);
+    const auto byTake = inspectCache(report, index, chunks);
     auto scores = index.takes.keys();
     scores.removeAll(eid);
     scores.prepend(eid);
@@ -182,23 +281,28 @@ inline void describeStorage(StorageReport& report, const ReferenceIndex& index, 
         }
         names.sort();
         int shared = 0;
-        int files = 0;
-        qint64 bytes = 0;
+        AudioFootprint audio;
+        QMap<QString, int> versions;
         for (const auto& take : index.takes.value(score)) {
-            const auto folder = takePath(take, chunks);
-            if (!folder.isEmpty() && directPath(QFileInfo(folder))) {
-                const auto waves = QDir(folder).entryInfoList({ "*.wav" }, QDir::Files | QDir::NoSymLinks);
-                for (const auto& file : waves) {
-                    bytes += file.size();
-                    ++files;
-                }
+            const auto item = byTake.value(take);
+            audio.add(item);
+            const auto owners = index.owners.value(take);
+            if (item.files && owners.size() == 1) {
+                ++versions[*owners.cbegin()];
             }
-            if (index.owners.value(take).size() > 1 || index.documents.value(score).size() > 1) {
+            if (owners.size() > 1 || index.documents.value(score).size() > 1) {
                 ++shared;
             }
         }
+        int multiple = 0;
+        for (int count : versions) {
+            if (count > 1) {
+                ++multiple;
+            }
+        }
         report.scores.append(QVariantMap{ { "name", names.join(" / ") }, { "eid", score }, { "current", score == eid },
-                                          { "files", files }, { "bytes", bytes },
+                                          { "files", audio.files }, { "bytes", audio.bytes },
+                                          { "withWav", audio.folders }, { "multiple", multiple },
                                           { "takes", index.takes.value(score).size() }, { "shared", shared },
                                           { "fragments", index.codes.value(score).size() } });
     }
@@ -362,7 +466,8 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
             report.rows.append(row);
         }
     }
-    report.valid = true;
+    // A changed profile invalidates the ownership snapshot, even for closed scores.
+    report.valid = storagePreferences(settings) == report.preferences;
     return report;
 }
 } // namespace mu::playback::cantai

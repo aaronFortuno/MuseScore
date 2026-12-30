@@ -10,7 +10,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
-from package import NAME, SCORE
+from package import NAME, SCORE, VERSION
 
 
 def check_translations(app):
@@ -55,6 +55,8 @@ def verify(directory):
                     raise ValueError(f"Invalid archive entry {name}")
             archive.extractall(root)
         app = root / NAME
+        if ("Studio Personal " + VERSION).encode("utf-16-le") not in (app / "bin/MuseScoreStudio5.exe").read_bytes():
+            raise ValueError("The startup version does not match the package")
         for file in ("Crea-drecera.cmd", "LLEGEIX-ME.md", "LICENSE.txt", SCORE + ".mscz"):
             if not (app / file).is_file():
                 raise ValueError(f"Missing file {file}")

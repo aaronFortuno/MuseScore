@@ -1,6 +1,10 @@
 # Local Cantai audio ownership
 
-Version 0.21 builds a read-only view of references from the local profile. No global deletion is available. The SQLite proposal below remains future work.
+Version 0.21.8 compares the local profile with WAV files on disk in both directions. No global deletion is available. The SQLite proposal below remains future work.
+
+The Disk view scans immediate cache namespaces under the current MuseSampler cache, counting each render_cache/chunks directory once. Sizes are logical WAV bytes. Shared files appear in each owning score's totals. The global count does not sum those totals. Multiple versions count only distinct isolated takes with WAV files and a single fragment owner. They may include older revisions.
+
+The reverse lookup separates registered requests, retained takes without a known owner, unreferenced isolated takes and general cache audio. Only the exact CM request format identifies an isolated take. Content and timing metadata alone do not prove ownership or release. The diagnostic list cannot supply IDs to the deletion command. Partial scans are flagged and changed preferences invalidate the report. Scans are point-in-time observations and must be refreshed after changes by other programs.
 
 ## Registered scores and link snapshots
 

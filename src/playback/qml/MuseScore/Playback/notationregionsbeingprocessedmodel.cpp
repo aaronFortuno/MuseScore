@@ -584,6 +584,7 @@ QVariantMap NotationRegionsBeingProcessedModel::linkHistory() const
         return {};
     }
     return { { "scores", m_storage->scores }, { "entries", m_storage->history },
+             { "disk", m_storage->disk },
              { "unique", m_storage->unique }, { "count", m_storage->links.size() } };
 }
 

@@ -29,6 +29,7 @@
 #include <QFontDatabase>
 
 #include "translation.h"
+#include "studiopersonalversion.h"
 #include "global/internal/baseapplication.h"
 
 using namespace mu::appshell;
@@ -88,7 +89,11 @@ void LoadingScreenView::draw(QPainter* painter)
     pen.setColor(versionNumberColor);
     painter->setPen(pen);
 
-    painter->drawText(websiteRect.translated(0.0, -websiteBoundingRect.height() - versionNumberSpacing),
+    QRectF personalBounds;
+    const auto personalRect = websiteRect.translated(0.0, -websiteBoundingRect.height() - versionNumberSpacing);
+    painter->drawText(personalRect, Qt::AlignBottom | alignment | Qt::TextDontClip,
+                      QStringLiteral("Studio Personal " STUDIO_PERSONAL_VERSION), &personalBounds);
+    painter->drawText(personalRect.translated(0.0, -personalBounds.height() - versionNumberSpacing),
                       Qt::AlignBottom | alignment | Qt::TextDontClip,
                       muse::qtrc("appshell", "Version %1").arg(muse::BaseApplication::appFullVersion().toString()));
 }

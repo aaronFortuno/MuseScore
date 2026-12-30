@@ -984,6 +984,7 @@ Item {
         property bool confirming: false
         property bool candidatesOnly: false
         property bool historyOpen: false
+        property bool diskOpen: false
         property string action: ""
         property var pending: ({})
         readonly property var history: regionsModel.linkHistory
@@ -1007,6 +1008,7 @@ Item {
         }
         onVisibleChanged: {
             historyOpen = false
+            diskOpen = false
             reset()
             if (visible)
                 regionsModel.inspectStorage()
@@ -1029,7 +1031,8 @@ Item {
             height: 28
             width: parent.width - 155
             font: ui.theme.largeBodyBoldFont
-            text: storage.historyOpen ? qsTranslate("cantai", "Scores and links") : storage.confirming ? qsTranslate("cantai", "Review selection") : qsTranslate("cantai", "Takes in this score")
+            text: storage.diskOpen ? qsTranslate("cantai", "Local audio")
+                : storage.historyOpen ? qsTranslate("cantai", "Scores and links") : storage.confirming ? qsTranslate("cantai", "Review selection") : qsTranslate("cantai", "Takes in this score")
         }
         Row {
             anchors.right: parent.right
@@ -1256,6 +1259,7 @@ Item {
             }
         }
         CantaiButton {
+            id: storageLinks
             objectName: "cantaiLinks"
             navigation.order: storage.footerOrder + 3
             x: 12
@@ -1264,12 +1268,99 @@ Item {
             text: storage.historyOpen ? qsTranslate("cantai", "Back") : qsTranslate("cantai", "Links")
             onClicked: {
                 storage.reset()
+                storage.diskOpen = false
                 storage.historyOpen = !storage.historyOpen
+            }
+        }
+        CantaiButton {
+            objectName: "cantaiDisk"
+            navigation.order: storage.footerOrder + 4
+            anchors.left: storageLinks.right
+            anchors.leftMargin: 6
+            y: parent.height - 40
+            visible: !storage.historyOpen && !storage.confirming && !storage.chosen.length
+            enabled: !storage.busy && !!storage.history.disk
+            text: qsTranslate("cantai", "Disk")
+            onClicked: {
+                storage.reset()
+                storage.diskOpen = true
+                storage.historyOpen = true
+            }
+        }
+        Item {
+            visible: storage.diskOpen
+            anchors.fill: parent
+            readonly property var disk: storage.history.disk || ({})
+            function entry(title, value) {
+                return { title: title, summary: (value.folders !== undefined ? qsTranslate("cantai", "Takes: %1").arg(value.folders) + " · " : "")
+                         + value.files + " WAV · " + storage.size(value.bytes) }
+            }
+            function items() {
+                if (!disk.total)
+                    return []
+                const rows = [
+                    entry(qsTranslate("cantai", "All cached WAV files"), { files: disk.total.files, bytes: disk.total.bytes }),
+                    entry(qsTranslate("cantai", "Registered takes"), disk.registered),
+                    entry(qsTranslate("cantai", "No registered reference"), disk.unknown),
+                    entry(qsTranslate("cantai", "Retained without a fragment"), disk.held),
+                    entry(qsTranslate("cantai", "General cache"), { files: disk.general.files, bytes: disk.general.bytes }),
+                    { title: qsTranslate("cantai", "Requests without WAV files: %1").arg(disk.missing), summary: "" },
+                    { title: qsTranslate("cantai", "Removable in this score"), summary: storage.summary(storage.eligible) }
+                ]
+                for (const item of disk.details)
+                    rows.push(entry(item.id + " · " + (item.retained ? qsTranslate("cantai", "Protected") : "?"),
+                                    { files: item.files, bytes: item.bytes }))
+                return rows
+            }
+            ListView {
+                objectName: "cantaiDiskSummary"
+                x: 12
+                y: 48
+                width: parent.width - 24
+                height: Math.max(0, parent.height - y - 110)
+                clip: true
+                spacing: 4
+                boundsBehavior: Flickable.StopAtBounds
+                QQC.ScrollBar.vertical: StyledScrollBar { policy: QQC.ScrollBar.AsNeeded }
+                model: parent.visible ? parent.items() : []
+                delegate: Rectangle {
+                    id: diskRow
+                    required property var modelData
+                    width: ListView.view.width - 10
+                    height: modelData.summary ? 48 : 27
+                    radius: 5
+                    color: ui.theme.backgroundPrimaryColor
+                    LabelText {
+                        x: 8
+                        y: 4
+                        width: parent.width - 16
+                        font: ui.theme.bodyBoldFont
+                        elide: Text.ElideRight
+                        text: diskRow.modelData.title
+                    }
+                    LabelText {
+                        x: 8
+                        y: 25
+                        width: parent.width - 16
+                        visible: !!diskRow.modelData.summary
+                        text: diskRow.modelData.summary
+                    }
+                }
+            }
+            LabelText {
+                x: 14
+                y: parent.height - 103
+                width: parent.width - 28
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                text: regionsModel.storageStatus || (parent.disk.partial
+                      ? qsTranslate("cantai", "Incomplete scan. Refresh before reviewing takes.")
+                      : qsTranslate("cantai", "Read only. Missing references do not prove a take is unused. Review alternatives in each score."))
             }
         }
         Item {
             anchors.fill: parent
-            visible: storage.historyOpen
+            visible: storage.historyOpen && !storage.diskOpen
             ListView {
                 id: historyList
                 x: 12
@@ -1288,7 +1379,7 @@ Item {
                     required property int index
                     readonly property bool score: !!modelData.eid
                     width: historyList.width - 9
-                    height: score ? 78 : 56
+                    height: score ? 100 : 56
                     radius: 5
                     color: ui.theme.backgroundPrimaryColor
                     LabelText {
@@ -1315,6 +1406,15 @@ Item {
                         visible: entry.score
                         text: entry.score ? entry.modelData.files + " WAV · " + storage.size(entry.modelData.bytes)
                                             + " · " + entry.modelData.eid.slice(0, 8) : ""
+                    }
+                    LabelText {
+                        x: 8
+                        y: 74
+                        width: parent.width - 16
+                        visible: entry.score
+                        elide: Text.ElideRight
+                        text: entry.score ? qsTranslate("cantai", "%1 with audio · %2 fragments with alternatives")
+                                               .arg(entry.modelData.withWav).arg(entry.modelData.multiple) : ""
                     }
                     Row {
                         id: actions

@@ -1,12 +1,14 @@
 """Make a personal Windows test bundle from a MuseScore installation."""
 import hashlib
 import io
+import re
 from pathlib import Path
 import sys
 import zipfile
 
 HERE = Path(__file__).resolve().parent
-VERSION = "0.21.7"
+HEADER = HERE.parent / "src/appshell/widgets/splashscreen/studiopersonalversion.h"
+VERSION = re.search(r'^#define STUDIO_PERSONAL_VERSION "(\d+\.\d+\.\d+)"$', HEADER.read_text("utf-8"), re.M)[1]
 NAME = f"MuseScore-Studio-Personal-{VERSION}-Windows-x64"
 SCORE = "T12-L-01-independent"
 FOLDERS = {"bin", "extensions", "licenses", "locale", "plugins", "sound",

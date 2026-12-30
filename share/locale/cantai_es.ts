@@ -1011,5 +1011,53 @@
         <source>Dotted</source>
         <translation>Línea de puntos</translation>
     </message>
+    <message>
+        <source>Disk</source>
+        <translation>Disco</translation>
+    </message>
+    <message>
+        <source>Local audio</source>
+        <translation>Audio local</translation>
+    </message>
+    <message>
+        <source>All cached WAV files</source>
+        <translation>Todos los WAV de la caché</translation>
+    </message>
+    <message>
+        <source>Registered takes</source>
+        <translation>Tomas registradas</translation>
+    </message>
+    <message>
+        <source>Retained without a fragment</source>
+        <translation>Conservadas sin fragmento</translation>
+    </message>
+    <message>
+        <source>No registered reference</source>
+        <translation>Sin referencia registrada</translation>
+    </message>
+    <message>
+        <source>General cache</source>
+        <translation>Caché general</translation>
+    </message>
+    <message>
+        <source>Requests without WAV files: %1</source>
+        <translation>Peticiones sin WAV (%1)</translation>
+    </message>
+    <message>
+        <source>Removable in this score</source>
+        <translation>Se pueden retirar de esta partitura</translation>
+    </message>
+    <message>
+        <source>Read only. Missing references do not prove a take is unused. Review alternatives in each score.</source>
+        <translation>Solo lectura. Una toma sin referencias puede seguir en uso. Revisa las alternativas de cada partitura.</translation>
+    </message>
+    <message>
+        <source>Incomplete scan. Refresh before reviewing takes.</source>
+        <translation>Lectura incompleta. Actualiza antes de revisar las tomas.</translation>
+    </message>
+    <message>
+        <source>%1 with audio · %2 fragments with alternatives</source>
+        <translation>%1 con audio · %2 fragmentos con alternativas</translation>
+    </message>
 </context>
 </TS>

@@ -1011,5 +1011,53 @@
         <source>Dotted</source>
         <translation>Línia de punts</translation>
     </message>
+    <message>
+        <source>Disk</source>
+        <translation>Disc</translation>
+    </message>
+    <message>
+        <source>Local audio</source>
+        <translation>Àudio local</translation>
+    </message>
+    <message>
+        <source>All cached WAV files</source>
+        <translation>Tots els WAV de la memòria cau</translation>
+    </message>
+    <message>
+        <source>Registered takes</source>
+        <translation>Preses registrades</translation>
+    </message>
+    <message>
+        <source>Retained without a fragment</source>
+        <translation>Conservades sense fragment</translation>
+    </message>
+    <message>
+        <source>No registered reference</source>
+        <translation>Sense referència registrada</translation>
+    </message>
+    <message>
+        <source>General cache</source>
+        <translation>Memòria cau general</translation>
+    </message>
+    <message>
+        <source>Requests without WAV files: %1</source>
+        <translation>Peticions sense WAV (%1)</translation>
+    </message>
+    <message>
+        <source>Removable in this score</source>
+        <translation>Es poden retirar d’aquesta partitura</translation>
+    </message>
+    <message>
+        <source>Read only. Missing references do not prove a take is unused. Review alternatives in each score.</source>
+        <translation>Només lectura. Una presa sense referències encara pot tenir ús. Revisa les alternatives de cada partitura.</translation>
+    </message>
+    <message>
+        <source>Incomplete scan. Refresh before reviewing takes.</source>
+        <translation>Lectura incompleta. Actualitza abans de revisar les preses.</translation>
+    </message>
+    <message>
+        <source>%1 with audio · %2 fragments with alternatives</source>
+        <translation>%1 amb àudio · %2 fragments amb alternatives</translation>
+    </message>
 </context>
 </TS>

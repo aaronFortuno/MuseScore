@@ -1,6 +1,14 @@
-# MuseScore Studio Personal · Cantai 0.21.7 · Windows x64
+# MuseScore Studio Personal · Cantai 0.21.8 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.21.8
+
+La pantalla d’inici indica la versió de Studio Personal sota la versió de MuseScore. El paquet i la pantalla comparteixen el mateix número de versió.
+
+Al gestor de preses, **Disc** mostra els WAV locals de totes les obres i compta una sola vegada cada carpeta compartida. Distingeix les preses registrades, les que es conserven sense fragment, les que no tenen cap referència coneguda i la memòria cau general. Les peticions sense WAV poden estar pendents, haver fallat o haver perdut els fitxers. La vista és de lectura i no autoritza la retirada global.
+
+A **Vincles** es veu quantes preses tenen àudio i quants fragments tenen més d’una presa pròpia amb àudio. Són relacions històriques. Per recuperar espai, obre cada obra, espera que acabi la cua i revisa les alternatives que es poden retirar a la llista de preses. La xifra de la vista Disc correspon només a l’obra oberta.
 
 ## Canvis de la 0.21.7
 
