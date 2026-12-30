@@ -36,16 +36,8 @@
         <translation>Genera àudio per a la selecció</translation>
     </message>
     <message>
-        <source>Show the voice, measures and fragment ID</source>
-        <translation>Mostra la veu, els compassos i el codi del fragment</translation>
-    </message>
-    <message>
         <source>Cantai fragments</source>
         <translation>Fragments de Cantai</translation>
-    </message>
-    <message>
-        <source>Audio</source>
-        <translation>Àudios</translation>
     </message>
     <message>
         <source>Review takes for this score</source>
@@ -152,12 +144,12 @@
         <translation>Per recuperar espai al disc caldrà buidar la paperera de Windows.</translation>
     </message>
     <message>
-        <source>Select alternatives to discard. Press › to open a fragment.</source>
-        <translation>Tria les alternatives que vulguis descartar. Prem › per obrir el fragment.</translation>
+        <source>Select takes to discard.</source>
+        <translation>Tria les preses que vols descartar.</translation>
     </message>
     <message>
-        <source>All takes are retained. No alternatives can be removed.</source>
-        <translation>Es conserven totes les preses. Cap alternativa eliminable.</translation>
+        <source>No removable alternatives.</source>
+        <translation>Cap alternativa per eliminar.</translation>
     </message>
     <message>
         <source>Only on-demand takes are shown.</source>
@@ -764,16 +756,16 @@
         <translation>Marca els fragments sense àudio o obre un fragment per demanar una altra presa.</translation>
     </message>
     <message>
-        <source>Only missing audio</source>
-        <translation>Només els que no tenen àudio</translation>
+        <source>Missing audio only</source>
+        <translation>Només sense àudio</translation>
     </message>
     <message>
-        <source>Show existing audio (%1)</source>
-        <translation>Mostra també els que tenen àudio (%1)</translation>
+        <source>With audio (%1)</source>
+        <translation>Amb àudio (%1)</translation>
     </message>
     <message>
-        <source>All passages in this view have audio candidates.</source>
-        <translation>Tots els fragments d’aquesta vista tenen una presa candidata.</translation>
+        <source>All passages have candidates.</source>
+        <translation>Tots els fragments tenen candidats.</translation>
     </message>
     <message>
         <source>Has audio</source>
@@ -788,12 +780,8 @@
         <translation>El reintent utilitza la memòria cau. Per generar una presa nova, prem la fletxa circular.</translation>
     </message>
     <message>
-        <source>Click highlighted passages to queue them. Press Esc to exit.</source>
-        <translation>Clica els fragments ressaltats per afegir-los a la cua. Prem Esc per sortir.</translation>
-    </message>
-    <message>
-        <source>List</source>
-        <translation>Llista</translation>
+        <source>Click to queue · Esc to exit</source>
+        <translation>Clica per afegir a la cua · Esc per sortir</translation>
     </message>
     <message>
         <source>The score range cannot be verified.</source>
@@ -964,8 +952,8 @@
         <translation>Revisa les síl·labes i torna a obrir el fragment.</translation>
     </message>
     <message>
-        <source>Test a spelling for this take only. Keep | between syllables.</source>
-        <translation>Prova una grafia només per a aquesta presa. Mantén | entre síl·labes.</translation>
+        <source>This take only · Separate syllables with |</source>
+        <translation>Només aquesta presa · Separa les síl·labes amb |</translation>
     </message>
     <message>
         <source>New take with these lyrics</source>
@@ -1060,16 +1048,8 @@
         <translation>%1 amb àudio · %2 fragments amb alternatives</translation>
     </message>
     <message>
-        <source>Clean up</source>
-        <translation>Neteja</translation>
-    </message>
-    <message>
         <source>Clean up inactive takes</source>
         <translation>Neteja de preses inactives</translation>
-    </message>
-    <message>
-        <source>Review inactive audio in this score before moving it to the Recycle Bin.</source>
-        <translation>Revisa les preses inactives d’aquesta partitura abans de moure-les a la Paperera.</translation>
     </message>
     <message>
         <source>Open the saved full score with active links and refresh. Shared or incomplete inventories cannot be cleaned.</source>
@@ -1136,10 +1116,6 @@
         <translation>Les preses compartides ja estan incloses a les registrades.</translation>
     </message>
     <message>
-        <source>Dynamics</source>
-        <translation>Dinàmiques</translation>
-    </message>
-    <message>
         <source>Local playback dynamics</source>
         <translation>Dinàmiques de les preses locals</translation>
     </message>
@@ -1152,12 +1128,20 @@
         <translation>Valors inicials</translation>
     </message>
     <message>
-        <source>Changes apply immediately to local takes in all scores and are saved automatically.</source>
-        <translation>Els canvis se senten al moment a les preses locals de totes les partitures i es desen automàticament.</translation>
+        <source>All scores · Saved automatically</source>
+        <translation>Totes les partitures · Desament automàtic</translation>
     </message>
     <message>
         <source>Could not save. Changes apply only to this session.</source>
         <translation>No s’han pogut desar els canvis. Només s’aplicaran durant aquesta sessió.</translation>
+    </message>
+    <message>
+        <source>Cantai options</source>
+        <translation>Opcions de Cantai</translation>
+    </message>
+    <message>
+        <source>Show fragment IDs</source>
+        <translation>Mostra els ID dels fragments</translation>
     </message>
 </context>
 </TS>

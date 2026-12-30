@@ -36,16 +36,8 @@
         <translation>Genera audio para la selección</translation>
     </message>
     <message>
-        <source>Show the voice, measures and fragment ID</source>
-        <translation>Muestra la voz, los compases y el código del fragmento</translation>
-    </message>
-    <message>
         <source>Cantai fragments</source>
         <translation>Fragmentos de Cantai</translation>
-    </message>
-    <message>
-        <source>Audio</source>
-        <translation>Audios</translation>
     </message>
     <message>
         <source>Review takes for this score</source>
@@ -152,12 +144,12 @@
         <translation>Vacía la papelera de Windows para recuperar espacio en disco.</translation>
     </message>
     <message>
-        <source>Select alternatives to discard. Press › to open a fragment.</source>
-        <translation>Elige las alternativas que quieras descartar. Pulsa › para abrir el fragmento.</translation>
+        <source>Select takes to discard.</source>
+        <translation>Elige las tomas que quieras descartar.</translation>
     </message>
     <message>
-        <source>All takes are retained. No alternatives can be removed.</source>
-        <translation>Se conservan todas las tomas. No se puede eliminar ninguna alternativa.</translation>
+        <source>No removable alternatives.</source>
+        <translation>No hay alternativas para eliminar.</translation>
     </message>
     <message>
         <source>Only on-demand takes are shown.</source>
@@ -764,16 +756,16 @@
         <translation>Marca los fragmentos sin audio o abre uno para pedir otra toma.</translation>
     </message>
     <message>
-        <source>Only missing audio</source>
-        <translation>Solo los que no tienen audio</translation>
+        <source>Missing audio only</source>
+        <translation>Solo sin audio</translation>
     </message>
     <message>
-        <source>Show existing audio (%1)</source>
-        <translation>Mostrar también los que tienen audio (%1)</translation>
+        <source>With audio (%1)</source>
+        <translation>Con audio (%1)</translation>
     </message>
     <message>
-        <source>All passages in this view have audio candidates.</source>
-        <translation>Todos los fragmentos de esta vista tienen una toma candidata.</translation>
+        <source>All passages have candidates.</source>
+        <translation>Todos los fragmentos tienen candidatos.</translation>
     </message>
     <message>
         <source>Has audio</source>
@@ -788,12 +780,8 @@
         <translation>El reintento usa la caché. Para generar una toma nueva, pulsa la flecha circular.</translation>
     </message>
     <message>
-        <source>Click highlighted passages to queue them. Press Esc to exit.</source>
-        <translation>Haz clic en los fragmentos resaltados para añadirlos a la cola. Pulsa Esc para salir.</translation>
-    </message>
-    <message>
-        <source>List</source>
-        <translation>Lista</translation>
+        <source>Click to queue · Esc to exit</source>
+        <translation>Clic para añadir a la cola · Esc para salir</translation>
     </message>
     <message>
         <source>The score range cannot be verified.</source>
@@ -964,8 +952,8 @@
         <translation>Revisa las sílabas y vuelve a abrir el fragmento.</translation>
     </message>
     <message>
-        <source>Test a spelling for this take only. Keep | between syllables.</source>
-        <translation>Prueba una grafía solo para esta toma. Mantén | entre sílabas.</translation>
+        <source>This take only · Separate syllables with |</source>
+        <translation>Solo esta toma · Separa las sílabas con |</translation>
     </message>
     <message>
         <source>New take with these lyrics</source>
@@ -1060,16 +1048,8 @@
         <translation>%1 con audio · %2 fragmentos con alternativas</translation>
     </message>
     <message>
-        <source>Clean up</source>
-        <translation>Limpiar</translation>
-    </message>
-    <message>
         <source>Clean up inactive takes</source>
         <translation>Limpiar tomas inactivas</translation>
-    </message>
-    <message>
-        <source>Review inactive audio in this score before moving it to the Recycle Bin.</source>
-        <translation>Revisa las tomas inactivas de esta partitura antes de moverlas a la Papelera.</translation>
     </message>
     <message>
         <source>Open the saved full score with active links and refresh. Shared or incomplete inventories cannot be cleaned.</source>
@@ -1136,10 +1116,6 @@
         <translation>Las tomas compartidas ya están incluidas en las registradas.</translation>
     </message>
     <message>
-        <source>Dynamics</source>
-        <translation>Dinámicas</translation>
-    </message>
-    <message>
         <source>Local playback dynamics</source>
         <translation>Dinámicas de las tomas locales</translation>
     </message>
@@ -1152,12 +1128,20 @@
         <translation>Valores iniciales</translation>
     </message>
     <message>
-        <source>Changes apply immediately to local takes in all scores and are saved automatically.</source>
-        <translation>Los cambios se oyen al instante en las tomas locales de todas las partituras y se guardan automáticamente.</translation>
+        <source>All scores · Saved automatically</source>
+        <translation>Todas las partituras · Guardado automático</translation>
     </message>
     <message>
         <source>Could not save. Changes apply only to this session.</source>
         <translation>No se han podido guardar los cambios. Solo se aplicarán durante esta sesión.</translation>
+    </message>
+    <message>
+        <source>Cantai options</source>
+        <translation>Opciones de Cantai</translation>
+    </message>
+    <message>
+        <source>Show fragment IDs</source>
+        <translation>Mostrar los ID de los fragmentos</translation>
     </message>
 </context>
 </TS>

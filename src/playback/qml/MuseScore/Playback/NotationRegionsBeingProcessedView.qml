@@ -86,7 +86,7 @@ Item {
             }
             if (notice.expanded && !hit(notice))
                 notice.expanded = false
-            if (root.showStorage && !hit(storage) && !hit(storageButton) && !hit(cleanupButton))
+            if (root.showStorage && !hit(storage) && !hit(storageButton))
                 root.showStorage = false
             if (root.showList) {
                 if (hit(panel) || hit(listButton) || hit(selectionButton))
@@ -318,6 +318,8 @@ Item {
     property bool returnExisting: false
 
     function focusControl(item) {
+        if (item && !item.visible && buttons.narrow && [selectionButton, listButton, storageButton, gainButton].includes(item))
+            item = moreButton
         if (item && item.visible && item.enabled)
             item.navigation.requestActive(true)
     }
@@ -364,6 +366,8 @@ Item {
         const from = returnButton
         const row = returnRow
         const wasList = showList
+        const wasRange = rangeMode
+        const wasCleanup = storage.quick
         const wasStorage = showStorage
         notice.expanded = false
         dismiss()
@@ -374,7 +378,8 @@ Item {
         if (showList)
             Qt.callLater(root.focusRow, row)
         else
-            focusControl(from || (wasList ? listButton : wasStorage ? storageButton : null))
+            focusControl(from || (wasList ? (wasRange ? selectionButton : listButton)
+                                 : wasStorage ? (wasCleanup ? moreButton : storageButton) : null))
     }
 
     function dismiss() {
@@ -396,7 +401,7 @@ Item {
         if (!part || !entries[part.row])
             return
         const code = entries[part.row].code
-        if (scoreBatch || (!pin && (pinned || showList || showStorage || showGains)))
+        if (scoreBatch || moreButton.isMenuOpened || (!pin && (pinned || showList || showStorage || showGains)))
             return
         if (pin && pinned && selectedCode === code && activeIndex === index) {
             dismiss()
@@ -419,7 +424,7 @@ Item {
     }
 
     function enterMarker(index) {
-        if (scoreBatch || pinned || showList || showStorage || showGains)
+        if (scoreBatch || moreButton.isMenuOpened || pinned || showList || showStorage || showGains)
             return
         leaveDelay.stop()
         hoverIndex = index
@@ -485,7 +490,7 @@ Item {
                 root.dismiss()
         }
     }
-    readonly property bool hasOpenPanel: review && !noteInputActive && (scoreBatch || audioOpen || showList || showStorage || showGains || notice.expanded)
+    readonly property bool hasOpenPanel: review && !moreButton.isMenuOpened && !noteInputActive && (scoreBatch || audioOpen || showList || showStorage || showGains || notice.expanded)
     readonly property bool batchEscape: visible && hasOpenPanel && scoreBatch
     Shortcut {
         sequence: "Escape"
@@ -712,16 +717,23 @@ Item {
 
     Row {
         id: buttons
-        readonly property bool compact: root.width < 420 + 37 * ui.theme.bodyFont.pixelSize
+        objectName: "cantaiToolbar"
+        // Keep the title, mode and batch action within reach before moving
+        // secondary buttons to the menu. Measure the actual translated labels.
+        readonly property real room: root.width - 2 * anchors.rightMargin
+        readonly property bool tiny: room < modeButton.width + reviewButton.width + moreButton.width + 12 * ui.theme.bodyFont.pixelSize
+        readonly property bool narrow: tiny || room < modeButton.width + batchButton.width + reviewButton.width
+                                                   + moreButton.width + 4 * ui.theme.defaultButtonSize + 7 * spacing
         anchors.right: parent.right
         anchors.rightMargin: 16
         y: 12
         spacing: 3
         visible: regionsModel.hasCantai
         CantaiButton {
+            id: modeButton
             navigation.order: 1
             text: regionsModel.manual ? qsTranslate("cantai", "Manual") : qsTranslate("cantai", "Auto")
-            accentButton: regionsModel.manual
+            transparent: true
             visible: root.review
             enabled: !regionsModel.rendering
             onClicked: regionsModel.manual = !regionsModel.manual
@@ -729,15 +741,36 @@ Item {
             toolTipDescription: qsTranslate("cantai", "Manual mode plays only linked WAVs, including on export. Auto lets MuseSampler synthesize audio.")
         }
         CantaiButton {
+            id: batchButton
+            objectName: "cantaiScoreBatch"
+            enabled: !root.noteInputActive
+            navigation.order: 2
+            icon: IconCode.PLUS
+            visible: root.review
+            text: buttons.tiny ? "" : qsTranslate("cantai", "Batch render")
+            accentButton: root.scoreBatch
+            toolTipTitle: qsTranslate("cantai", "Batch render")
+            toolTipDescription: qsTranslate("cantai", "Click to queue · Esc to exit")
+            onClicked: {
+                root.dismiss()
+                root.showList = false
+                root.showStorage = false
+                notice.expanded = false
+                regionsModel.clearMessage()
+                root.scoreBatch = !root.scoreBatch
+                Qt.callLater(root.focusBatch)
+            }
+        }
+        CantaiButton {
             id: selectionButton
             objectName: "cantaiSelectRange"
-            navigation.order: 2
-            text: buttons.compact ? "" : qsTranslate("cantai", "Selection")
+            navigation.order: 3
             icon: IconCode.FIT_SELECTION
             toolTipTitle: qsTranslate("cantai", "Generate audio for the selection")
-            visible: root.review
+            visible: root.review && !buttons.narrow
             accentButton: root.showList && root.rangeMode
-            onClicked: function(mouse) {
+            onClicked: function(mouse) { togglePanel(mouse) }
+            function togglePanel(mouse) {
                 root.scoreBatch = false
                 const close = root.showList && root.rangeMode
                 root.dismiss()
@@ -751,45 +784,16 @@ Item {
             }
         }
         CantaiButton {
-            navigation.order: 3
-            text: "ID"
-            toolTipTitle: qsTranslate("cantai", "Show the voice, measures and fragment ID")
-            accentButton: root.labels
-            visible: root.review
-            onClicked: root.labels = !root.labels
-        }
-        CantaiButton {
-            id: batchButton
-            objectName: "cantaiScoreBatch"
-            enabled: !root.noteInputActive
-            navigation.order: 4
-            icon: IconCode.PLUS
-            visible: root.review
-            text: buttons.compact ? "" : qsTranslate("cantai", "Batch render")
-            accentButton: root.scoreBatch
-            toolTipTitle: qsTranslate("cantai", "Batch render")
-            toolTipDescription: qsTranslate("cantai", "Click highlighted passages to queue them. Press Esc to exit.")
-            onClicked: {
-                root.dismiss()
-                root.showList = false
-                root.showStorage = false
-                notice.expanded = false
-                regionsModel.clearMessage()
-                root.scoreBatch = !root.scoreBatch
-                Qt.callLater(root.focusBatch)
-            }
-        }
-        CantaiButton {
             id: listButton
             objectName: "cantaiListButton"
-            navigation.order: 5
-            text: buttons.compact ? "" : qsTranslate("cantai", "List")
+            navigation.order: 4
             icon: IconCode.LIST
             accentButton: root.showList && !root.rangeMode
             toolTipTitle: qsTranslate("cantai", "Cantai fragments")
             toolTipDescription: qsTranslate("cantai", "Select missing passages or open a fragment to request another take.")
-            visible: root.review
-            onClicked: function(mouse) {
+            visible: root.review && !buttons.narrow
+            onClicked: function(mouse) { togglePanel(mouse) }
+            function togglePanel(mouse) {
                 root.dismiss()
                 root.showStorage = false
                 root.scoreBatch = false
@@ -802,16 +806,17 @@ Item {
         }
         CantaiButton {
             id: storageButton
-            navigation.order: 6
+            navigation.order: 5
             objectName: "cantaiStorageButton"
-            text: buttons.compact ? "" : qsTranslate("cantai", "Audio")
             icon: IconCode.WAVEFORM
             toolTipTitle: qsTranslate("cantai", "Review takes for this score")
             accentButton: root.showStorage && !storage.quick
-            visible: root.review
-            onClicked: function(mouse) {
+            visible: root.review && !buttons.narrow
+            onClicked: function(mouse) { togglePanel(mouse) }
+            function togglePanel(mouse) {
                 root.dismiss()
                 root.showList = false
+                notice.expanded = false
                 regionsModel.clearMessage()
                 root.scoreBatch = false
                 if (storage.quick) {
@@ -824,42 +829,16 @@ Item {
             }
         }
         CantaiButton {
-            id: cleanupButton
-            objectName: "cantaiCleanup"
-            navigation.order: 7
-            icon: IconCode.DELETE_TANK
-            text: buttons.compact ? "" : qsTranslate("cantai", "Clean up")
-            toolTipTitle: qsTranslate("cantai", "Clean up inactive takes")
-            toolTipDescription: qsTranslate("cantai", "Review inactive audio in this score before moving it to the Recycle Bin.")
-            visible: root.review
-            enabled: !regionsModel.storageBusy
-            accentButton: root.showStorage && storage.quick
-            onClicked: function(mouse) {
-                const open = !root.showStorage || !storage.quick
-                root.showStorage = false
-                if (!open)
-                    return
-                root.dismiss()
-                root.showList = false
-                notice.expanded = false
-                root.scoreBatch = false
-                storage.quick = true
-                root.showStorage = true
-                if (!mouse)
-                    Qt.callLater(root.focusControl, storageClose)
-            }
-        }
-        CantaiButton {
             id: gainButton
             objectName: "cantaiDynamics"
-            navigation.order: 8
-            visible: root.review
+            navigation.order: 6
+            visible: root.review && !buttons.narrow
             enabled: !root.noteInputActive
             icon: IconCode.DYNAMIC_FORTE
             accentButton: root.showGains
-            text: buttons.compact ? "" : qsTranslate("cantai", "Dynamics")
             toolTipTitle: qsTranslate("cantai", "Local playback dynamics")
-            onClicked: function(mouse) {
+            onClicked: function(mouse) { togglePanel(mouse) }
+            function togglePanel(mouse) {
                 root.dismiss()
                 root.showList = false
                 root.showStorage = false
@@ -870,14 +849,68 @@ Item {
                     Qt.callLater(root.focusControl, gainClose)
             }
         }
+        MenuButton {
+            id: moreButton
+            objectName: "cantaiOptions"
+            visible: root.review
+            navigation.panel: cantaiPanel
+            navigation.order: 7
+            navigation.accessible.name: toolTipTitle
+            toolTipTitle: qsTranslate("cantai", "Cantai options")
+            menuAlign: Qt.AlignRight
+            menuModel: {
+                const items = []
+                if (buttons.narrow) {
+                    items.push({ id: "selection", title: selectionButton.toolTipTitle, icon: selectionButton.icon },
+                               { id: "list", title: listButton.toolTipTitle, icon: listButton.icon },
+                               { id: "audio", title: storageButton.toolTipTitle, icon: storageButton.icon },
+                               { id: "gains", title: gainButton.toolTipTitle, icon: gainButton.icon, enabled: gainButton.enabled },
+                               {})
+                }
+                items.push({ id: "labels", title: qsTranslate("cantai", "Show fragment IDs"), checkable: true, checked: root.labels },
+                           { id: "cleanup", title: qsTranslate("cantai", "Clean up inactive takes") + "…",
+                             icon: IconCode.DELETE_TANK, enabled: !regionsModel.storageBusy })
+                return items
+            }
+            onHandleMenuItem: function(itemId) {
+                if (!visible)
+                    return
+                switch (itemId) {
+                case "selection": selectionButton.togglePanel(null); break
+                case "list": listButton.togglePanel(null); break
+                case "audio": storageButton.togglePanel(null); break
+                case "gains":
+                    if (gainButton.enabled)
+                        gainButton.togglePanel(null)
+                    break
+                case "labels": root.labels = !root.labels; break
+                case "cleanup":
+                    if (!regionsModel.storageBusy) {
+                        root.dismiss()
+                        root.showList = false
+                        root.showStorage = false
+                        notice.expanded = false
+                        root.scoreBatch = false
+                        storage.quick = true
+                        root.showStorage = true
+                        Qt.callLater(root.focusControl, storageClose)
+                    }
+                    break
+                }
+            }
+        }
         CantaiButton {
-            navigation.order: 9
+            id: reviewButton
+            navigation.order: 8
             icon: IconCode.AUDIO
             toolTipTitle: "Cantai"
             toolTipDescription: qsTranslate("cantai", "Show or hide controls. The count shows how many fragments have linked audio.")
             accentButton: root.review
-            text: "Cantai   " + (regionsModel.scanning || regionsModel.preparing ? "…"
-                                : Object.keys(regionsModel.assignments).length + "/" + root.entries.length)
+            objectName: "cantaiReview"
+            // Selection previews are diagnostics, not playable fragments.
+            readonly property var passages: root.entries.filter(e => !e.previewOnly)
+            readonly property int linked: passages.filter(e => !!regionsModel.assignments[e.code]).length
+            text: "Cantai  " + (root.checking ? "…" : linked + "/" + passages.length)
             onClicked: {
                 root.review = !root.review
                 if (root.review) {
@@ -901,14 +934,15 @@ Item {
             font.pixelSize: root.smallSize
             wrapMode: Text.WordWrap
             text: root.checking ? qsTranslate("cantai", "Reading…")
-                                : qsTranslate("cantai", "Click highlighted passages to queue them. Press Esc to exit.")
+                                : qsTranslate("cantai", "Click to queue · Esc to exit")
         }
     }
 
     Surface {
         id: notice
         z: 15
-        visible: root.review && !root.showList && (regionsModel.rendering || !!regionsModel.message || (root.audioOpen && regionsModel.clipError))
+        visible: root.review && !root.showList && !root.showStorage && !root.showGains
+                 && (regionsModel.rendering || !!regionsModel.message || (root.audioOpen && regionsModel.clipError))
         anchors.right: buttons.right
         y: buttons.y + buttons.height + 5
         readonly property int waiting: regionsModel.pending.length
@@ -1154,7 +1188,7 @@ Item {
                     color: gains.profile.saveError ? root.destructiveColor : ui.theme.fontPrimaryColor
                     text: gains.profile.saveError
                           ? qsTranslate("cantai", "Could not save. Changes apply only to this session.")
-                          : qsTranslate("cantai", "Changes apply immediately to local takes in all scores and are saved automatically.")
+                          : qsTranslate("cantai", "All scores · Saved automatically")
                 }
             }
         }
@@ -1281,9 +1315,10 @@ Item {
                 icon: IconCode.CROSS
                 toolTipTitle: qsTranslate("cantai", "Close")
                 onClicked: function(mouse) {
+                    const opener = storage.quick ? moreButton : storageButton
                     root.showStorage = false
                     if (!mouse)
-                        root.focusControl(storageButton)
+                        root.focusControl(opener)
                 }
             }
         }
@@ -1532,8 +1567,8 @@ Item {
                 text: storage.confirming ? qsTranslate("cantai", "Empty the Windows Recycle Bin to free up disk space.")
                       : regionsModel.storageStatus && (storage.busy || !storage.chosen.length) ? regionsModel.storageStatus
                       : storage.chosen.length ? storage.summary(storage.chosen)
-                      : storage.eligible.length ? qsTranslate("cantai", "Select alternatives to discard. Press › to open a fragment.")
-                      : storage.rows.length ? qsTranslate("cantai", "All takes are retained. No alternatives can be removed.") : qsTranslate("cantai", "Only on-demand takes are shown.")
+                      : storage.eligible.length ? qsTranslate("cantai", "Select takes to discard.")
+                      : storage.rows.length ? qsTranslate("cantai", "No removable alternatives.") : qsTranslate("cantai", "Only on-demand takes are shown.")
             }
             Row {
                 anchors.right: parent.right
@@ -2025,8 +2060,8 @@ Item {
             x: 12
             y: 64 + 2 * panel.grow
             visible: root.existingCount > 0
-            text: root.showExisting ? qsTranslate("cantai", "Only missing audio")
-                                    : qsTranslate("cantai", "Show existing audio (%1)").arg(root.existingCount)
+            text: root.showExisting ? qsTranslate("cantai", "Missing audio only")
+                                    : qsTranslate("cantai", "With audio (%1)").arg(root.existingCount)
             accentButton: root.showExisting
             onClicked: {
                 root.selectedCode = ""
@@ -2042,7 +2077,7 @@ Item {
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
             text: root.checking ? qsTranslate("cantai", "Finding matches…") :
-                  root.existingCount ? qsTranslate("cantai", "All passages in this view have audio candidates.") :
+                  root.existingCount ? qsTranslate("cantai", "All passages have candidates.") :
                   root.rangeMode ? qsTranslate("cantai", "No Cantai notes in this range.") :
                   qsTranslate("cantai", "No unique match for the current notes. Press Refresh when synthesis finishes.")
         }
@@ -2826,7 +2861,7 @@ Item {
             LabelText {
                 visible: clipPanel.editingWords
                 width: parent.width
-                text: qsTranslate("cantai", "Test a spelling for this take only. Keep | between syllables.")
+                text: qsTranslate("cantai", "This take only · Separate syllables with |")
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
             }

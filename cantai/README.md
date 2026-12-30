@@ -1,6 +1,14 @@
-# MuseScore Studio Personal · Cantai 0.22.3 · Windows x64
+# MuseScore Studio Personal · Cantai 0.22.4 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.22.4
+
+La barra manté a mà el mode de síntesi, **Genera en lot** i el recompte de fragments vinculats. El recompte exclou els avisos de selecció sense fragment reproduïble.
+
+Les quatre icones entre **Genera en lot** i **…** obren, per ordre, la selecció, la llista de fragments, les preses de la partitura i les dinàmiques. En una vista estreta trobaràs aquestes accions a **…**. En una vista molt estreta el signe **+** activa la generació en lot.
+
+A **…** també pots mostrar els ID dels fragments i revisar les preses inactives abans de confirmar la neteja.
 
 ## Canvis de la 0.22.3
 
@@ -10,7 +18,7 @@ Si una presa existent havia quedat sense vincular per aquest motiu, torna a obri
 
 ## Canvis de la 0.22.2
 
-Obre **Cantai → Dinàmiques**. Si la barra és estreta, busca la icona *f*. Pots escoltar un passatge en bucle i moure els lliscadors mentre sona. Per fer un ajust fi utilitza les fletxes del camp numèric. Els sis controls admeten valors de −48 a 0 dB en passos de 0,5 dB. A 0 dB la presa conserva el seu volum original.
+A la barra de Cantai, prem la icona *f* o obre **… → Dinàmiques de les preses locals**. Pots escoltar un passatge en bucle i moure els lliscadors mentre sona. Per fer un ajust fi utilitza les fletxes del camp numèric. Els sis controls admeten valors de −48 a 0 dB en passos de 0,5 dB. A 0 dB la presa conserva el seu volum original.
 
 | Dinàmica | *pp* | *p* | *mp* | *mf* | *f* | *ff* |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -27,7 +35,7 @@ Per provar-ho, posa *pp* a l’acompanyament i *mf* a la melodia. Si l’acompan
 
 **Dinàmiques.** Les preses locals segueixen la corba de dinàmica de cada veu durant la reproducció. Pots modificar l’equilibri entre melodia i acompanyament sense regenerar els WAV. La corba s’aplica a la mescla de la partitura. El timbre, el fitxer original i la preescolta aïllada es mantenen. Per comparar dues veus prova *pp* i *mf* al mateix compàs. Amb el mateix àudio de partida la diferència és de 15 dB. Sense corba es conserva el nivell original.
 
-**Preses òrfenes.** A **Cantai → Àudios → Disc** veuràs el botó **Preses òrfenes** quan n’hi hagi. Obre’l per consultar l’obra, el codi del fragment, el pentagrama, la veu i els compassos quan constin a l’historial. Una presa compartida conserva la llista d’orígens. Les lectures antigues poden mostrar només l’identificador i el codi.
+**Preses òrfenes.** A **Cantai → Revisa les preses de la partitura → Disc** veuràs el botó **Preses òrfenes** quan n’hi hagi. Obre’l per consultar l’obra, el codi del fragment, el pentagrama, la veu i els compassos quan constin a l’historial. Una presa compartida conserva la llista d’orígens. Les lectures antigues poden mostrar només l’identificador i el codi.
 
 1. Atura la reproducció i espera que acabi la cua. Selecciona una o diverses preses verificades.
 2. Prem **Revisa la selecció** i comprova les obres, el nombre de WAV i l’espai que ocupen. El gestor només coneix el perfil local.
@@ -37,7 +45,7 @@ Per recuperar una presa, restaura tots els seus WAV des de la Paperera del Windo
 
 ## Canvis de la 0.22.0
 
-A **Cantai → Àudio → Disc** pots consultar les preses de les partitures conegudes pel perfil local, incloses les que tens tancades. Cada lectura completa actualitza l’historial a `cantai-inventory.sqlite3`, al costat de `cantai-favourites.ini`. La primera lectura estableix el punt de partida. Les lectures següents permeten detectar canvis de vinculació.
+A **Cantai → Revisa les preses de la partitura → Disc** pots consultar les preses de les partitures conegudes pel perfil local, incloses les que tens tancades. Cada lectura completa actualitza l’historial a `cantai-inventory.sqlite3`, al costat de `cantai-favourites.ini`. La primera lectura estableix el punt de partida. Les lectures següents permeten detectar canvis de vinculació.
 
 - **Vincles compartits o anteriors** inclou les preses registrades amb més d’una obra, còpies ambigües o vincles anteriors diferents dels actuals. El recompte ja forma part de les preses registrades.
 - **Possibles òrfenes per revisar** mostra preses que havien tingut un vincle conegut, l’han perdut i conserven els mateixos noms de WAV, mides i dates de modificació. Consulta l’identificador i les obres associades abans de decidir què ha passat.
@@ -47,7 +55,7 @@ A **Cantai → Àudio → Disc** pots consultar les preses de les partitures con
 
 ## Canvis de la 0.21.9
 
-Per fer neteja en acabar una obra, atura la reproducció i espera que acabi la cua. A la barra de Cantai, prem **Neteja**. Comprova l’obra, les preses, el nombre de WAV i l’espai que ocupen. Si hi estàs d’acord, prem **Mou a la Paperera**. Per triar les preses una per una continua disponible **Àudio**.
+Per fer neteja en acabar una obra, atura la reproducció i espera que acabi la cua. A la barra de Cantai, prem **… → Neteja de preses inactives**. Comprova l’obra, les preses, el nombre de WAV i l’espai que ocupen. Si hi estàs d’acord, prem **Mou a la Paperera**. Per triar les preses una per una prem la icona de l’ona d’àudio.
 
 La neteja ràpida inclou les versions inactives verificades de la partitura general oberta. També pot incloure frases que han canviat de límits. La confirmació indica quantes preses no tenen substituta directa. Si més endavant tornes a una versió anterior de la partitura pot caldre generar l’àudio de nou.
 
@@ -178,7 +186,7 @@ El ZIP d'ús personal conté el programa compilat i la prova sintètica. Les veu
 
 Cantai follows the language in MuseScore’s general preferences. Restart MuseScore after a change. The controls support Catalan, English, French and Spanish. Other languages use English unless MuseScore loads a supported fallback. Changing the interface language does not translate lyrics or change the singing language.
 
-Open **Cantai → List**, choose a passage and select **Open fragment**. Use MuseScore’s panel navigation and arrow keys to reach the controls. Press **Enter** to activate a button. In **List**, use Left and Right to move through the rows. Press Enter to expand a row, then Right and Enter to open its fragment. Press **Esc** to go back one level at a time. In manual mode, generate missing takes before exporting.
+Use the list icon or **Cantai → … → Cantai fragments** in narrow windows, choose a passage and select **Open fragment**. Use MuseScore’s panel navigation and arrow keys to reach the controls. Press **Enter** to activate a button. In **List**, use Left and Right to move through the rows. Press Enter to expand a row, then Right and Enter to open its fragment. Press **Esc** to go back one level at a time. In manual mode, generate missing takes before exporting.
 
 ## Idioma i teclat
 
@@ -188,7 +196,7 @@ En seleccionar una presa, el botó ★ marca o desmarca la mostra seleccionada c
 
 ## Controls sobre la partitura
 
-Prem **Cantai** per desplegar la barra. El recompte indica quants fragments tenen àudio vinculat. En una vista estreta, passa el ratolí per les icones per consultar-ne la funció.
+Prem **Cantai** per desplegar la barra. El recompte indica quants fragments tenen àudio vinculat. Passa el ratolí per les icones per consultar-ne la funció. Les accions que no hi caben apareixen al menú **…**.
 
 | Indicador | Significat |
 |---|---|
@@ -219,7 +227,7 @@ Per revisar les peticions abans d’enviar-les, utilitza **Llista** o **Selecci�
 
 **Llista** i **Selecció** amaguen els fragments que ja tenen àudio candidat. Això inclou els trams coberts per més d’una presa compatible de la mateixa veu. Una petició sense WAV, una presa que ja no coincideix amb la lletra o les notes i un tram cobert només en part continuen disponibles si no hi ha cap altra candidata vigent.
 
-Prem **Mostra també els que tenen àudio** per consultar els fragments amagats. Queden exclosos de la generació col·lectiva fins i tot si prems **Tria-les totes**. Per demanar una altra presa, obre el fragment concret i prem la fletxa circular. Una candidata estimada pot requerir que en comprovis la vinculació. El recompte de la barra indica les vinculacions actives.
+Prem **Amb àudio (n)** per consultar els fragments amagats. Queden exclosos de la generació col·lectiva fins i tot si prems **Tria-les totes**. Per demanar una altra presa, obre el fragment concret i prem la fletxa circular. Una candidata estimada pot requerir que en comprovis la vinculació. El recompte de la barra indica les vinculacions actives.
 
 - **Selecció**. A la partitura general, selecciona uns compassos en un o més pentagrames. Prem **Selecció** per revisar les veus que hi tenen notes de Cantai. Activa **Tots els pentagrames** per aplicar els mateixos compassos a la resta del cor. Canviar l’abast torna a marcar totes les veus disponibles. Desmarca les que vulguis excloure.
 - **Llista**. Marca les caselles de diversos fragments, encara que no siguin consecutius. Fes clic al text d’una fila per obrir el detall individual.
