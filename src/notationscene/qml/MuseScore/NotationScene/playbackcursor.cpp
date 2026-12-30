@@ -42,7 +42,7 @@ static double systemBottomY(const Score* score, const System* system)
 
     for (size_t i = 0; i < score->nstaves(); ++i) {
         const SysStaff* ss = system->staff(i);
-        if (!ss->show() || !score->staff(i)->show()) {
+        if (!ss || !ss->show() || !score->staff(i)->show()) {
             continue;
         }
 
@@ -75,27 +75,7 @@ void PlaybackCursor::paint(muse::draw::Painter* painter)
 
 void PlaybackCursor::setNotation(INotationPtr notation)
 {
-    if (m_notation == notation) {
-        return;
-    }
-
-    if (m_notation) {
-        m_notation->elements()->msScore()->changesChannel().disconnect(this);
-        m_notation->viewModeChanged().disconnect(this);
-    }
-
-    if (notation) {
-        notation->elements()->msScore()->changesChannel().onReceive(this, [this](const ScoreChanges&) {
-            m_cache.clear();
-        });
-
-        notation->viewModeChanged().onNotify(this, [this]() {
-            m_cache.clear();
-        });
-    }
-
     m_notation = notation;
-    m_cache.clear();
 }
 
 void PlaybackCursor::move(muse::midi::tick_t tick)
@@ -120,30 +100,12 @@ muse::RectF PlaybackCursor::resolveCursorRectByTick(int _tick) const
 
     const Fraction tick = Fraction::fromTicks(_tick);
 
-    if (m_cache.segment && tick >= m_cache.segmentStartTick && tick < m_cache.segmentEndTick) {
-        const double x = interpolateXByTicks(_tick, m_cache.segmentStartTick.ticks(), m_cache.segmentEndTick.ticks(),
-                                             m_cache.segmentStartX, m_cache.segmentEndX);
-        return calculateRect(x, score, m_cache.system, m_cache.systemBottomY);
-    }
-
-    const Measure* measure = nullptr;
-    const System* system = nullptr;
-
-    if (m_cache.measure && tick >= m_cache.measure->tick() && tick < m_cache.measure->endTick()) {
-        measure = m_cache.measure;
-        system = m_cache.system;
-    } else {
-        measure = score->tick2measureMM(tick);
-        if (!measure) {
-            m_cache.clear();
-            return RectF();
-        }
-
-        system = measure->system();
-        if (!system || !system->page() || system->staves().empty()) {
-            m_cache.clear();
-            return RectF();
-        }
+    // A save or relayout can replace systems between two timer ticks
+    // without an edit notification. Never retain layout objects across ticks.
+    const Measure* measure = score->tick2measureMM(tick);
+    const System* system = measure ? measure->system() : nullptr;
+    if (!system || !system->page() || system->staves().empty() || system->staves().size() < score->nstaves()) {
+        return RectF();
     }
 
     for (const Segment* s = measure->first(SegmentType::ChordRest); s;) {
@@ -175,24 +137,10 @@ muse::RectF PlaybackCursor::resolveCursorRectByTick(int _tick) const
             continue;
         }
 
-        if (m_cache.system != system) {
-            m_cache.system = system;
-            m_cache.systemBottomY = systemBottomY(score, system);
-        }
-
-        m_cache.measure = measure;
-        m_cache.segment = s;
-        m_cache.segmentStartTick = segmentStartTick;
-        m_cache.segmentEndTick = segmentEndTick;
-        m_cache.segmentStartX = segmentStartX;
-        m_cache.segmentEndX = segmentEndX;
-
         const double x = interpolateXByTicks(_tick, segmentStartTick.ticks(), segmentEndTick.ticks(),
                                              segmentStartX, segmentEndX);
-        return calculateRect(x, score, system, m_cache.systemBottomY);
+        return calculateRect(x, score, system, systemBottomY(score, system));
     }
-
-    m_cache.clear();
 
     return RectF();
 }

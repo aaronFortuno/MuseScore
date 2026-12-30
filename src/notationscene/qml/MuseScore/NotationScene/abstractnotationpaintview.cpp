@@ -276,15 +276,9 @@ void AbstractNotationPaintView::onLoadNotation(INotationPtr)
     }
 
     m_notation->notationChanged().onReceive(this, [this](const RectF& updateRect) {
-        m_pageCache.clear();
         updateLoopMarkers();
         updateShadowNoteVisibility();
         scheduleRedraw(updateRect.isValid() ? fromLogical(updateRect) : RectF());
-    });
-
-    // Layout may delete the cached page before notationChanged is sent
-    m_notation->elements()->msScore()->changesChannel().onReceive(this, [this](const engraving::ScoreChanges&) {
-        m_pageCache.clear();
     });
 
     onNoteInputStateChanged();
@@ -417,10 +411,7 @@ void AbstractNotationPaintView::onLoadNotation(INotationPtr)
 
 void AbstractNotationPaintView::onUnloadNotation(INotationPtr)
 {
-    m_pageCache.clear();
-
     m_notation->notationChanged().disconnect(this);
-    m_notation->elements()->msScore()->changesChannel().disconnect(this);
     INotationInteractionPtr interaction = m_notation->interaction();
     interaction->noteInput()->stateChanged().disconnect(this);
     interaction->noteInput()->noteInputStarted().disconnect(this);
@@ -613,6 +604,7 @@ void AbstractNotationPaintView::onNoteInputStateChanged()
     TRACEFUNC;
 
     setAcceptHoverEvents(isNoteEnterMode());
+    emit noteInputActiveChanged();
     updateLoopMarkers();
     updateShadowNoteVisibility();
     scheduleRedraw();
@@ -1649,25 +1641,18 @@ bool AbstractNotationPaintView::shouldAdjustCanvasVerticallyDuringPlayback(const
         return false;
     }
 
-    if (m_pageCache.adjustVerticallyDuringPlayback.has_value()) {
-        return m_pageCache.adjustVerticallyDuringPlayback.value();
-    }
-
     int nonEmptySystemCount = 0;
-    m_pageCache.adjustVerticallyDuringPlayback = false;
-
     for (const System* system : page->systems()) {
         if (!system->staves().empty()) {
             nonEmptySystemCount++;
         }
 
         if (nonEmptySystemCount > 1) {
-            m_pageCache.adjustVerticallyDuringPlayback = true;
-            break;
+            return true;
         }
     }
 
-    return m_pageCache.adjustVerticallyDuringPlayback.value();
+    return false;
 }
 
 void AbstractNotationPaintView::onPlaybackCursorRectChanged()
@@ -1689,19 +1674,9 @@ void AbstractNotationPaintView::onPlaybackCursorRectChanged()
 
 const Page* AbstractNotationPaintView::pageByPoint(const PointF& point) const
 {
-    if (m_pageCache.page) {
-        const RectF r = m_pageCache.page->ldata()->bbox().translated(m_pageCache.page->pos());
-        if (r.contains(point)) {
-            return m_pageCache.page;
-        }
-    }
-
-    m_pageCache.clear();
-
-    INotationElementsPtr elements = notationElements();
-    m_pageCache.page = elements ? elements->pageByPoint(point) : nullptr;
-
-    return m_pageCache.page;
+    // Page objects can be replaced during layout, including while saving.
+    const INotationElementsPtr elements = notationElements();
+    return elements ? elements->pageByPoint(point) : nullptr;
 }
 
 PointF AbstractNotationPaintView::alignToCurrentPageBorder(const RectF& showRect, const PointF& pos) const

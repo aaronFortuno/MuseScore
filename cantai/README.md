@@ -1,6 +1,12 @@
-# MuseScore Studio Personal · Cantai 0.21.4 · Windows x64
+# MuseScore Studio Personal · Cantai 0.21.5 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.21.5
+
+- El cursor de reproducció consulta la maquetació vigent a cada actualització. Això evita reutilitzar referències a sistemes o pàgines anteriors en desar o reprendre la reproducció.
+- Entrar en mode d’escriptura de notes desactiva **Genera en lot**. La tecla **Esc** torna a sortir de l’escriptura. Les peticions que ja són a la cua continuen.
+- Si un canvi de ritme desplaça els límits d’un fragment, Cantai conserva les preses antigues però deixa d’incloure l’interval anterior al grup de regeneració quan ja no comença i acaba en notes senceres. Si desfàs el canvi, les preses tornen a aparèixer. Les preses amb els límits vigents continuen passant les comprovacions de notes i lletra.
 
 ## Ús diari
 

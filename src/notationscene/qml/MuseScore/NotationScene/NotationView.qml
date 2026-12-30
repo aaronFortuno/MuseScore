@@ -150,6 +150,19 @@ FocusScope {
                         }
                     }
 
+                    // While picking passages the score keeps focus. Handle Esc
+                    // before the global cancel shortcut can clear the selection.
+                    Keys.onShortcutOverride: function(event) {
+                        if (processingView.batchEscape && event.key === Qt.Key_Escape && !event.modifiers)
+                            event.accepted = true
+                    }
+
+                    Keys.onEscapePressed: function(event) {
+                        event.accepted = processingView.batchEscape && !event.modifiers
+                        if (event.accepted)
+                            processingView.escapePanel()
+                    }
+
                     onActiveFocusRequested: {
                         fakeNavCtrl.requestActive()
                     }
@@ -228,6 +241,8 @@ FocusScope {
 
                     NotationRegionsBeingProcessedView {
                         id: processingView
+                        noteInputActive: notationView.noteInputActive
+                        onScoreFocusRequested: fakeNavCtrl.requestActive()
                         navigationSection: navSec
                         navigationOrder: notationView.navigationPanel.order + 1
                         notationViewRect: Qt.rect(notationView.x, notationView.y, notationView.width, notationView.height)

@@ -274,8 +274,28 @@ static bool checkStorage()
     return captureLinks(prefs, "A", chunks, active).isEmpty() && QFileInfo::exists(folder + "/1.wav");
 }
 
+static bool checkSavedRanges()
+{
+    const std::vector<std::pair<int, int>> sustained { { 0, 960 }, { 960, 1440 } };
+    const std::vector<std::pair<int, int>> delayed { { 240, 960 }, { 960, 1440 } };
+    return currentTakeRange(sustained, 0, 1440)
+           && !currentTakeRange(sustained, 240, 1440)
+           && !currentTakeRange(sustained, 0, 480)
+           && currentTakeRange(sustained, 960, 1440)
+           && !currentTakeRange(delayed, 0, 1440)
+           && !currentTakeRange(delayed, 240, 1680)
+           && currentTakeRange(delayed, 240, 1440)
+           && !currentTakeRange({}, 0, 1440)
+           && currentTakeRange({ { 0, 480 }, { 720, 960 } }, 0, 960)
+           && !currentTakeRange({ { 0, 480 }, { 240, 960 } }, 240, 960);
+}
+
 int main()
 {
+    if (!checkSavedRanges()) {
+        std::fprintf(stderr, "Saved range no longer follows note boundaries\n");
+        return 1;
+    }
     const std::vector<Note> notes { { 1, 2, 60 }, { 2, 3, 62 }, { 3, 5, 64 } };
     QJsonObject single {
         { "note_seq", "0 60 62 64 64 0" }, { "note_slur", "0 0 1 1 0 0" },

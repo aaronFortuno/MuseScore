@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <utility>
 #include <vector>
 
 // The prepared cache contains requests, not a manifest of currently playing WAVs.
@@ -23,6 +24,26 @@ struct Note {
     int pitch;
     bool breath = false;
 };
+
+// Saved ranges are historical. Only restore one as a render target if
+// both ends still delimit whole notes in this staff and voice. In particular,
+// a former rest may now be part of a sustained note (or vice versa).
+inline bool currentTakeRange(const std::vector<std::pair<int, int>>& notes, int from, int to)
+{
+    bool startsHere = false;
+    bool endsHere = false;
+    for (const auto& [start, end] : notes) {
+        if (end <= from || start >= to) {
+            continue;
+        }
+        if (start < from || end > to) {
+            return false;
+        }
+        startsHere |= start == from;
+        endsHere |= end == to;
+    }
+    return startsHere && endsHere;
+}
 
 struct Phrase {
     QString request;

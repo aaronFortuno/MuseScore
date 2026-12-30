@@ -1944,6 +1944,8 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         int selectionFrom = -1;
         int selectionTo = -1;
         bool partialNote = false;
+        std::vector<std::pair<int, int>> noteTicks;
+        noteTicks.reserve(pair.second.size());
         for (const auto& note : pair.second) {
             const int tick = play->secToTick(note.start);
             const int end = play->secToTick(note.end - 0.00001);
@@ -1951,6 +1953,7 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
                 flush();
                 continue;
             }
+            noteTicks.emplace_back(tick, end);
             if (tick < m_selectTo && end > m_selectFrom) {
                 if (tick < m_selectFrom || end > m_selectTo) {
                     partialNote = true;
@@ -1985,7 +1988,11 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
             const auto v = prefs.value(code).toStringList();
             if (v.size() == 5 && v[0] == instrument.partId.toQString() && v[1].toInt() == staff && v[2].toInt() == voice
                 && v[3].toInt() >= 0 && v[4].toInt() > v[3].toInt() && v[4].toInt() <= score->endTick().ticks()) {
-                addRange(v[3].toInt(), v[4].toInt());
+                // Do not put obsolete inserts into phrase packs or batch requests.
+                // Keep their keys and files intact so Undo can restore them.
+                if (cantai::currentTakeRange(noteTicks, v[3].toInt(), v[4].toInt())) {
+                    addRange(v[3].toInt(), v[4].toInt());
+                }
             }
         }
         // A measure selection can include rests around exactly the same notes as

@@ -96,6 +96,17 @@ Item {
 
     property bool review: false
     property bool scoreBatch: false
+    property bool noteInputActive: false
+    onNoteInputActiveChanged: {
+        if (!noteInputActive)
+            return
+        scoreBatch = false
+        notice.expanded = false
+        showList = false
+        showStorage = false
+        if (audioOpen)
+            dismiss()
+    }
 
     // Give overlapping voices (and alternate ranges on the same staff)
     // separate click targets. Keep the lanes stable as jobs enter the queue.
@@ -207,6 +218,7 @@ Item {
         return pieces.findIndex(p => p.row === chosen && onScreen(p.box))
     }
     readonly property var piece: pieces[pieceIndex] || null
+    signal scoreFocusRequested()
     signal moveRequested(real dx, real dy)
 
     function onScreen(box) {
@@ -299,11 +311,11 @@ Item {
             item.navigation.requestActive(true)
     }
 
-    // Mouse presses reset MuseScore navigation. Restore the batch control
-    // after dispatch so that the panel handles Escape after a score click.
+    // Keep notation shortcuts available while picking passages. The panel's
+    // Escape shortcut remains active until the user enters note input.
     function focusBatch() {
         if (scoreBatch)
-            focusControl(batchButton)
+            scoreFocusRequested()
     }
 
     function focusRow(row) {
@@ -456,10 +468,11 @@ Item {
                 root.dismiss()
         }
     }
-    readonly property bool hasOpenPanel: review && (scoreBatch || audioOpen || showList || showStorage || notice.expanded)
+    readonly property bool hasOpenPanel: review && !noteInputActive && (scoreBatch || audioOpen || showList || showStorage || notice.expanded)
+    readonly property bool batchEscape: visible && hasOpenPanel && scoreBatch
     Shortcut {
         sequence: "Escape"
-        enabled: root.visible && root.hasOpenPanel && !cantaiPanel.active
+        enabled: root.visible && root.hasOpenPanel && !root.batchEscape && !cantaiPanel.active
         onActivated: root.escapePanel()
     }
 
@@ -543,7 +556,7 @@ Item {
                 width: modelData.box.width
                 height: modelData.box.height
                 z: chosen ? 2 : 1
-                visible: !!entry && (root.scoreBatch || !entry.phrase || entry.phrase[0] === entry.code) && root.onScreen(modelData.box)
+                visible: !root.noteInputActive && !!entry && (root.scoreBatch || !entry.phrase || entry.phrase[0] === entry.code) && root.onScreen(modelData.box)
                 Rectangle {
                     id: batchTarget
                     objectName: "cantaiBatchTarget" + band.index
@@ -728,6 +741,7 @@ Item {
         CantaiButton {
             id: batchButton
             objectName: "cantaiScoreBatch"
+            enabled: !root.noteInputActive
             navigation.order: 4
             icon: IconCode.PLUS
             visible: root.review
@@ -1926,8 +1940,8 @@ Item {
                     border.color: sample.locked ? root.protectedColor : root.warningColor
                     toolTipTitle: qsTranslate("cantai", "Take %1").arg(num) + (warning ? " · " + warning : "")
                     navigation.accessible.name: toolTipTitle + (sample.starred ? ", " + qsTranslate("cantai", "Favorite") : "")
-                    toolTipDescription: (inScore ? (clipPanel.link.replace ? qsTranslate("cantai", "In score") + " · " : qsTranslate("cantai", "Manual mode") + " · ") : "")
-                          + (inScore && clipPanel.link.partial ? qsTranslate("cantai", "Only in gaps") + " · " : "")
+                    toolTipDescription: (inScore && clipPanel.link ? (clipPanel.link.replace ? qsTranslate("cantai", "In score") + " · " : qsTranslate("cantai", "Manual mode") + " · ") : "")
+                          + (inScore && clipPanel.link && clipPanel.link.partial ? qsTranslate("cantai", "Only in gaps") + " · " : "")
                           + (sample.noOoh ? qsTranslate("cantai", "Take without Ooh") : sample.take ? qsTranslate("cantai", "Individual take") : qsTranslate("cantai", "Candidate WAV"))
                           + (modelData.length > 1 ? " · " + qsTranslate("cantai", "Layers: %1").arg(modelData.length) : "")
                           + (sample.locked ? " · " + qsTranslate("cantai", "Protected") : "") + "\n"

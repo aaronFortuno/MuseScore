@@ -64,6 +64,7 @@ class AbstractNotationPaintView : public muse::uicomponents::QuickPaintedView, p
     Q_PROPERTY(QRectF viewport READ viewport_property NOTIFY viewportChanged)
 
     Q_PROPERTY(bool publishMode READ publishMode WRITE setPublishMode NOTIFY publishModeChanged)
+    Q_PROPERTY(bool noteInputActive READ isNoteEnterMode NOTIFY noteInputActiveChanged)
     Q_PROPERTY(bool automationMode READ automationMode NOTIFY automationModeChanged)
 
     Q_PROPERTY(bool isMainView READ isMainView WRITE setIsMainView NOTIFY isMainViewChanged)
@@ -180,6 +181,7 @@ signals:
     void matrixChanged();
     void viewportChanged();
     void publishModeChanged();
+    void noteInputActiveChanged();
     void automationModeChanged();
 
     void activeFocusRequested();
@@ -317,16 +319,6 @@ private:
 
     muse::RectF m_shadowNoteRect;
     muse::RectF m_previewMeasureRect;
-
-    struct PageCache {
-        const Page* page = nullptr;
-        std::optional<bool> adjustVerticallyDuringPlayback;
-
-        void clear()
-        {
-            *this = PageCache();
-        }
-    } mutable m_pageCache;
 
     QQuickItem* m_playbackCursorItem = nullptr;
 

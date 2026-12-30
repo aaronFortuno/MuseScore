@@ -23,7 +23,6 @@
 #pragma once
 
 #include "modularity/ioc.h"
-#include "async/asyncable.h"
 
 #include "notation/inotationconfiguration.h"
 #include "draw/types/geometry.h"
@@ -34,7 +33,7 @@
 class QColor;
 
 namespace mu::notation {
-class PlaybackCursor : public muse::Contextable, public muse::async::Asyncable
+class PlaybackCursor : public muse::Contextable
 {
     muse::GlobalInject<INotationConfiguration> configuration;
 
@@ -56,24 +55,6 @@ private:
     QColor color() const;
 
     muse::RectF resolveCursorRectByTick(int tick) const;
-
-    struct PlaybackCursorCache {
-        const engraving::System* system = nullptr;
-        const engraving::Measure* measure = nullptr;
-        const engraving::Segment* segment = nullptr;
-
-        engraving::Fraction segmentStartTick;
-        engraving::Fraction segmentEndTick;
-
-        double segmentStartX = 0.0;
-        double segmentEndX = 0.0;
-        double systemBottomY = 0.0;
-
-        void clear()
-        {
-            *this = PlaybackCursorCache();
-        }
-    } mutable m_cache;
 
     bool m_visible = false;
     muse::RectF m_rect;
