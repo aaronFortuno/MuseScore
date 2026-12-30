@@ -1059,5 +1059,37 @@
         <source>%1 with audio · %2 fragments with alternatives</source>
         <translation>%1 avec audio · %2 fragments avec variantes</translation>
     </message>
+    <message>
+        <source>Clean up</source>
+        <translation>Nettoyer</translation>
+    </message>
+    <message>
+        <source>Clean up inactive takes</source>
+        <translation>Nettoyer les prises inactives</translation>
+    </message>
+    <message>
+        <source>Review inactive audio in this score before moving it to the Recycle Bin.</source>
+        <translation>Vérifiez les prises inactives de cette partition avant de les placer dans la corbeille.</translation>
+    </message>
+    <message>
+        <source>Open the saved full score with active links and refresh. Shared or incomplete inventories cannot be cleaned.</source>
+        <translation>Ouvrez la partition complète enregistrée avec des liens actifs et actualisez. Le nettoyage est indisponible pour les inventaires partagés ou incomplets.</translation>
+    </message>
+    <message>
+        <source>No inactive takes can be removed.</source>
+        <translation>Aucune prise inactive ne peut être retirée.</translation>
+    </message>
+    <message>
+        <source>Active takes, favorites, protected or shared audio and saved links will be kept.</source>
+        <translation>Les prises actives, favorites, protégées, partagées ou liées à un enregistrement seront conservées.</translation>
+    </message>
+    <message>
+        <source>%1 takes have no direct replacement. Undoing edits may require new audio.</source>
+        <translation>Prises sans remplacement direct (%1). Si vous annulez des modifications, vous devrez peut-être régénérer l’audio.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
 </context>
 </TS>

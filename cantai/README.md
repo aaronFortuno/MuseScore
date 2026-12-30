@@ -1,6 +1,16 @@
-# MuseScore Studio Personal · Cantai 0.21.8 · Windows x64
+# MuseScore Studio Personal · Cantai 0.21.9 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.21.9
+
+Per fer neteja en acabar una obra, atura la reproducció i espera que acabi la cua. A la barra de Cantai, prem **Neteja**. Comprova l’obra, les preses, el nombre de WAV i l’espai que ocupen. Si hi estàs d’acord, prem **Mou a la Paperera**. Per triar les preses una per una continua disponible **Àudio**.
+
+La neteja ràpida inclou les versions inactives verificades de la partitura general oberta. També pot incloure frases que han canviat de límits. La confirmació indica quantes preses no tenen substituta directa. Si més endavant tornes a una versió anterior de la partitura pot caldre generar l’àudio de nou.
+
+El gestor conserva totes les capes d’una presa activa i respecta les preferides, proteccions, tries explícites, instantànies i referències compartides. Necessita una partitura desada amb vincles actius i identificació inequívoca. Les dades incompletes o sense procedència verificable i la memòria cau general queden fora de la selecció. Es comprova que la reproducció prevista continuï igual abans de retirar cap fitxer.
+
+La Paperera de Windows ocupa espai fins que la buides. Si s’interromp el procés, comprova el recompte de WAV traslladats i actualitza l’inventari. El registre de peticions es conserva.
 
 ## Canvis de la 0.21.8
 

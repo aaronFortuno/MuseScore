@@ -81,7 +81,7 @@ Item {
             const hit = item => item && item.visible && item.contains(item.mapFromItem(null, scenePos.x, scenePos.y))
             if (notice.expanded && !hit(notice))
                 notice.expanded = false
-            if (root.showStorage && !hit(storage) && !hit(storageButton))
+            if (root.showStorage && !hit(storage) && !hit(storageButton) && !hit(cleanupButton))
                 root.showStorage = false
             if (root.showList) {
                 if (hit(panel) || hit(listButton) || hit(selectionButton))
@@ -692,7 +692,7 @@ Item {
 
     Row {
         id: buttons
-        readonly property bool compact: root.width < 300 + 32 * ui.theme.bodyFont.pixelSize
+        readonly property bool compact: root.width < 380 + 32 * ui.theme.bodyFont.pixelSize
         anchors.right: parent.right
         anchors.rightMargin: 16
         y: 12
@@ -787,20 +787,50 @@ Item {
             text: buttons.compact ? "" : qsTranslate("cantai", "Audio")
             icon: IconCode.WAVEFORM
             toolTipTitle: qsTranslate("cantai", "Review takes for this score")
-            accentButton: root.showStorage
+            accentButton: root.showStorage && !storage.quick
             visible: root.review
             onClicked: function(mouse) {
                 root.dismiss()
                 root.showList = false
                 regionsModel.clearMessage()
                 root.scoreBatch = false
+                if (storage.quick) {
+                    storage.quick = false
+                    return
+                }
                 root.showStorage = !root.showStorage
                 if (!mouse && root.showStorage)
                     Qt.callLater(root.focusControl, storageClose)
             }
         }
         CantaiButton {
+            id: cleanupButton
+            objectName: "cantaiCleanup"
             navigation.order: 7
+            icon: IconCode.DELETE_TANK
+            text: buttons.compact ? "" : qsTranslate("cantai", "Clean up")
+            toolTipTitle: qsTranslate("cantai", "Clean up inactive takes")
+            toolTipDescription: qsTranslate("cantai", "Review inactive audio in this score before moving it to the Recycle Bin.")
+            visible: root.review
+            enabled: !regionsModel.storageBusy
+            accentButton: root.showStorage && storage.quick
+            onClicked: function(mouse) {
+                const open = !root.showStorage || !storage.quick
+                root.showStorage = false
+                if (!open)
+                    return
+                root.dismiss()
+                root.showList = false
+                notice.expanded = false
+                root.scoreBatch = false
+                storage.quick = true
+                root.showStorage = true
+                if (!mouse)
+                    Qt.callLater(root.focusControl, storageClose)
+            }
+        }
+        CantaiButton {
+            navigation.order: 8
             icon: IconCode.AUDIO
             toolTipTitle: "Cantai"
             toolTipDescription: qsTranslate("cantai", "Show or hide controls. The count shows how many fragments have linked audio.")
@@ -977,10 +1007,14 @@ Item {
         anchors.right: buttons.right
         y: buttons.y + buttons.height + 6
         width: Math.min(405, Math.max(0, root.width - 32))
-        height: Math.max(0, Math.min(root.height - y - 16, 580, historyOpen ? 480 : 204 + Math.max(94, takesView.contentHeight)))
+        height: Math.max(0, Math.min(root.height - y - 16, 580, quick ? Math.max(175, 111 + cleanupText.implicitHeight) : historyOpen ? 480 : 204 + Math.max(94, takesView.contentHeight)))
 
         clip: true
         property var selected: []
+        property bool quick: false
+        readonly property var inactive: quick && history.cleanupReady ? rows.filter(r => r.inactive) : []
+        readonly property int withoutBackup: inactive.filter(r => !r.replacement).length
+        readonly property bool canPurge: quick && !busy && !regionsModel.storageStatus && inactive.length > 0
         property bool confirming: false
         property bool candidatesOnly: false
         property bool historyOpen: false
@@ -1012,6 +1046,8 @@ Item {
             reset()
             if (visible)
                 regionsModel.inspectStorage()
+            else
+                quick = false
         }
         Connections {
             target: regionsModel
@@ -1031,7 +1067,8 @@ Item {
             height: 28
             width: parent.width - 155
             font: ui.theme.largeBodyBoldFont
-            text: storage.diskOpen ? qsTranslate("cantai", "Local audio")
+            text: storage.quick ? qsTranslate("cantai", "Clean up inactive takes")
+                : storage.diskOpen ? qsTranslate("cantai", "Local audio")
                 : storage.historyOpen ? qsTranslate("cantai", "Scores and links") : storage.confirming ? qsTranslate("cantai", "Review selection") : qsTranslate("cantai", "Takes in this score")
         }
         Row {
@@ -1041,7 +1078,7 @@ Item {
             spacing: 6
             CantaiButton {
                 navigation.order: cantaiPanel.contentOrder
-                visible: !storage.confirming
+                visible: !storage.confirming && !storage.canPurge
                 text: qsTranslate("cantai", "Refresh")
                 enabled: !storage.busy
 
@@ -1059,9 +1096,93 @@ Item {
                 }
             }
         }
+        QQC.ScrollView {
+            id: cleanupScroll
+            x: 14
+            y: 49
+            width: parent.width - 28
+            height: Math.max(0, parent.height - y - 53)
+            visible: storage.quick
+            clip: true
+            contentWidth: availableWidth
+            contentHeight: cleanupText.implicitHeight
+            QQC.ScrollBar.vertical: StyledScrollBar { policy: QQC.ScrollBar.AsNeeded }
+            Column {
+                id: cleanupText
+                width: cleanupScroll.availableWidth - 10
+                spacing: 10
+                LabelText {
+                    visible: !!text
+                    width: parent.width
+                    font: ui.theme.bodyBoldFont
+                    elide: Text.ElideRight
+                    text: (Array.from(storage.history.scores || []).find(s => s.current) || {}).name || ""
+                }
+                LabelText {
+                    objectName: "cantaiCleanupSummary"
+                    width: parent.width
+                    font: ui.theme.bodyBoldFont
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                    text: regionsModel.storageStatus || (!storage.history.cleanupReady
+                          ? qsTranslate("cantai", "Open the saved full score with active links and refresh. Shared or incomplete inventories cannot be cleaned.")
+                          : storage.inactive.length ? storage.summary(storage.inactive)
+                          : qsTranslate("cantai", "No inactive takes can be removed."))
+                }
+                LabelText {
+                    visible: storage.canPurge
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                    text: qsTranslate("cantai", "Active takes, favorites, protected or shared audio and saved links will be kept.")
+                }
+                LabelText {
+                    visible: storage.canPurge && storage.withoutBackup > 0
+                    width: parent.width
+                    color: root.warningColor
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                    text: qsTranslate("cantai", "%1 takes have no direct replacement. Undoing edits may require new audio.").arg(storage.withoutBackup)
+                }
+                LabelText {
+                    visible: storage.canPurge
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                    text: qsTranslate("cantai", "Empty the Windows Recycle Bin to free up disk space.")
+                }
+            }
+        }
+        Row {
+            visible: storage.quick
+            anchors.right: parent.right
+            anchors.rightMargin: 12
+            y: parent.height - 41
+            spacing: 8
+            CantaiButton {
+                navigation.order: cantaiPanel.contentOrder + 2
+                text: storage.canPurge ? qsTranslate("cantai", "Cancel") : qsTranslate("cantai", "Close")
+                onClicked: root.showStorage = false
+            }
+            CantaiButton {
+                objectName: "cantaiConfirmCleanup"
+                navigation.order: cantaiPanel.contentOrder + 3
+                visible: storage.canPurge
+                icon: IconCode.DELETE_TANK
+                iconColor: root.destructiveColor
+                text: qsTranslate("cantai", "Move to Recycle Bin")
+                onClicked: {
+                    if (!storage.canPurge)
+                        return
+                    const ids = storage.inactive.map(row => row.take)
+                    storage.quick = false
+                    regionsModel.trashInactive(ids)
+                }
+            }
+        }
         Item {
             anchors.fill: parent
-            visible: !storage.historyOpen
+            visible: !storage.historyOpen && !storage.quick
             LabelText {
                 x: 14
                 y: 44
@@ -1264,7 +1385,7 @@ Item {
             navigation.order: storage.footerOrder + 3
             x: 12
             y: parent.height - 40
-            visible: !storage.confirming && !storage.action
+            visible: !storage.confirming && !storage.action && !storage.quick
             text: storage.historyOpen ? qsTranslate("cantai", "Back") : qsTranslate("cantai", "Links")
             onClicked: {
                 storage.reset()
@@ -1278,7 +1399,7 @@ Item {
             anchors.left: storageLinks.right
             anchors.leftMargin: 6
             y: parent.height - 40
-            visible: !storage.historyOpen && !storage.confirming && !storage.chosen.length
+            visible: !storage.historyOpen && !storage.confirming && !storage.chosen.length && !storage.quick
             enabled: !storage.busy && !!storage.history.disk
             text: qsTranslate("cantai", "Disk")
             onClicked: {

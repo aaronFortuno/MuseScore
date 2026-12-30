@@ -338,8 +338,23 @@ inline QVariantList storageFiles(const QString& take, const QString& chunks, boo
     if (ok) {
         const auto inv = readPrepared(dir.absoluteFilePath("../prepared"));
         const auto waves = isolatedWaves({ take }, chunks);
-        if (!inv.skipped && inv.phrases.size() == 1 && waves.size() == size_t(files.size())) {
+        if (!inv.skipped && !inv.phrases.empty() && waves.size() == size_t(files.size())) {
             verified = completeOutput(inv, waves);
+        }
+    }
+    return result;
+}
+
+inline QStringList inactiveTakeIds(const StorageReport& report)
+{
+    QStringList result;
+    if (!report.valid || !report.unique || report.disk.value("partial", true).toBool()) {
+        return result;
+    }
+    for (const auto& value : report.rows) {
+        const auto row = value.toMap();
+        if (row.value("inactive").toBool()) {
+            result.append(row.value("take").toString());
         }
     }
     return result;
@@ -368,6 +383,9 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
     QSet<QString> kept, choices, stars;
     for (const auto& link : assignments) {
         kept.insert(link.toMap().value("id").toString().section('-', 0, 0));
+        for (const auto& part : link.toMap().value("parts").toStringList()) {
+            kept.insert(part.section('-', 0, 0));
+        }
     }
     for (auto it = prefs.cbegin(); it != prefs.cend(); ++it) {
         const auto& key = it.key();
@@ -389,9 +407,11 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
         }
     }
     QMap<QString, QVariantMap> labels;
+    QSet<QString> parts;
     QStringList codes;
     for (const auto& value : fragments) {
         const auto row = value.toMap();
+        parts.insert(row.value("partId").toString());
         const auto code = row.value("code").toString();
         if (byCode.contains(code)) {
             labels[code] = row;
@@ -448,12 +468,20 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
             if (reasons.isEmpty() && index.retained.contains(take)) {
                 reasons << QCoreApplication::translate("cantai", "Snapshot");
             }
+            // A previous range can disappear after editing. Only the explicit
+            // whole-score action can release it, with positive ownership and
+            // a known Cantai part. The per-fragment review still needs a backup.
+            const auto range = prefs.value("ranges/" + eid + "/" + code).toStringList();
+            const bool inactive = verified && reasons.isEmpty() && !assignments.isEmpty()
+                                  && index.exclusive(eid, code, take) && range.size() == 5
+                                  && !range.first().isEmpty() && parts.contains(range.first())
+                                  && !prefs.value("content/" + take).toString().isEmpty();
             if (!verified || label.isEmpty()) {
                 reasons << QCoreApplication::translate("cantai", "Unverified");
             }
             const auto title = label.isEmpty() ? QCoreApplication::translate("cantai", "Fragment not found")
                 : label.value("name").toString().simplified() + " · V" + label.value("voice").toString() + " · " + label.value("span").toString();
-            rows.append(QVariantMap{ { "code", code }, { "take", take }, { "title", title }, { "files", files },
+            rows.append(QVariantMap{ { "inactive", inactive }, { "code", code }, { "take", take }, { "title", title }, { "files", files },
                                      { "bytes", bytes }, { "reason", reasons.join(" · ") },
                                      { "date", QDateTime::fromMSecsSinceEpoch(latest).toString("dd/MM/yy HH:mm") },
                                      { "stale", outdated.contains(take) }, { "noOoh", prefs.value("noOoh/" + take).toBool() } });
@@ -463,6 +491,7 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
             if (row["reason"].toString().isEmpty() && (!hasBackup || !takes.contains(current))) {
                 row["reason"] = QCoreApplication::translate("cantai", "No linked replacement");
             }
+            row["replacement"] = hasBackup && takes.contains(current);
             report.rows.append(row);
         }
     }

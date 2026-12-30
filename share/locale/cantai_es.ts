@@ -1059,5 +1059,37 @@
         <source>%1 with audio · %2 fragments with alternatives</source>
         <translation>%1 con audio · %2 fragmentos con alternativas</translation>
     </message>
+    <message>
+        <source>Clean up</source>
+        <translation>Limpiar</translation>
+    </message>
+    <message>
+        <source>Clean up inactive takes</source>
+        <translation>Limpiar tomas inactivas</translation>
+    </message>
+    <message>
+        <source>Review inactive audio in this score before moving it to the Recycle Bin.</source>
+        <translation>Revisa las tomas inactivas de esta partitura antes de moverlas a la Papelera.</translation>
+    </message>
+    <message>
+        <source>Open the saved full score with active links and refresh. Shared or incomplete inventories cannot be cleaned.</source>
+        <translation>Abre la partitura general guardada con enlaces activos y actualiza. No se pueden limpiar inventarios compartidos o incompletos.</translation>
+    </message>
+    <message>
+        <source>No inactive takes can be removed.</source>
+        <translation>No hay tomas inactivas que se puedan retirar.</translation>
+    </message>
+    <message>
+        <source>Active takes, favorites, protected or shared audio and saved links will be kept.</source>
+        <translation>Se conservarán las tomas activas, favoritas, protegidas, compartidas y las que tengan enlaces guardados.</translation>
+    </message>
+    <message>
+        <source>%1 takes have no direct replacement. Undoing edits may require new audio.</source>
+        <translation>Tomas sin sustituta directa (%1). Si deshaces cambios, quizá tengas que regenerar el audio.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
 </context>
 </TS>

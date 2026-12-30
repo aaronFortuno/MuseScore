@@ -8,6 +8,10 @@ The reverse lookup separates registered requests, retained takes without a known
 
 ## Registered scores and link snapshots
 
+The 0.21.9 toolbar cleanup is scoped to the saved full score. It uses positive ownership in this local profile, including a recorded range for a known Cantai part and a content signature. It never uses the reverse lookup's list of unreferenced folders. A missing fragment label alone does not establish ownership. Active takes, all playing parts, explicit choices, snapshots, favorites, protected and shared requests are excluded. The separate selective review still requires a verified linked replacement.
+
+Confirmation submits the exact list for a fresh scan. The planner simulates the missing files while preserving the original request order. The active assignments, clip boundaries, layer signatures and immutable audio must match. A changed inventory, choice or file can stop the run. Each take is checked again before recycling its WAVs. The operation yields between takes and is not atomic. A file already recycled remains in the Windows Recycle Bin if a later step fails. References to unknown copies or other profiles remain outside this model.
+
 A saved score with Cantai fragments adds a local display name under `documents/<score>/<path digest>`. The digest identifies a canonical Windows path within this profile. A move can therefore look like a copy. Multiple paths under one score ID block snapshot changes and removal. Scores never opened in this version may only have an ID. Unregistered documents cannot be discovered this way.
 
 The inventory counts distinct fragment codes and request IDs per cache namespace. Requests may be unfinished or missing audio. Shared counts include multiple fragment owners and ambiguous document paths. The current score’s take list checks the actual files. Neither view identifies global orphans.

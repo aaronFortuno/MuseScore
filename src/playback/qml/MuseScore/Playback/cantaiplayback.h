@@ -228,8 +228,32 @@ inline TakeResult matchingTake(const Target& t, const QString& take, const QStri
     return result;
 }
 
+// The dry run must preserve the actual playback windows, including split
+// clips and overlapping selections. An ID match alone is insufficient.
+inline bool samePlayback(const local::Plan& current, const local::Plan& proposed)
+{
+    if (current.size() != proposed.size()) {
+        return false;
+    }
+    for (const auto& [layer, lane] : current) {
+        const auto it = proposed.find(layer);
+        if (it == proposed.end() || it->second.signature != lane.signature || it->second.clips.size() != lane.clips.size()) {
+            return false;
+        }
+        for (size_t i = 0; i < lane.clips.size(); ++i) {
+            const auto& a = lane.clips[i];
+            const auto& b = it->second.clips[i];
+            if (a.id != b.id || a.code != b.code || a.start != b.start || a.end != b.end || a.fileStart != b.fileStart
+                || a.replace != b.replace || a.mono != b.mono || !a.pcm || a.pcm != b.pcm) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const std::atomic_bool& cancelled,
-                        const AudioCache* previous = nullptr)
+                        const AudioCache* previous = nullptr, const QSet<QString>& omitted = {})
 {
     Prepared out;
     // Load only one WAV per interval. Favour explicit assignments, then
@@ -271,6 +295,9 @@ inline Prepared prepare(const Inventory& inv, std::vector<Target> targets, const
         for (const auto& take : t.takes) {
             if (cancelled.load()) {
                 return {};
+            }
+            if (omitted.contains(take)) {
+                continue;
             }
             const auto result = matchingTake(t, take, inv.chunksPath);
             const auto& waves = result.waves;

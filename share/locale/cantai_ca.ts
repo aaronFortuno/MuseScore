@@ -1059,5 +1059,37 @@
         <source>%1 with audio · %2 fragments with alternatives</source>
         <translation>%1 amb àudio · %2 fragments amb alternatives</translation>
     </message>
+    <message>
+        <source>Clean up</source>
+        <translation>Neteja</translation>
+    </message>
+    <message>
+        <source>Clean up inactive takes</source>
+        <translation>Neteja de preses inactives</translation>
+    </message>
+    <message>
+        <source>Review inactive audio in this score before moving it to the Recycle Bin.</source>
+        <translation>Revisa les preses inactives d’aquesta partitura abans de moure-les a la Paperera.</translation>
+    </message>
+    <message>
+        <source>Open the saved full score with active links and refresh. Shared or incomplete inventories cannot be cleaned.</source>
+        <translation>Obre la partitura general desada amb vincles actius i actualitza. No es poden netejar inventaris compartits o incomplets.</translation>
+    </message>
+    <message>
+        <source>No inactive takes can be removed.</source>
+        <translation>No hi ha preses inactives que es puguin retirar.</translation>
+    </message>
+    <message>
+        <source>Active takes, favorites, protected or shared audio and saved links will be kept.</source>
+        <translation>Es conservaran les preses actives, les preferides, les protegides, les compartides i les que tinguin vincles desats.</translation>
+    </message>
+    <message>
+        <source>%1 takes have no direct replacement. Undoing edits may require new audio.</source>
+        <translation>Preses sense substituta directa (%1). Si desfàs canvis, potser hauràs de regenerar l’àudio.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel·la</translation>
+    </message>
 </context>
 </TS>

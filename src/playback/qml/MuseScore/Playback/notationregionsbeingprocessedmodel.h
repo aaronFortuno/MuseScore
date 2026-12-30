@@ -119,6 +119,7 @@ public:
     Q_INVOKABLE void changeSnapshot(const QString& action, const QString& key);
     QVariantMap linkHistory() const;
     Q_INVOKABLE void trashTakes(const QStringList& ids);
+    Q_INVOKABLE void trashInactive(const QStringList& ids);
     QVariantList storageRows() const;
     bool storageBusy() const { return m_storageBusy; }
     QString storageStatus() const { return m_storageStatus; }
@@ -252,8 +253,9 @@ private:
     std::shared_ptr<const std::vector<cantai::Target>> m_linkTargets;
     void invalidateStorage();
     bool canCleanStorage() const;
-    void scanStorage(const QStringList& ids, const QString& result = {});
-    void moveTakes(QStringList ids, int moved, int revision);
+    bool hasCleanupPlan() const;
+    void scanStorage(const QStringList& ids, const QString& result = {}, bool inactive = false);
+    void moveTakes(QStringList ids, int moved, int revision, bool inactive);
     enum class ClipState { Idle, Scanning, Error };
     ClipState m_clipState = ClipState::Idle;
     QString m_clipStatus;

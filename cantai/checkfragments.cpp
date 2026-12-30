@@ -412,6 +412,78 @@ static bool checkDiskInventory()
            && QFileInfo(folder(unknown) + "/1.wav").size() == 40;
 }
 
+static bool checkInactiveTakes()
+{
+    QTemporaryDir root;
+    if (!root.isValid()) {
+        return false;
+    }
+    const auto settings = root.filePath("local.ini");
+    const auto chunks = root.filePath("A/render_cache/chunks");
+    const QString live = "CMaaaaaaaaaaaaaaaaaaaa", alt = "CMbbbbbbbbbbbbbbbbbbbb";
+    const QString old = "CMcccccccccccccccccccc", foreign = "CMdddddddddddddddddddd";
+    const QStringList range { "1", "0", "0", "0", "480" };
+    const QVariantList fragments { QVariantMap{ { "code", "F1" }, { "partId", "1" } } };
+    const QVariantMap active { { "F1", QVariantMap{ { "id", live + "-1" } } } };
+    QSettings prefs(settings, QSettings::IniFormat);
+    prefs.setValue("documents/A/doc", "Score");
+    prefs.setValue("takes/A/F1", QStringList{ live, alt, foreign });
+    prefs.setValue("takes/A/old", QStringList{ old });
+    prefs.setValue("takes/B/F2", QStringList{ foreign });
+    prefs.setValue("ranges/A/F1", range);
+    prefs.setValue("ranges/A/old", range);
+    const int size = 104 * 512 * 4;
+    auto bytes = QByteArray::fromHex("524946460000000057415645666d7420100000000100020044ac000010b10200040010006461746100000000");
+    qToLittleEndian<quint32>(size + 60, bytes.data() + 4);
+    qToLittleEndian<quint32>(size, bytes.data() + 40);
+    bytes += QByteArray(size, 0);
+    bytes += QByteArray::fromHex("444d50530100100000000000000000000000000000000000");
+    qToLittleEndian<double>(-0.1, bytes.data() + size + 52);
+    for (const auto& take : { live, alt, old, foreign }) {
+        prefs.setValue("content/" + take, "original");
+        const auto folder = takePath(take, chunks);
+        const auto prepared = QDir::cleanPath(folder + "/../prepared");
+        QFile json(prepared + "/1.json"), wav(folder + "/1.wav");
+        if (!QDir().mkpath(prepared) || !QDir().mkpath(folder) || !wav.open(QIODevice::WriteOnly)
+            || wav.write(bytes) != bytes.size() || !json.open(QIODevice::WriteOnly)) {
+            return false;
+        }
+        json.write(R"({"response":[{"segment":{"note_seq":"0 60 0","note_dur":"0.1 1 0.1","offset":1,"duration":1.2,"pst":-0.1}}]})");
+    }
+    auto review = [&](const QVariantMap& links) {
+        prefs.sync();
+        return inactiveTakeIds(storageReport(settings, "A", chunks, fragments, links, {}, "doc"));
+    };
+    if (review(active) != QStringList{ alt, old } || !review({}).isEmpty()) {
+        return false;
+    }
+    QVariantMap split = active;
+    split["F1"] = QVariantMap{ { "id", live + "-1" }, { "parts", QStringList{ live + "-1", alt + "-1" } } };
+    if (review(split) != QStringList{ old }) {
+        return false;
+    }
+    prefs.setValue("protected/" + old, true);
+    for (const auto& key : { "protected/" + alt, "A/" + alt + "-1_5_123" }) {
+        prefs.setValue(key, true);
+        if (!review(active).isEmpty()) {
+            return false;
+        }
+        prefs.remove(key);
+    }
+    prefs.setValue("play/A/F1", alt + "-1/123");
+    if (!review(active).isEmpty()) {
+        return false;
+    }
+    prefs.remove("play/A/F1");
+    prefs.setValue("documents/A/copy", "Copy");
+    if (!review(active).isEmpty()) {
+        return false;
+    }
+    prefs.remove("documents/A/copy");
+    QFile truncated(takePath(alt, chunks) + "/1.wav");
+    return truncated.resize(44) && review(active).isEmpty();
+}
+
 static bool checkSavedRanges()
 {
     const std::vector<std::pair<int, int>> sustained { { 0, 960 }, { 960, 1440 } };
@@ -430,6 +502,10 @@ static bool checkSavedRanges()
 
 int main()
 {
+    if (!checkInactiveTakes()) {
+        std::fprintf(stderr, "Unsafe or incomplete inactive take selection\n");
+        return 1;
+    }
     if (!checkDiskInventory()) {
         std::fprintf(stderr, "Disk inventory lost an owner or double-counted WAV files\n");
         return 1;

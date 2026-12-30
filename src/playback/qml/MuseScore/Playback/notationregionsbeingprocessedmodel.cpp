@@ -585,6 +585,7 @@ QVariantMap NotationRegionsBeingProcessedModel::linkHistory() const
     }
     return { { "scores", m_storage->scores }, { "entries", m_storage->history },
              { "disk", m_storage->disk },
+             { "cleanupReady", hasCleanupPlan() },
              { "unique", m_storage->unique }, { "count", m_storage->links.size() } };
 }
 
@@ -775,7 +776,33 @@ void NotationRegionsBeingProcessedModel::trashTakes(const QStringList& ids)
     scanStorage(ids);
 }
 
-void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, const QString& result)
+bool NotationRegionsBeingProcessedModel::hasCleanupPlan() const
+{
+    const auto master = projectSession()->masterNotation();
+    return master && master->notation() && master->notation() == projectSession()->currentNotation()
+           && !m_assignments.isEmpty() && m_planLifetime && m_linkTargets && m_cancelPlan && !m_cancelPlan->load()
+           && m_storage && m_storage->unique && !m_storage->disk.value("partial", true).toBool();
+}
+
+void NotationRegionsBeingProcessedModel::trashInactive(const QStringList& ids)
+{
+    if (ids.isEmpty() || m_storageBusy) {
+        return;
+    }
+    if (!canCleanStorage()) {
+        m_storageStatus = QCoreApplication::translate("cantai", "Stop playback, wait for the queue to finish and refresh.");
+        emit storageChanged();
+        return;
+    }
+    if (!hasCleanupPlan() || ids != cantai::inactiveTakeIds(*m_storage)) {
+        invalidateStorage();
+        return;
+    }
+    stopClip();
+    scanStorage(ids, {}, true);
+}
+
+void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, const QString& result, bool inactive)
 {
     const auto eid = cacheId();
     if (!m_inventory || eid.isEmpty() || m_scanning || m_preparing || rendering() || !m_tracksBeingProcessed.empty()) {
@@ -795,7 +822,7 @@ void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, con
     emit storageChanged();
     using Scan = QFutureWatcher<cantai::StorageReport>;
     auto* watcher = new Scan(this);
-    connect(watcher, &Scan::finished, this, [this, watcher, revision, ids, result]() {
+    connect(watcher, &Scan::finished, this, [this, watcher, revision, ids, result, inactive]() {
         watcher->deleteLater();
         if (revision != m_storageRevision) {
             return;
@@ -806,11 +833,12 @@ void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, con
             return;
         }
         if (!ids.isEmpty()) {
-            if (!canCleanStorage() || report.rows != m_storage->rows || report.preferences != m_storage->preferences) {
+            if (!canCleanStorage() || (inactive && !hasCleanupPlan())
+                || report.rows != m_storage->rows || report.preferences != m_storage->preferences) {
                 invalidateStorage();
                 return;
             }
-            moveTakes(ids, 0, revision);
+            moveTakes(ids, 0, revision, inactive);
             return;
         }
         m_storage = std::make_shared<cantai::StorageReport>(report);
@@ -819,14 +847,28 @@ void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, con
         emit storageChanged();
     });
     watcher->setFuture(QtConcurrent::run([eid, chunks = m_inventory->chunksPath, path = favouritesPath(),
-                                          fragments = m_fragments, links = m_assignments, stale = m_outdated, document = m_storageDocument]() {
-        return cantai::storageReport(path, eid, chunks, fragments, links, stale, document);
+                                          fragments = m_fragments, links = m_assignments, stale = m_outdated, document = m_storageDocument,
+                                          inactive, ids, source = m_linkTargets, cancel = m_cancelPlan, inventory = m_inventory,
+                                          audio = m_audioCache, current = m_planLifetime]() {
+        auto report = cantai::storageReport(path, eid, chunks, fragments, links, stale, document);
+        if (inactive) {
+            if (!source || !current || !cancel || cancel->load() || ids != cantai::inactiveTakeIds(report)) {
+                return cantai::StorageReport{};
+            }
+            const QSet<QString> omitted(ids.cbegin(), ids.cend());
+            const auto after = cantai::prepare(*inventory, *source, *cancel, audio.get(), omitted);
+            const auto plan = std::static_pointer_cast<const cantai::local::Plan>(current);
+            if (cancel->load() || after.active != links || !cantai::samePlayback(*plan, *after.plan)) {
+                return cantai::StorageReport{};
+            }
+        }
+        return report;
     }));
 }
 
 // Yield between takes. Recheck both the selected files and the surviving
 // linked take, so a change after confirmation can only stop the operation.
-void NotationRegionsBeingProcessedModel::moveTakes(QStringList ids, int moved, int revision)
+void NotationRegionsBeingProcessedModel::moveTakes(QStringList ids, int moved, int revision, bool inactive)
 {
     if (revision != m_storageRevision) {
         return;
@@ -852,8 +894,10 @@ void NotationRegionsBeingProcessedModel::moveTakes(QStringList ids, int moved, i
         selected = check(take);
         const auto link = m_assignments.value(selected["code"].toString()).toMap();
         const auto kept = link.value("id").toString().section('-', 0, 0);
-        ok = selected.contains("files") && selected["reason"].toString().isEmpty()
-             && kept != take && !check(kept).isEmpty();
+        const bool eligible = inactive ? hasCleanupPlan() && selected.value("inactive").toBool()
+                                      : selected["reason"].toString().isEmpty();
+        const bool needsBackup = !inactive || selected.value("replacement").toBool();
+        ok = selected.contains("files") && eligible && kept != take && (!needsBackup || !check(kept).isEmpty());
     }
     if (ok) {
         const auto files = selected["files"].toList();
@@ -871,7 +915,7 @@ void NotationRegionsBeingProcessedModel::moveTakes(QStringList ids, int moved, i
     if (ok && !ids.isEmpty()) {
         m_storageStatus = QCoreApplication::translate("cantai", "WAVs moved to Recycle Bin: %1. Takes remaining: %2.").arg(moved).arg(ids.size());
         emit storageChanged();
-        QTimer::singleShot(0, this, [this, ids, moved, revision]() { moveTakes(ids, moved, revision); });
+        QTimer::singleShot(0, this, [this, ids, moved, revision, inactive]() { moveTakes(ids, moved, revision, inactive); });
         return;
     }
     invalidateStorage();
@@ -2126,7 +2170,7 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         m_locations.push_back({ track, from, to, localStaff, voice });
         m_fragments.push_back(QVariantMap{
             { "code", QString::fromLatin1(code) }, { "span", span }, { "name", name },
-            { "syllables", words },
+            { "partId", track.partId.toQString() }, { "syllables", words },
             { "inSelection", inSelection }, { "staff", staff + 1 }, { "rangeIssue", issue },
             { "previewOnly", !issue.isEmpty() && takes.empty() && pair.second.empty() }, { "row", int(m_fragments.size()) },
             { "ooh", hasOoh }, { "unlinked", pair.second.isEmpty() }, { "isolated", !takes.empty() }, { "hasChoice", !choice.isEmpty() },
