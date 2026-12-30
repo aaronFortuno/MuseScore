@@ -120,6 +120,7 @@ public:
     QVariantMap linkHistory() const;
     Q_INVOKABLE void trashTakes(const QStringList& ids);
     Q_INVOKABLE void trashInactive(const QStringList& ids);
+    Q_INVOKABLE void trashOrphans(const QStringList& ids);
     QVariantList storageRows() const;
     bool storageBusy() const { return m_storageBusy; }
     QString storageStatus() const { return m_storageStatus; }
@@ -255,8 +256,9 @@ private:
     void invalidateStorage();
     bool canCleanStorage() const;
     bool hasCleanupPlan() const;
-    void scanStorage(const QStringList& ids, const QString& result = {}, bool inactive = false);
-    void moveTakes(QStringList ids, int moved, int revision, bool inactive);
+    enum class Cleanup { Alternatives, Inactive, Orphans };
+    void scanStorage(const QStringList& ids, const QString& result = {}, Cleanup mode = Cleanup::Alternatives);
+    void moveTakes(QStringList ids, int moved, int revision, Cleanup mode);
     enum class ClipState { Idle, Scanning, Error };
     ClipState m_clipState = ClipState::Idle;
     QString m_clipStatus;

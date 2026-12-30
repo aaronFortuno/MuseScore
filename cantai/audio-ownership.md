@@ -1,6 +1,6 @@
 # Local Cantai audio ownership
 
-Version 0.22.0 records local ownership observations in SQLite on Windows. The Disk view is read-only. Global removal is unavailable.
+Version 0.22.1 adds a separate review and Recycle Bin command for verified lost references in the local Windows profile. Unattributed WAVs and the general cache remain read-only.
 
 The Disk view scans immediate cache namespaces under the current MuseSampler cache, counting each render_cache/chunks directory once. Sizes are logical WAV bytes. Shared files appear in each owning score's totals. The global count does not sum those totals. Multiple versions count only distinct isolated takes with WAV files and a single fragment owner. They may include older revisions.
 
@@ -37,11 +37,17 @@ The existing bulk review checks other registered references, explicit choices, p
 
 ## Local inventory in 0.22.0
 
-The Windows build uses the system SQLite library. The database `cantai-inventory.sqlite3` lives alongside the INI. A completed scan records the generation, observation time, document path digests, score and fragment identifiers, isolated take IDs, retention state and relative WAV names with sizes and modification times. It stores no lyrics, audio, document titles or absolute score paths. The view looks up names in the current profile.
+The Windows build uses the system SQLite library. The database `cantai-inventory.sqlite3` lives alongside the INI. A completed scan records the generation, observation time, document path digests, score and fragment identifiers, isolated take IDs, retention state and relative WAV names with sizes and modification times. The additive origins table stores local display titles, staff and voice numbers and the last known measure span where available. It stores no lyrics, audio or absolute score paths. Older scans can fall back to a fragment code and score ID.
 
 The first scan establishes a baseline. Each later scan updates last-seen markers and preserves earlier owners. A missing INI key cannot erase those owners. Deleting the database loses this evidence. Opening a registered score, completing queue work and inspecting storage can refresh the inventory. File enumeration and writes run off the audio thread. The scanner rechecks preferences and isolated WAV metadata before committing. A failure rolls back the transaction and blocks batch cleanup. The single-file command also checks for conflicting historical owners.
 
 A lost link becomes a review candidate only when no registered owner or retention remains, the prior ownership evidence includes a known document, range and content signature, and the WAV set passes checks against the stored metadata. A changed file or ambiguous document can prevent classification. A metadata match cannot prove byte identity. Even an apparently orphaned take may belong to another profile. The shared or historical group overlaps the registered total.
+
+## Reviewing lost links in 0.22.1
+
+The command accepts only IDs from the current verified orphan set. Every historical owner must have matching file metadata and a single document digest still present in the profile. Current playback, including additional divisi parts, excludes a take. The confirmation shows former owners and totals. A second scan compares the selection, files, preferences and origins, then checks the playback plan with all selected takes omitted.
+
+Each take requires the confirmed SQLite generation and a fresh inspection of its files. The process rechecks the profile and file identity before each move. Files move individually to the Windows Recycle Bin. If interrupted, restore all moved layers to their original locations before retrying. Other profiles and unregistered copies remain outside this check. Manual restoration does not recreate a missing INI reference.
 
 ## Longer-term inventory design
 
@@ -62,7 +68,7 @@ Import existing evidence without changing the INI or WAV files. Retain unresolve
 
 1. **Keep** every referenced, protected, favorite, in-flight or incompletely scanned take. A previous version can still be useful for undo. A validated choice in one score cannot release a reference in another.
 2. **Unknown** covers legacy files, absent provenance, conflicting IDs, missing metadata and incomplete scans. Show these separately. A file with zero known links starts here.
-3. **Possible orphan** requires positive provenance, an explicit release of all known references, a complete inventory and no retention flags. Report evidence and estimated reclaimable bytes. This first milestone offers no removal command.
+3. **Permanent removal** would require positive provenance, an explicit release of all known references, a complete inventory and no retention flags. The inventory never empties the Windows Recycle Bin.
 4. **Duplicate bytes** require a full file digest and byte comparison before proposing consolidation. Matching notes, durations or request signatures cannot establish identical audio. Group duplicates for review without changing filenames or links.
 
 A later removal proposal should require an explicit preview, recheck all references and file identities under a consistent snapshot, reject links outside the cache, and abort on concurrent changes. Quarantine complete takes with a restoration manifest before any permanent removal. Restoration must work after interruption and refuse to overwrite a replacement file.

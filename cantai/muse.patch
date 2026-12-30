@@ -73,7 +73,7 @@ index 404dc23bf4fa2038862e50fe1c7b0a70f9b3e0ca..d9db5f44c16bf1dcfbf3f21c82b89982
      void updateOffStreamEvents(const mpe::PlaybackEventsMap& events) override;
  
 diff --git a/framework/musesampler/internal/musesamplerwrapper.cpp b/framework/musesampler/internal/musesamplerwrapper.cpp
-index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371e2215dc3 100644
+index 68e68443cdd69dbe896199fc112cf0e383e34252..d059abb60352bd9ad46d821347aa3b86b6d326af 100644
 --- a/framework/musesampler/internal/musesamplerwrapper.cpp
 +++ b/framework/musesampler/internal/musesamplerwrapper.cpp
 @@ -99,6 +99,12 @@ MuseSamplerWrapper::~MuseSamplerWrapper()
@@ -112,14 +112,15 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371
          if (m_samplerLib->processOffline(m_sampler, m_bus) != ms_Result_OK) {
              return 0;
          }
-@@ -182,7 +195,13 @@ samples_t MuseSamplerWrapper::process(float* buffer, samples_t samplesPerChannel
+@@ -182,7 +195,14 @@ samples_t MuseSamplerWrapper::process(float* buffer, samples_t samplesPerChannel
          }
      }
  
 -    extractOutputSamples(samplesPerChannel, buffer);
 +    if (active && m_cantai) {
 +        m_localPlayer.mix(m_bus._channels[0], m_bus._channels[1], int(samplesPerChannel),
-+                          double(m_currentPosition.samples()) / m_outputSpec.sampleRate, double(m_outputSpec.sampleRate), m_localOnly);
++                          double(m_currentPosition.samples()) / m_outputSpec.sampleRate, double(m_outputSpec.sampleRate), m_localOnly,
++                          &m_sequencer.playbackData().dynamics);
 +    }
 +    if (!m_renderOnly) {
 +        extractOutputSamples(samplesPerChannel, buffer);
@@ -127,7 +128,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371
  
      if (active) {
          m_currentPosition.forward(samplesPerChannel);
-@@ -221,6 +240,9 @@ void MuseSamplerWrapper::setupSound(const mpe::PlaybackSetupData& setupData)
+@@ -221,6 +241,9 @@ void MuseSamplerWrapper::setupSound(const mpe::PlaybackSetupData& setupData)
      m_tracks.clear();
  
      std::string scoreId = setupData.scoreId.value_or(std::string());
@@ -137,7 +138,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371
      if (!scoreId.empty()) {
          m_samplerLib->setScoreId(m_sampler, scoreId.c_str());
      }
-@@ -286,6 +308,9 @@ muse::audio::TimePosition MuseSamplerWrapper::playbackPosition() const
+@@ -286,6 +309,9 @@ muse::audio::TimePosition MuseSamplerWrapper::playbackPosition() const
  
  void MuseSamplerWrapper::setPlaybackPosition(const muse::audio::TimePosition& position)
  {
@@ -147,7 +148,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371
      IF_ASSERT_FAILED(position.isValid()) {
          return;
      }
-@@ -326,12 +351,18 @@ void MuseSamplerWrapper::setIsActive(bool active)
+@@ -326,12 +352,18 @@ void MuseSamplerWrapper::setIsActive(bool active)
          return;
      }
  
@@ -167,7 +168,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371
  }
  
  bool MuseSamplerWrapper::initSampler(const sample_rate_t sampleRate, const samples_t blockSize)
-@@ -365,16 +396,40 @@ bool MuseSamplerWrapper::initSampler(const sample_rate_t sampleRate, const sampl
+@@ -365,16 +397,40 @@ bool MuseSamplerWrapper::initSampler(const sample_rate_t sampleRate, const sampl
      return true;
  }
  
@@ -211,7 +212,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371
  
      //! NOTE: update progress on the worker thread
      m_renderingStateChanged.onReceive(this, [this](ms_RenderingRangeList list, int size) {
-@@ -387,10 +442,14 @@ void MuseSamplerWrapper::setupOnlineSound()
+@@ -387,10 +443,14 @@ void MuseSamplerWrapper::setupOnlineSound()
          channel->send(list, size);
      }, &m_renderingStateChanged);
  
@@ -227,7 +228,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371
      });
  
      config()->isLazyProcessingOfOnlineSoundsEnabledChanged().onReceive(this, [this](bool on) {
-@@ -620,6 +679,9 @@ void MuseSamplerWrapper::handleAuditionEvents(const MuseSamplerSequencer::EventT
+@@ -620,6 +680,9 @@ void MuseSamplerWrapper::handleAuditionEvents(const MuseSamplerSequencer::EventT
  
  void MuseSamplerWrapper::doCurrentSetPosition()
  {
@@ -237,7 +238,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371
      //! NOTE: very CPU-intensive operation; should be called as infrequently as possible
      m_samplerLib->setPosition(m_sampler, m_currentPosition.samples());
      m_pendingSetPosition = false;
-@@ -643,6 +705,9 @@ void MuseSamplerWrapper::prepareToPlay()
+@@ -643,6 +706,9 @@ void MuseSamplerWrapper::prepareToPlay()
          return;
      }
  
@@ -247,7 +248,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371
      m_sequencer.updateMainStream();
      doCurrentSetPosition();
  
-@@ -668,7 +733,7 @@ bool MuseSamplerWrapper::readyToPlay() const
+@@ -668,7 +734,7 @@ bool MuseSamplerWrapper::readyToPlay() const
          return false;
      }
  
@@ -256,7 +257,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371
  }
  
  void MuseSamplerWrapper::processInput()
-@@ -677,7 +742,11 @@ void MuseSamplerWrapper::processInput()
+@@ -677,7 +743,11 @@ void MuseSamplerWrapper::processInput()
          return;
      }
  
@@ -269,7 +270,7 @@ index 68e68443cdd69dbe896199fc112cf0e383e34252..912b8561a9e3faaea4d28ba1a1c6d371
      m_samplerLib->triggerRender(m_sampler);
  }
  
-@@ -688,6 +757,10 @@ void MuseSamplerWrapper::clearCache()
+@@ -688,6 +758,10 @@ void MuseSamplerWrapper::clearCache()
      }
  
      m_samplerLib->clearOnlineCache(m_sampler);
@@ -307,10 +308,10 @@ index f976c8782b0014ed67231b80fadb0a05dd0a2bc1..be5ca534b2f3c7b1a7def7108bc5e977
  };
 diff --git a/framework/musesampler/internal/cantailocalclips.h b/framework/musesampler/internal/cantailocalclips.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..b9bb9282ebbd048cbf22a15a62856d89ca359070
+index 0000000000000000000000000000000000000000..488f8434726d667be3fb3fbd3f13ab456dc5b968
 --- /dev/null
 +++ b/framework/musesampler/internal/cantailocalclips.h
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,233 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +#pragma once
 +#include "mpe/events.h"
@@ -409,7 +410,11 @@ index 0000000000000000000000000000000000000000..b9bb9282ebbd048cbf22a15a62856d89
 +
 +struct Player {
 +    Snapshot plan;
-+    std::vector<const Clip*> clips;
++    struct PlayingClip {
++        const Clip* clip;
++        Layer layer;
++    };
++    std::vector<PlayingClip> clips;
 +    void bind(const mpe::PlaybackData& data, bool manual)
 +    {
 +        clips.clear();
@@ -428,7 +433,7 @@ index 0000000000000000000000000000000000000000..b9bb9282ebbd048cbf22a15a62856d89
 +                // part must not prevent a replacement here. A native bus
 +                // cannot separate two voices sounding at the same time.
 +                if (manual || (clip.replace && !otherVoice(data.originEvents, layer, clip))) {
-+                    clips.push_back(&clip);
++                    clips.push_back({ &clip, layer });
 +                }
 +            }
 +        }
@@ -455,7 +460,8 @@ index 0000000000000000000000000000000000000000..b9bb9282ebbd048cbf22a15a62856d89
 +
 +    // Planar bus, mono or interleaved stereo PCM16 at 44100 Hz. Use absolute
 +    // transport position for seeks, count-in and loop restarts.
-+    void mix(float* left, float* right, int frames, double time, double rate, bool manual) const
++    void mix(float* left, float* right, int frames, double time, double rate, bool manual,
++             const mpe::DynamicAutomationLayers* dynamics = nullptr) const
 +    {
 +        if (rate <= 0 || frames <= 0) {
 +            return;
@@ -463,22 +469,47 @@ index 0000000000000000000000000000000000000000..b9bb9282ebbd048cbf22a15a62856d89
 +        // Fade out the native bus before summing local clips. Otherwise the
 +        // second note of a divisi would erase the first in automatic mode.
 +        if (!manual) {
-+            mixPass(left, right, frames, time, rate, true);
++            mixPass(left, right, frames, time, rate, true, nullptr);
 +        }
-+        mixPass(left, right, frames, time, rate, false);
++        mixPass(left, right, frames, time, rate, false, dynamics);
 +    }
 +
 +private:
-+    void mixPass(float* left, float* right, int frames, double time, double rate, bool attenuate) const
++    // Control the local PCM only. Keep the native bus crossfade independent.
++    // pp, p, mp, mf, f, ff correspond to -19, -14, -9, -4, -2, 0 dB.
++    static float levelAt(const mpe::DynamicAutomationMap& curve, mpe::timestamp_t pos)
++    {
++        const double level = mpe::evaluateCurveAt(curve, pos).raw();
++        if (!(level > 0.0)) {
++            return 0.f;
++        }
++        constexpr double mf = double(mpe::dynamicLevelFromType(mpe::DynamicType::mf)) / mpe::MAX_DYNAMIC_LEVEL;
++        const double db = -4.0 + (level - mf) * (level < mf ? 100.0 : 40.0);
++        return float(std::pow(10.0, std::min(0.0, db) / 20.0));
++    }
++
++    void mixPass(float* left, float* right, int frames, double time, double rate, bool attenuate,
++                 const mpe::DynamicAutomationLayers* dynamics) const
 +    {
 +        const double until = time + frames / rate;
-+        for (const Clip* c : clips) {
++        for (const auto& [c, layer] : clips) {
 +            const size_t channels = c->mono ? 1 : 2;
 +            if (until <= c->start || time >= c->end || !c->pcm || c->pcm->size() < 2 * channels) {
 +                continue;
 +            }
 +            const int begin = std::max(0, int(std::ceil((c->start - time) * rate)));
 +            const int end = std::min(frames, int(std::ceil((c->end - time) * rate)));
++            const mpe::DynamicAutomationMap* curve = nullptr;
++            if (dynamics) {
++                const auto it = dynamics->find(layer);
++                if (it != dynamics->end() && !it->second.empty()) {
++                    curve = &it->second;
++                }
++            }
++            // Absolute 5 ms grid keeps level changes smooth across buffers,
++            // seeks and loops. Do no allocation or curve search per sample.
++            double next = 0;
++            float a = 1.f, b = 1.f;
 +            for (int i = begin; i < end; ++i) {
 +                const double t = time + i / rate;
 +                const double pos = (t - c->fileStart) * 44100.0;
@@ -496,8 +527,19 @@ index 0000000000000000000000000000000000000000..b9bb9282ebbd048cbf22a15a62856d89
 +                const auto* p = c->pcm->data() + idx;
 +                const float l = p[0] + f * (p[channels] - p[0]);
 +                const float r = c->mono ? l : p[1] + f * (p[3] - p[1]);
-+                left[i] += l * (gain / 32768.f);
-+                right[i] += r * (gain / 32768.f);
++                float volume = 1.f;
++                if (curve) {
++                    const double step = t * 200.0;
++                    if (i == begin || step >= next) {
++                        next = std::floor(step) + 1.0;
++                        const auto us = mpe::timestamp_t(next * 5000.0);
++                        a = levelAt(*curve, us - 5000);
++                        b = levelAt(*curve, us);
++                    }
++                    volume = b + (a - b) * float(next - step);
++                }
++                left[i] += l * (gain * volume / 32768.f);
++                right[i] += r * (gain * volume / 32768.f);
 +            }
 +        }
 +    }

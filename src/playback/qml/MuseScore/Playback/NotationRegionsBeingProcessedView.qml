@@ -1019,6 +1019,7 @@ Item {
         property bool candidatesOnly: false
         property bool historyOpen: false
         property bool diskOpen: false
+        property bool orphanView: false
         property string action: ""
         property var pending: ({})
         readonly property var history: regionsModel.linkHistory
@@ -1038,6 +1039,7 @@ Item {
             selected = []
             confirming = false
             candidatesOnly = false
+            orphanView = false
             action = ""
         }
         onVisibleChanged: {
@@ -1052,7 +1054,7 @@ Item {
         Connections {
             target: regionsModel
             function onStorageChanged() {
-                if (!regionsModel.storageRows.length || regionsModel.storageBusy)
+                if ((!regionsModel.storageRows.length && !storage.diskOpen) || regionsModel.storageBusy || !storage.history.disk)
                     storage.reset()
             }
         }
@@ -1068,6 +1070,7 @@ Item {
             width: parent.width - 155
             font: ui.theme.largeBodyBoldFont
             text: storage.quick ? qsTranslate("cantai", "Clean up inactive takes")
+                : storage.orphanView ? qsTranslate("cantai", "Orphaned takes")
                 : storage.diskOpen ? qsTranslate("cantai", "Local audio")
                 : storage.historyOpen ? qsTranslate("cantai", "Scores and links") : storage.confirming ? qsTranslate("cantai", "Review selection") : qsTranslate("cantai", "Takes in this score")
         }
@@ -1388,6 +1391,10 @@ Item {
             visible: !storage.confirming && !storage.action && !storage.quick
             text: storage.historyOpen ? qsTranslate("cantai", "Back") : qsTranslate("cantai", "Links")
             onClicked: {
+                if (storage.orphanView) {
+                    storage.reset()
+                    return
+                }
                 storage.reset()
                 storage.diskOpen = false
                 storage.historyOpen = !storage.historyOpen
@@ -1409,8 +1416,17 @@ Item {
             }
         }
         Item {
+            id: diskPage
             visible: storage.diskOpen
             anchors.fill: parent
+            readonly property var lost: (disk.details || []).filter(r => r.kind === "lost")
+            readonly property var removable: lost.filter(r => r.removable)
+            readonly property var picked: removable.filter(r => storage.selected.includes(r.id))
+            function summary() {
+                return qsTranslate("cantai", "Takes: %1").arg(picked.length) + " · "
+                    + picked.reduce((sum, r) => sum + r.files, 0) + " WAV · "
+                    + storage.size(picked.reduce((sum, r) => sum + r.bytes, 0))
+            }
             readonly property var disk: storage.history.disk || ({})
             function entry(title, value) {
                 return { title: title, summary: (value.folders !== undefined ? qsTranslate("cantai", "Takes: %1").arg(value.folders) + " · " : "")
@@ -1435,6 +1451,8 @@ Item {
                     rows.push({ title: qsTranslate("cantai", "Local inventory · Scan %1").arg(disk.generation), summary: "" })
                 }
                 for (const item of disk.details) {
+                    if (item.kind === "lost")
+                        continue
                     const status = item.kind === "lost" ? qsTranslate("cantai", "Lost link")
                                  : item.kind === "shared" ? qsTranslate("cantai", "Shared")
                                  : item.kind === "held" || item.retained ? qsTranslate("cantai", "Protected")
@@ -1455,7 +1473,7 @@ Item {
                 spacing: 4
                 boundsBehavior: Flickable.StopAtBounds
                 QQC.ScrollBar.vertical: StyledScrollBar { policy: QQC.ScrollBar.AsNeeded }
-                model: parent.visible ? parent.items() : []
+                model: parent.visible && !storage.orphanView ? parent.items() : []
                 delegate: Rectangle {
                     id: diskRow
                     required property var modelData
@@ -1486,23 +1504,150 @@ Item {
                         visible: !!text
                         wrapMode: Text.Wrap
                         elide: Text.ElideNone
+                        textFormat: Text.PlainText
                         text: diskRow.modelData.scores || ""
+                    }
+                }
+            }
+            CantaiButton {
+                objectName: "cantaiOpenOrphans"
+                navigation.order: storage.footerOrder + 5
+                visible: !storage.orphanView && diskPage.lost.length > 0
+                enabled: !storage.busy
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                y: parent.height - 40
+                text: qsTranslate("cantai", "Orphaned takes") + " · " + diskPage.lost.length
+                onClicked: {
+                    storage.reset()
+                    storage.orphanView = true
+                }
+            }
+            ListView {
+                id: orphanList
+                visible: storage.orphanView
+                x: 12
+                y: 48
+                width: parent.width - 24
+                height: Math.max(0, parent.height - y - 116)
+                clip: true
+                spacing: 5
+                boundsBehavior: Flickable.StopAtBounds
+                QQC.ScrollBar.vertical: StyledScrollBar { policy: QQC.ScrollBar.AsNeeded }
+                model: !visible ? [] : storage.confirming ? diskPage.picked : diskPage.lost
+                delegate: ListItemBlank {
+                    id: orphanRow
+                    required property var modelData
+                    required property int index
+                    objectName: "cantaiOrphan" + index
+                    navigation.panel: cantaiPanel
+                    navigation.order: storage.footerOrder + 6 + index
+                    navigation.accessible.name: origins.text + " " + details.text
+                    onNavigationActivated: orphanList.positionViewAtIndex(index, ListView.Contain)
+                    readonly property bool picked: storage.selected.includes(modelData.id)
+                    readonly property bool allowed: !!modelData.removable && !storage.busy && !storage.confirming
+                    width: orphanList.width - 9
+                    height: origins.implicitHeight + details.implicitHeight + 20
+                    radius: 5
+                    normalColor: ui.theme.backgroundPrimaryColor
+                    isSelected: picked
+                    function toggle() {
+                        if (allowed)
+                            storage.selected = picked ? storage.selected.filter(id => id !== modelData.id)
+                                                      : storage.selected.concat([modelData.id])
+                    }
+                    onClicked: toggle()
+                    CheckBox {
+                        x: 6
+                        y: 8
+                        enabled: orphanRow.allowed
+                        checked: orphanRow.picked
+                        navigation.enabled: false
+                        onClicked: orphanRow.toggle()
+                    }
+                    LabelText {
+                        id: origins
+                        x: 34
+                        y: 7
+                        width: parent.width - x - 6
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
+                        font: ui.theme.bodyBoldFont
+                        text: orphanRow.modelData.scores
+                    }
+                    LabelText {
+                        id: details
+                        x: origins.x
+                        y: origins.y + origins.implicitHeight + 4
+                        width: origins.width
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
+                        text: orphanRow.modelData.id + " · " + orphanRow.modelData.files + " WAV · "
+                            + storage.size(orphanRow.modelData.bytes)
+                            + (orphanRow.modelData.removable ? "" : " · " + qsTranslate("cantai", "Unverified"))
                     }
                 }
             }
             LabelText {
                 x: 14
-                y: parent.height - 103
+                y: parent.height - 109
                 width: parent.width - 28
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
-                text: regionsModel.storageStatus || (parent.disk.unavailable
+                text: storage.orphanView && diskPage.picked.length ? diskPage.summary() + "\n"
+                    + (storage.confirming ? qsTranslate("cantai", "Other profiles may still use these WAVs. Move them to the Recycle Bin?") : "")
+                    : regionsModel.storageStatus || (parent.disk.unavailable
                       ? qsTranslate("cantai", "History unavailable. Refresh before cleanup.")
+                      : storage.orphanView ? qsTranslate("cantai", "Only verified takes without links in this profile can be selected.")
                       : parent.disk.generation
-                      ? qsTranslate("cantai", "Read only. A lost link needs review. Shared takes are included in registered takes.")
+                      ? qsTranslate("cantai", "Shared takes are included in registered takes.")
                       : parent.disk.partial
                       ? qsTranslate("cantai", "Incomplete scan. Refresh before reviewing takes.")
                       : qsTranslate("cantai", "Read only. Missing references do not prove a take is unused. Review alternatives in each score."))
+            }
+            Row {
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                y: parent.height - 40
+                spacing: 6
+                visible: storage.orphanView
+                CantaiButton {
+                    navigation.order: storage.footerOrder + 6 + orphanList.count
+                    visible: storage.confirming || diskPage.removable.length > 1
+                    text: storage.confirming ? qsTranslate("cantai", "Cancel")
+                          : diskPage.picked.length === diskPage.removable.length ? qsTranslate("cantai", "Deselect all")
+                          : qsTranslate("cantai", "Select all")
+                    onClicked: {
+                        if (storage.confirming)
+                            storage.confirming = false
+                        else
+                            storage.selected = diskPage.picked.length === diskPage.removable.length ? [] : diskPage.removable.map(r => r.id)
+                    }
+                }
+                CantaiButton {
+                    objectName: "cantaiReviewOrphans"
+                    navigation.order: storage.footerOrder + 7 + orphanList.count
+                    visible: !storage.confirming && diskPage.picked.length > 0
+                    text: qsTranslate("cantai", "Review selection")
+                    onClicked: {
+                        storage.confirming = true
+                        orphanList.positionViewAtBeginning()
+                    }
+                }
+                CantaiButton {
+                    objectName: "cantaiTrashOrphans"
+                    navigation.order: storage.footerOrder + 8 + orphanList.count
+                    visible: storage.confirming && diskPage.picked.length > 0
+                    text: qsTranslate("cantai", "Move to Recycle Bin")
+                    icon: IconCode.DELETE_TANK
+                    iconColor: root.destructiveColor
+                    onClicked: {
+                        const ids = diskPage.picked.map(r => r.id)
+                        storage.reset()
+                        regionsModel.trashOrphans(ids)
+                    }
+                }
             }
         }
         Item {

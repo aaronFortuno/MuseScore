@@ -1116,8 +1116,24 @@
         <translation>Inventari local · Lectura %1</translation>
     </message>
     <message>
-        <source>Read only. A lost link needs review. Shared takes are included in registered takes.</source>
-        <translation>Només lectura. Cal revisar els vincles perduts. Les preses compartides ja estan incloses a les registrades.</translation>
+        <source>Staff %1 · Voice %2</source>
+        <translation>Pentagrama %1 · Veu %2</translation>
+    </message>
+    <message>
+        <source>Orphaned takes</source>
+        <translation>Preses òrfenes</translation>
+    </message>
+    <message>
+        <source>Other profiles may still use these WAVs. Move them to the Recycle Bin?</source>
+        <translation>Altres perfils podrien utilitzar aquests WAV. Vols moure’ls a la Paperera?</translation>
+    </message>
+    <message>
+        <source>Only verified takes without links in this profile can be selected.</source>
+        <translation>Només pots seleccionar preses verificades sense vincles en aquest perfil.</translation>
+    </message>
+    <message>
+        <source>Shared takes are included in registered takes.</source>
+        <translation>Les preses compartides ja estan incloses a les registrades.</translation>
     </message>
 </context>
 </TS>

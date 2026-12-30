@@ -507,6 +507,20 @@ static bool checkInactiveTakes()
     }
     prefs.setValue("takes/A/F1", QStringList{ live, alt });
     const auto lost = scan();
+    const auto origins = lost.orphans.value(foreign).value("scores").toString();
+    if (!origins.contains("Score · F1") || !origins.contains("Second · F2")
+        || !catalog::sameOrphans({ foreign }, lost, lost)
+        || catalog::sameOrphans({ foreign, foreign }, lost, lost)
+        || catalog::sameOrphans({ foreign, alt }, lost, lost)
+        || catalog::sameOrphans({ foreign }, lost, oneLeft)) {
+        return false;
+    }
+    {
+        catalog::ScanGuard stale, current;
+        if (stale.acquire(settings, oneLeft) || !current.acquire(settings, lost)) {
+            return false;
+        }
+    }
     if (count(lost, "lost") != 1 || count(lost, "unknown") != 0 || count(lost, "shared") != 0
         || lost.disk.value("details").toList().size() != 1
         || !lost.disk.value("details").toList().first().toMap().value("scores").toString().contains("Second")) {
@@ -524,6 +538,9 @@ static bool checkInactiveTakes()
     if (held.disk.value("generation").toInt() != 4 || count(held, "held") != 1 || count(held, "lost") != 0) {
         return false;
     }
+    if (!held.orphans.isEmpty() || catalog::sameOrphans({ foreign }, lost, held)) {
+        return false;
+    }
     prefs.remove("protected/" + foreign);
     prefs.setValue("takes/A/F1", QStringList{ live, alt, foreign });
     prefs.setValue("takes/B/F2", QStringList{ foreign });
@@ -531,6 +548,14 @@ static bool checkInactiveTakes()
         return false;
     }
     prefs.remove("takes/A/old");
+    const auto otherLost = scan();
+    auto otherPlaying = active;
+    otherPlaying["F1"] = QVariantMap{ { "id", live + "-1" }, { "parts", QStringList{live + "-1", old + "-1"} } };
+    auto mixed = storageReport(settings, "A", chunks, fragments, otherPlaying, {}, "doc");
+    catalog::record(mixed, settings, chunks, "A");
+    if (!otherLost.orphans.contains(old) || mixed.orphans.contains(old) || catalog::sameOrphans({old}, otherLost, mixed)) {
+        return false;
+    }
     QFile modified(takePath(old, chunks) + "/1.wav");
     if (!modified.resize(44) || count(scan(), "unknown") != 1 || count(scan(), "lost") != 0) {
         return false;

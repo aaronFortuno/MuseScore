@@ -19,7 +19,7 @@ def check_translations(app):
     calls = re.compile(r'(?:qsTranslate|QCoreApplication::translate)\("cantai", ("(?:\\.|[^"\\])*")')
     sources = set()
     for name in ("NotationRegionsBeingProcessedView.qml", "notationregionsbeingprocessedmodel.cpp",
-                 "cantaiplayback.h", "cantaistorage.h", "../../../cantaiprocessing.h"):
+                 "cantaiplayback.h", "cantaistorage.h", "cantaiindex.h", "../../../cantaiprocessing.h"):
         sources.update(json.loads(s) for s in calls.findall((playback / name).read_text(encoding="utf-8")))
     barline_panel = repo / "src/propertiespanel/qml/MuseScore/PropertiesPanel/notation/barlines/BarlineSettings.qml"
     sources.update(json.loads(s) for s in calls.findall(barline_panel.read_text(encoding="utf-8")))

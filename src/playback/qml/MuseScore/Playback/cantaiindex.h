@@ -139,12 +139,21 @@ struct History {
     QMap<QString, QSet<QString>> documents;
     QMap<QString, QSet<QString>> owners;
     QSet<QString> sameFiles;
+    QSet<QString> incomplete;
+    QMap<QString, QString> origins;
     QSet<QString> held;
     QString generation;
 };
 
 inline bool save(Database& db, const StorageReport& report, const ReferenceIndex& index, History& history)
 {
+    // Additive extension to v1. Older installations can still read the index.
+    if (!db.exec("CREATE TABLE IF NOT EXISTS origins(score TEXT,fragment TEXT,title TEXT,staff TEXT,voice TEXT,"
+                 "span TEXT,PRIMARY KEY(score,fragment))")) {
+        return false;
+    }
+    Statement origin(db, "INSERT OR REPLACE INTO origins VALUES(?,?,?,?,?,"
+                         "COALESCE(NULLIF(?,''),(SELECT span FROM origins WHERE score=? AND fragment=?),''))");
     Statement advance(db, "UPDATE scan SET generation=generation+1,observed_ms=? WHERE id=1");
     Statement generation(db, "SELECT generation FROM scan WHERE id=1");
     if (!advance.write({QString::number(QDateTime::currentMSecsSinceEpoch())}) || generation.step() != SQLITE_ROW) {
@@ -217,10 +226,32 @@ inline bool save(Database& db, const StorageReport& report, const ReferenceIndex
                                && report.preferences.value("takes/" + ref).toStringList().contains(id)
                                && report.preferences.value("ranges/" + ref).toStringList().size() == 5
                                && !report.preferences.value("content/" + id).toString().isEmpty();
+            if (known) {
+                const auto digest = *index.documents.value(eid).cbegin();
+                const auto title = QFileInfo(report.preferences.value("documents/" + eid + "/" + digest).toString()).fileName();
+                const auto range = report.preferences.value("ranges/" + ref).toStringList();
+                if (!title.isEmpty() && !origin.write({eid, code, title, range[1], range[2], report.spans.value(ref), eid, code})) {
+                    return false;
+                }
+            }
             if (!owner.write({id, eid, code, known ? stamps.value(id) : QString(), gen})) {
                 return false;
             }
         }
+    }
+    Statement labels(db, "SELECT score,fragment,title,staff,voice,span FROM origins");
+    while ((rc = labels.step()) == SQLITE_ROW) {
+        const auto ref = labels.text(0) + "/" + labels.text(1);
+        auto label = labels.text(2) + " · " + labels.text(1);
+        if (!labels.text(5).isEmpty()) {
+            label += " · " + labels.text(5);
+        }
+        label += " · " + QCoreApplication::translate("cantai", "Staff %1 · Voice %2")
+                 .arg(labels.text(3).toInt() + 1).arg(labels.text(4).toInt() + 1);
+        history.origins[ref] = label;
+    }
+    if (rc != SQLITE_DONE) {
+        return false;
     }
     Statement refs(db, "SELECT take_id,score,fragment,stamp FROM owners");
     while ((rc = refs.step()) == SQLITE_ROW) {
@@ -228,6 +259,8 @@ inline bool save(Database& db, const StorageReport& report, const ReferenceIndex
         history.owners[id].insert(refs.text(1) + "/" + refs.text(2));
         if (!refs.text(3).isEmpty() && refs.text(3) == stamps.value(id)) {
             history.sameFiles.insert(id);
+        } else {
+            history.incomplete.insert(id);
         }
     }
     return rc == SQLITE_DONE;
@@ -268,6 +301,7 @@ inline void classify(StorageReport& report, const ReferenceIndex& index, const H
             audio.bytes += info.toArray()[1].toInteger();
         }
         QString kind;
+        QVariantList layers;
         if (!owners.isEmpty()) {
             shared.add(audio);
             kind = "shared";
@@ -276,11 +310,9 @@ inline void classify(StorageReport& report, const ReferenceIndex& index, const H
             held.add(audio);
             kind = "held";
         } else {
-            // A lost reference is evidence for review only. Never treat a
-            // missing path, old score or changed WAV as an explicit release.
             bool verified = false;
             if (history.sameFiles.contains(id) && !ambiguous) {
-                storageFiles(id, chunks, verified);
+                layers = storageFiles(id, chunks, verified);
             }
             if (verified) {
                 lost.add(audio);
@@ -291,21 +323,41 @@ inline void classify(StorageReport& report, const ReferenceIndex& index, const H
             }
         }
         QStringList names;
-        for (const auto& score : std::as_const(scores)) {
+        bool known = !past.isEmpty() && !history.incomplete.contains(id);
+        for (const auto& ref : past) {
+            const auto score = ref.section('/', 0, 0);
             const auto docs = history.documents.value(score);
-            if (docs.isEmpty()) {
-                names.append(score.left(8));
+            QStringList titles;
+            if (docs.size() != 1 || docs != index.documents.value(score)) {
+                known = false;
             }
             for (const auto& digest : docs) {
-                const auto name = report.preferences.value("documents/" + score + "/" + digest).toString();
-                names.append(name.isEmpty() ? score.left(8) : name);
+                const auto title = report.preferences.value("documents/" + score + "/" + digest).toString();
+                if (title.isEmpty()) {
+                    known = false;
+                } else {
+                    titles.append(title);
+                }
             }
+            titles.sort();
+            const auto fallback = (titles.isEmpty() ? score.left(8) : titles.join(" / ")) + " · " + ref.section('/', 1);
+            names.append(history.origins.value(ref, fallback));
         }
         names.sort();
         auto row = audio.values();
         row.insert("id", id);
         row.insert("kind", kind);
-        row.insert("scores", names.join(" / "));
+        row.insert("scores", names.join("\n"));
+        if (kind == "lost" && known && report.unique && !report.playing.contains(id)
+            && !report.preferences.value("content/" + id).toString().isEmpty()) {
+            row.insert("removable", true);
+            auto proof = row;
+            proof["layers"] = layers;
+            auto refs = past.values();
+            refs.sort();
+            proof["owners"] = refs;
+            report.orphans.insert(id, proof);
+        }
         details.append(row);
     }
     for (auto& value : report.rows) {
@@ -353,6 +405,49 @@ inline bool update(StorageReport& report, const QString& settings, const QString
 #else
 inline bool allowsSingle(const QString&, const QString&, const QString&, const QString&, const QString&) { return true; }
 #endif
+
+// Hold a read transaction for one take, so a newer inventory cannot
+// commit while the files are being checked and sent to the Recycle Bin.
+class ScanGuard
+{
+public:
+    bool acquire(const QString& path, const StorageReport& report)
+    {
+#ifdef Q_OS_WIN
+        if (!db.open(databasePath(path), false) || !db.exec("BEGIN")) {
+            return false;
+        }
+        Statement check(db, "SELECT generation FROM scan WHERE id=1");
+        return check.step() == SQLITE_ROW && check.text(0) == report.disk.value("generation").toString();
+#else
+        return false;
+#endif
+    }
+
+private:
+#ifdef Q_OS_WIN
+    Database db;
+#endif
+};
+
+inline bool sameOrphans(const QStringList& ids, const StorageReport& preview, const StorageReport& current)
+{
+    if (ids.isEmpty() || !preview.valid || !current.valid || !preview.unique || !current.unique
+        || preview.preferences != current.preferences || current.disk.value("partial", true).toBool()
+        || preview.disk.value("partial", true).toBool()) {
+        return false;
+    }
+    QSet<QString> seen;
+    for (const auto& id : ids) {
+        if (!validTake(id) || seen.contains(id) || !preview.orphans.contains(id)
+            || preview.orphans.value(id) != current.orphans.value(id)
+            || preview.waveFiles.value(id) != current.waveFiles.value(id)) {
+            return false;
+        }
+        seen.insert(id);
+    }
+    return true;
+}
 
 inline void record(StorageReport& report, const QString& settings, const QString& chunks, const QString& eid)
 {

@@ -800,10 +800,27 @@ void NotationRegionsBeingProcessedModel::trashInactive(const QStringList& ids)
         return;
     }
     stopClip();
-    scanStorage(ids, {}, true);
+    scanStorage(ids, {}, Cleanup::Inactive);
 }
 
-void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, const QString& result, bool inactive)
+void NotationRegionsBeingProcessedModel::trashOrphans(const QStringList& ids)
+{
+    if (ids.isEmpty() || m_storageBusy) {
+        return;
+    }
+    if (!canCleanStorage() || !m_playingClip.isEmpty()) {
+        m_storageStatus = QCoreApplication::translate("cantai", "Stop playback, wait for the queue to finish and refresh.");
+        emit storageChanged();
+        return;
+    }
+    if (!cantai::catalog::sameOrphans(ids, *m_storage, *m_storage)) {
+        invalidateStorage();
+        return;
+    }
+    scanStorage(ids, {}, Cleanup::Orphans);
+}
+
+void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, const QString& result, Cleanup mode)
 {
     const auto eid = cacheId();
     if (!m_inventory || eid.isEmpty() || m_scanning || m_preparing || rendering() || !m_tracksBeingProcessed.empty()) {
@@ -823,7 +840,7 @@ void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, con
     emit storageChanged();
     using Scan = QFutureWatcher<cantai::StorageReport>;
     auto* watcher = new Scan(this);
-    connect(watcher, &Scan::finished, this, [this, watcher, revision, ids, result, inactive]() {
+    connect(watcher, &Scan::finished, this, [this, watcher, revision, ids, result, mode]() {
         watcher->deleteLater();
         if (revision != m_storageRevision) {
             return;
@@ -834,12 +851,14 @@ void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, con
             return;
         }
         if (!ids.isEmpty()) {
-            if (!canCleanStorage() || (inactive && !hasCleanupPlan())
+            if (!canCleanStorage() || (mode == Cleanup::Inactive && !hasCleanupPlan())
+                || (mode == Cleanup::Orphans && !cantai::catalog::sameOrphans(ids, *m_storage, report))
                 || report.rows != m_storage->rows || report.preferences != m_storage->preferences) {
                 invalidateStorage();
                 return;
             }
-            moveTakes(ids, 0, revision, inactive);
+            m_storage = std::make_shared<cantai::StorageReport>(report);
+            moveTakes(ids, 0, revision, mode);
             return;
         }
         m_storage = std::make_shared<cantai::StorageReport>(report);
@@ -849,12 +868,14 @@ void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, con
     });
     watcher->setFuture(QtConcurrent::run([eid, chunks = m_inventory->chunksPath, path = favouritesPath(),
                                           fragments = m_fragments, links = m_assignments, stale = m_outdated, document = m_storageDocument,
-                                          inactive, ids, source = m_linkTargets, cancel = m_cancelPlan, inventory = m_inventory,
+                                          mode, ids, source = m_linkTargets, cancel = m_cancelPlan, inventory = m_inventory,
                                           audio = m_audioCache, current = m_planLifetime]() {
         auto report = cantai::storageReport(path, eid, chunks, fragments, links, stale, document);
         cantai::catalog::record(report, path, chunks, eid);
-        if (inactive) {
-            if (!source || !current || !cancel || cancel->load() || ids != cantai::inactiveTakeIds(report)) {
+        if (mode == Cleanup::Inactive || mode == Cleanup::Orphans) {
+            if (!source || !current || !cancel || cancel->load()
+                || (mode == Cleanup::Inactive && ids != cantai::inactiveTakeIds(report))
+                || (mode == Cleanup::Orphans && !cantai::catalog::sameOrphans(ids, report, report))) {
                 return cantai::StorageReport{};
             }
             const QSet<QString> omitted(ids.cbegin(), ids.cend());
@@ -870,7 +891,7 @@ void NotationRegionsBeingProcessedModel::scanStorage(const QStringList& ids, con
 
 // Yield between takes. Recheck both the selected files and the surviving
 // linked take, so a change after confirmation can only stop the operation.
-void NotationRegionsBeingProcessedModel::moveTakes(QStringList ids, int moved, int revision, bool inactive)
+void NotationRegionsBeingProcessedModel::moveTakes(QStringList ids, int moved, int revision, Cleanup mode)
 {
     if (revision != m_storageRevision) {
         return;
@@ -878,7 +899,16 @@ void NotationRegionsBeingProcessedModel::moveTakes(QStringList ids, int moved, i
     bool ok = canCleanStorage() && cantai::storagePreferences(favouritesPath()) == m_storage->preferences;
     const auto take = ids.takeFirst();
     QVariantMap selected;
-    if (ok) {
+    cantai::catalog::ScanGuard guard;
+    if (ok && mode == Cleanup::Orphans) {
+        const auto proof = m_storage->orphans.value(take);
+        bool verified = false;
+        const auto files = cantai::storageFiles(take, m_inventory->chunksPath, verified);
+        ok = verified && !files.isEmpty() && files == proof.value("layers").toList()
+             && m_playingClip.isEmpty() && guard.acquire(favouritesPath(), *m_storage);
+        selected["files"] = files;
+    } else if (ok) {
+        const bool inactive = mode == Cleanup::Inactive;
         const auto check = [this](const QString& id) -> QVariantMap {
             for (const auto& value : std::as_const(m_storage->rows)) {
                 const auto row = value.toMap();
@@ -904,6 +934,11 @@ void NotationRegionsBeingProcessedModel::moveTakes(QStringList ids, int moved, i
     if (ok) {
         const auto files = selected["files"].toList();
         for (const auto& file : files) {
+            if (mode == Cleanup::Orphans && (!canCleanStorage() || !m_playingClip.isEmpty()
+                || cantai::storagePreferences(favouritesPath()) != m_storage->preferences)) {
+                ok = false;
+                break;
+            }
             auto row = file.toMap();
             row["take"] = take;
             const auto filePath = clipPath(row);
@@ -917,12 +952,16 @@ void NotationRegionsBeingProcessedModel::moveTakes(QStringList ids, int moved, i
     if (ok && !ids.isEmpty()) {
         m_storageStatus = QCoreApplication::translate("cantai", "WAVs moved to Recycle Bin: %1. Takes remaining: %2.").arg(moved).arg(ids.size());
         emit storageChanged();
-        QTimer::singleShot(0, this, [this, ids, moved, revision, inactive]() { moveTakes(ids, moved, revision, inactive); });
+        QTimer::singleShot(0, this, [this, ids, moved, revision, mode]() { moveTakes(ids, moved, revision, mode); });
         return;
     }
     invalidateStorage();
     const auto message = (ok ? QCoreApplication::translate("cantai", "Done.") + QStringLiteral(" ") : QCoreApplication::translate("cantai", "Cleanup stopped.") + QStringLiteral(" "))
                          + QCoreApplication::translate("cantai", "WAVs moved to Recycle Bin: %1.").arg(moved);
+    if (mode == Cleanup::Orphans) {
+        scanStorage({}, message);
+        return;
+    }
     if (moved) {
         rebuildFragments();
         if (m_preparing) {
@@ -2276,8 +2315,12 @@ void NotationRegionsBeingProcessedModel::rebuildFragments()
         if (!doc.isEmpty() && !m_fragments.empty() && !rendering() && m_inventory
             && m_catalogDocument != eid + "/" + doc) {
             m_catalogDocument = eid + "/" + doc;
-            (void)QtConcurrent::run([settings = favouritesPath(), chunks = m_inventory->chunksPath, eid]() {
+            (void)QtConcurrent::run([settings = favouritesPath(), chunks = m_inventory->chunksPath, eid, fragments = m_fragments]() {
                 cantai::StorageReport report;
+                for (const auto& fragment : fragments) {
+                    const auto row = fragment.toMap();
+                    report.spans[eid + "/" + row.value("code").toString()] = row.value("span").toString();
+                }
                 report.preferences = cantai::storagePreferences(settings);
                 const auto index = cantai::references(report.preferences);
                 cantai::inspectCache(report, index, chunks);

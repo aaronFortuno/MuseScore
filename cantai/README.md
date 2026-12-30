@@ -1,6 +1,18 @@
-# MuseScore Studio Personal · Cantai 0.22.0 · Windows x64
+# MuseScore Studio Personal · Cantai 0.22.1 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.22.1
+
+**Dinàmiques.** Les preses locals segueixen la corba de dinàmica de cada veu durant la reproducció. Pots modificar l’equilibri entre melodia i acompanyament sense regenerar els WAV. La corba s’aplica a la mescla de la partitura. El timbre, el fitxer original i la preescolta aïllada es mantenen. Per comparar dues veus prova *pp* i *mf* al mateix compàs. Amb el mateix àudio de partida la diferència és de 15 dB. Sense corba es conserva el nivell original.
+
+**Preses òrfenes.** A **Cantai → Àudios → Disc** veuràs el botó **Preses òrfenes** quan n’hi hagi. Obre’l per consultar l’obra, el codi del fragment, el pentagrama, la veu i els compassos quan constin a l’historial. Una presa compartida conserva la llista d’orígens. Les lectures antigues poden mostrar només l’identificador i el codi.
+
+1. Atura la reproducció i espera que acabi la cua. Selecciona una o diverses preses verificades.
+2. Prem **Revisa la selecció** i comprova les obres, el nombre de WAV i l’espai que ocupen. El gestor només coneix el perfil local.
+3. Prem **Envia a la paperera** per confirmar. Si algun vincle, protecció o fitxer ha canviat, revisa el resultat i actualitza la llista.
+
+Per recuperar una presa, restaura tots els seus WAV des de la Paperera del Windows abans de buidar-la. Això recupera els fitxers. Si la presa ja havia perdut el vincle, recuperar els WAV per si sol no el restableix.
 
 ## Canvis de la 0.22.0
 

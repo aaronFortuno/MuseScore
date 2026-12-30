@@ -13,6 +13,9 @@ struct StorageReport {
     QVariantMap disk;
     QMap<QString, QJsonArray> waveFiles; // CM take -> [filename, bytes, mtime] rows
     QVariantList history;
+    QMap<QString, QVariantMap> orphans;
+    QSet<QString> playing;
+    QMap<QString, QString> spans;
     QJsonObject links;
     bool unique = false;
     QVariantMap preferences;
@@ -392,6 +395,7 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
             kept.insert(part.section('-', 0, 0));
         }
     }
+    report.playing = kept;
     for (auto it = prefs.cbegin(); it != prefs.cend(); ++it) {
         const auto& key = it.key();
         if (key.startsWith("takes/")) {
@@ -420,6 +424,7 @@ inline StorageReport storageReport(const QString& settings, const QString& eid, 
         const auto code = row.value("code").toString();
         if (byCode.contains(code)) {
             labels[code] = row;
+            report.spans[eid + "/" + code] = row.value("span").toString();
             codes.append(code);
         }
     }

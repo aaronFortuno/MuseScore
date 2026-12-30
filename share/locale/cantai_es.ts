@@ -1116,8 +1116,24 @@
         <translation>Inventario local · Lectura %1</translation>
     </message>
     <message>
-        <source>Read only. A lost link needs review. Shared takes are included in registered takes.</source>
-        <translation>Solo lectura. Revisa los enlaces perdidos. Las tomas compartidas ya se incluyen en las registradas.</translation>
+        <source>Staff %1 · Voice %2</source>
+        <translation>Pentagrama %1 · Voz %2</translation>
+    </message>
+    <message>
+        <source>Orphaned takes</source>
+        <translation>Tomas huérfanas</translation>
+    </message>
+    <message>
+        <source>Other profiles may still use these WAVs. Move them to the Recycle Bin?</source>
+        <translation>Otros perfiles podrían usar estos WAV. ¿Quieres moverlos a la Papelera?</translation>
+    </message>
+    <message>
+        <source>Only verified takes without links in this profile can be selected.</source>
+        <translation>Solo puedes seleccionar tomas verificadas sin enlaces en este perfil.</translation>
+    </message>
+    <message>
+        <source>Shared takes are included in registered takes.</source>
+        <translation>Las tomas compartidas ya están incluidas en las registradas.</translation>
     </message>
 </context>
 </TS>

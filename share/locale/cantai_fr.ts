@@ -1116,8 +1116,24 @@
         <translation>Inventaire local · Analyse %1</translation>
     </message>
     <message>
-        <source>Read only. A lost link needs review. Shared takes are included in registered takes.</source>
-        <translation>Lecture seule. Vérifiez les liens perdus. Les prises partagées sont incluses dans les prises enregistrées.</translation>
+        <source>Staff %1 · Voice %2</source>
+        <translation>Portée %1 · Voix %2</translation>
+    </message>
+    <message>
+        <source>Orphaned takes</source>
+        <translation>Prises orphelines</translation>
+    </message>
+    <message>
+        <source>Other profiles may still use these WAVs. Move them to the Recycle Bin?</source>
+        <translation>D’autres profils utilisent peut-être ces WAV. Les déplacer vers la corbeille ?</translation>
+    </message>
+    <message>
+        <source>Only verified takes without links in this profile can be selected.</source>
+        <translation>Seules les prises vérifiées sans liens dans ce profil peuvent être sélectionnées.</translation>
+    </message>
+    <message>
+        <source>Shared takes are included in registered takes.</source>
+        <translation>Les prises partagées sont incluses dans les prises enregistrées.</translation>
     </message>
 </context>
 </TS>
