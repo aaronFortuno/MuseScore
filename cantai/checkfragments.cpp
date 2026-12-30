@@ -662,6 +662,18 @@ int main()
     plain["ph_seq"] = "SP a a a n SP";
     auto vowel = single;
     vowel["ph_seq"] = "SP a u SP";
+    auto affricate = single;
+    affricate["ph_seq"] = "SP a ch SP";
+    auto syllabicAffricate = plain;
+    syllabicAffricate["ph_seq"] = "SP a e i ch SP";
+    auto longAffricate = affricate;
+    longAffricate["note_dur"] = "0.1 1 1 2 0.5 0.1";
+    longAffricate["duration"] = 4.7;
+    auto sungAffricate = affricate;
+    sungAffricate["ph_num"] = "1 1 2 1";
+    sungAffricate["ph_seq"] = "SP a ch e SP";
+    auto changedAffricate = affricate;
+    changedAffricate["note_seq"] = "0 60 62 64 65 0";
     auto repeated = notes;
     repeated.push_back({ 5, 5.099, 64 });
     auto changed = notes;
@@ -730,6 +742,11 @@ int main()
     sungVowel["ph_seq"] = "SP a e SP k e o w SP";
     const QSet<int> chord { 67, 71 };
     const bool ok = checkStorage() && check("melisma with one consonant", single, notes, true)
+                    && check("short ch after a melisma", affricate, notes, true)
+                    && check("short ch after separate syllables", syllabicAffricate, notes, true)
+                    && check("ch followed by a vowel is sung", sungAffricate, repeated, true)
+                    && check("long ch carrier is not inferred", longAffricate, notes, false)
+                    && check("ch on another pitch is not inferred", changedAffricate, notes, false)
                     && check("three phones before SP", cluster, notes, true)
                     && check("consonants at two rests", internal, firstBreath, true, true, true)
                     && check("do not remove a syllable", sungVowel, firstBreath, false, true, true)

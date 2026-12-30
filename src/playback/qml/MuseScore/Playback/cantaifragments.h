@@ -82,7 +82,7 @@ inline void trimConsonant(Phrase& phrase, const QJsonObject& seg, const QStringL
     if (!slurs.empty() && (slurs.size() != pitches.size() || slurs.front() != "0")) {
         return;
     }
-    static const QSet<QString> consonants { "m", "n", "s", "r", "sh", "z", "t", "v", "l", "w", "y" };
+    static const QSet<QString> consonants { "m", "n", "s", "r", "sh", "ch", "z", "t", "v", "l", "w", "y" };
     qsizetype group = 0, phone = 0;
     size_t note = 0;
     std::vector<size_t> carriers;

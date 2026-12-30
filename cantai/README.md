@@ -1,6 +1,12 @@
-# MuseScore Studio Personal · Cantai 0.22.2 · Windows x64
+# MuseScore Studio Personal · Cantai 0.22.3 · Windows x64
 
 Aquesta [branca d’integració](https://github.com/aaronFortuno/MuseScore/tree/studio-personal) combina [Cantai Manager](https://github.com/aaronFortuno/MuseScore/tree/cantai) amb [els estils de connexió entre pentagrames](https://github.com/aaronFortuno/MuseScore/tree/codex/independent-barline-connectors). És una compilació experimental de MuseScore Studio 5. Les branques de les contribucions a MuseScore continuen separades.
+
+## Canvis de la 0.22.3
+
+Cantai de vegades afegeix un so breu amb l’altura de l’última nota per pronunciar la consonant final d’una síl·laba. El gestor ara reconeix també el fonema `ch` davant d’un silenci, tant en passatges sil·làbics com en melismes. La comprovació de la melodia conserva les notes repetides amb vocal pròpia.
+
+Si una presa existent havia quedat sense vincular per aquest motiu, torna a obrir la partitura. El gestor revisarà la presa automàticament sense demanar una altra síntesi.
 
 ## Canvis de la 0.22.2
 
